@@ -1329,17 +1329,17 @@ export default function ItGovernancePage() {
 
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                  Clearance Tier *
+                  Role Level *
                 </label>
                 <select
                   value={provisionForm.seniorityLevel}
                   onChange={(e) => setProvisionForm({ ...provisionForm, seniorityLevel: e.target.value })}
                   className="w-full h-10 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900 px-3 text-xs font-medium text-slate-900 dark:text-white"
                 >
-                  <option value="SENIOR">Level 2: Senior Department Lead</option>
-                  <option value="EXECUTIVE">Level 3: Executive Sovereign Sign-Off</option>
-                  <option value="MID">Level 1: Mid Operational Specialist</option>
-                  <option value="JUNIOR">Level 0: Field Operations Personnel</option>
+                  <option value="SENIOR">Senior Department Lead</option>
+                  <option value="EXECUTIVE">Executive Leadership</option>
+                  <option value="MID">Mid-Level Specialist</option>
+                  <option value="JUNIOR">Team Associate</option>
                 </select>
               </div>
             </div>
@@ -1347,20 +1347,20 @@ export default function ItGovernancePage() {
             {/* Unique Role-Based Dashboard Target */}
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                Assigned Unique Dashboard Workspace *
+                Role Dashboard Access *
               </label>
               <select
                 value={provisionForm.primaryWorkspace}
                 onChange={(e) => setProvisionForm({ ...provisionForm, primaryWorkspace: e.target.value })}
                 className="w-full h-10 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900 px-3 text-xs font-semibold text-slate-900 dark:text-white"
               >
-                <option value="operations">Operations Fleet Desk (/dashboard)</option>
-                <option value="hr">People &amp; HR Command Center (/hr)</option>
-                <option value="crm">Dexta CRM Sales Desk (/crm-portal)</option>
-                <option value="clan">Dexta Clan Academy Desk (/clan)</option>
-                <option value="finance">Finance &amp; Treasury Desk (/reports)</option>
-                <option value="executive">Executive MD / GM Suite (/dashboard)</option>
-                <option value="systems">Systems IT Command (/it)</option>
+                <option value="operations">Operations &amp; Projects Desk</option>
+                <option value="hr">People &amp; HR Command Center</option>
+                <option value="crm">Sales &amp; CRM Pipeline Desk</option>
+                <option value="clan">Dexta Clan Academy Desk</option>
+                <option value="finance">Finance &amp; Treasury Desk</option>
+                <option value="executive">Executive Leadership Suite</option>
+                <option value="systems">IT Administration Desk</option>
               </select>
             </div>
 
