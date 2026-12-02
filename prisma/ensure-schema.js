@@ -8,6 +8,47 @@ const prisma = new PrismaClient();
 
 async function ensureSchema() {
   try {
+    // 1. VisitorLog Table (required by the public reception check-in API)
+    // Keep this first so visitor registration remains available even if another
+    // legacy table needs attention during startup schema repair.
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "VisitorLog" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "passCode" TEXT NOT NULL,
+        "fullName" TEXT NOT NULL,
+        "phone" TEXT NOT NULL,
+        "email" TEXT NOT NULL,
+        "company" TEXT NOT NULL DEFAULT '',
+        "position" TEXT NOT NULL DEFAULT '',
+        "purpose" TEXT NOT NULL,
+        "purposeOther" TEXT NOT NULL DEFAULT '',
+        "hostName" TEXT NOT NULL,
+        "department" TEXT NOT NULL,
+        "hasAppointment" BOOLEAN NOT NULL DEFAULT false,
+        "invitedBy" TEXT NOT NULL DEFAULT '',
+        "visitDescription" TEXT NOT NULL DEFAULT '',
+        "visitDate" TEXT NOT NULL,
+        "checkInAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "checkOutAt" DATETIME,
+        "status" TEXT NOT NULL DEFAULT 'checked_in',
+        "agreedGuidelines" BOOLEAN NOT NULL DEFAULT false,
+        "consentedData" BOOLEAN NOT NULL DEFAULT false,
+        "declaredAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "ipAddress" TEXT NOT NULL DEFAULT '',
+        "userAgent" TEXT NOT NULL DEFAULT '',
+        "checkedOutBy" TEXT NOT NULL DEFAULT '',
+        "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+    await prisma.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS "VisitorLog_passCode_key" ON "VisitorLog"("passCode");`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "VisitorLog_status_idx" ON "VisitorLog"("status");`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "VisitorLog_visitDate_idx" ON "VisitorLog"("visitDate");`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "VisitorLog_department_idx" ON "VisitorLog"("department");`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "VisitorLog_email_idx" ON "VisitorLog"("email");`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "VisitorLog_phone_idx" ON "VisitorLog"("phone");`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "VisitorLog_checkInAt_idx" ON "VisitorLog"("checkInAt");`);
+
     // 1. User Table
     await prisma.$executeRawUnsafe(`
       CREATE TABLE IF NOT EXISTS "User" (
@@ -148,6 +189,13 @@ async function ensureSchema() {
         "openCount" INTEGER NOT NULL DEFAULT 0,
         "clickCount" INTEGER NOT NULL DEFAULT 0,
         "sentAt" DATETIME,
+        "scheduledTarget" TEXT DEFAULT 'ALL',
+        "scheduledRecipients" TEXT,
+        "batchConfig" TEXT,
+        "totalBatches" INTEGER NOT NULL DEFAULT 0,
+        "completedBatches" INTEGER NOT NULL DEFAULT 0,
+        "sentCount" INTEGER NOT NULL DEFAULT 0,
+        "failedCount" INTEGER NOT NULL DEFAULT 0,
         "createdById" TEXT,
         "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -155,6 +203,44 @@ async function ensureSchema() {
       );
     `);
     await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "EmailCampaign_status_idx" ON "EmailCampaign"("status");`);
+
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "EmailCampaignBatch" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "campaignId" TEXT NOT NULL,
+        "batchNumber" INTEGER NOT NULL,
+        "status" TEXT NOT NULL DEFAULT 'PENDING',
+        "totalCount" INTEGER NOT NULL DEFAULT 0,
+        "sentCount" INTEGER NOT NULL DEFAULT 0,
+        "failedCount" INTEGER NOT NULL DEFAULT 0,
+        "scheduledFor" DATETIME,
+        "startedAt" DATETIME,
+        "completedAt" DATETIME,
+        "lastError" TEXT,
+        "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "EmailCampaignRecipient" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "campaignId" TEXT NOT NULL,
+        "batchId" TEXT NOT NULL,
+        "email" TEXT NOT NULL,
+        "firstName" TEXT NOT NULL DEFAULT '',
+        "lastName" TEXT NOT NULL DEFAULT '',
+        "fullName" TEXT NOT NULL DEFAULT '',
+        "company" TEXT NOT NULL DEFAULT '',
+        "category" TEXT NOT NULL DEFAULT '',
+        "status" TEXT NOT NULL DEFAULT 'PENDING',
+        "messageId" TEXT,
+        "error" TEXT,
+        "attempts" INTEGER NOT NULL DEFAULT 0,
+        "sentAt" DATETIME,
+        "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
 
     // 9. EmailTemplate Table
     await prisma.$executeRawUnsafe(`
@@ -269,7 +355,7 @@ async function ensureSchema() {
     `);
     await prisma.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS "ProductionReleaseRequest_ticketNumber_key" ON "ProductionReleaseRequest"("ticketNumber");`);
 
-    // 14. Initial Admin Provisioning if database has zero users
+    // Initial Admin Provisioning if database has zero users
     const userCount = await prisma.user.count();
     if (userCount === 0) {
       const defaultHash = "$2a$10$tmASOhlWEzRPF55G2msYQ.b2zIacNFO3D9A/Su4pqgks5/rrxHZ7q"; // Admin@Dexta2026!

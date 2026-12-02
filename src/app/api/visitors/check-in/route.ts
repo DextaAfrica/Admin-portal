@@ -4,6 +4,7 @@ import { normalizeVisitorPhone, validateVisitorPayload, VisitorPayload } from "@
 import { checkInVisitor } from "@/lib/visitors/service";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 export async function POST(req: NextRequest) {
   const referenceId = randomUUID();
