@@ -318,6 +318,9 @@ export const backendApi = {
       jobTitle?: string;
       phone?: string;
       status?: string;
+      primaryWorkspace?: string;
+      assignedModules?: string;
+      activationKey?: string | null;
       createdAt?: string | Date;
     }): Promise<{ success: boolean; synced: boolean; error?: string }> => {
       try {

@@ -13,6 +13,55 @@ export const dynamic = "force-dynamic";
 
 const db = prisma as any;
 
+export async function GET() {
+  try {
+    const { user } = await getCurrentSession();
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const userRole = (user.role || "").toUpperCase();
+    const userDept = (user.department || "").toUpperCase();
+    if (userRole !== "SUPER_ADMIN" && userRole !== "ADMIN" && userDept !== "IT" && userDept !== "EXECUTIVE") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const users = await prisma.user.findMany({
+      where: {
+        OR: [{ activationKey: { not: null } }, { mustChangePassword: true }],
+      },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        department: true,
+        jobTitle: true,
+        role: true,
+        primaryWorkspace: true,
+        activationKey: true,
+        mustChangePassword: true,
+        status: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: "desc" },
+      take: 30,
+    });
+
+    const issuedKeys = users.map((u: any) => ({
+      ...u,
+      assignedDashboard: resolveUserHomeDashboard(u),
+      dashboardLabel: describeWorkspaceLabel(u),
+    }));
+
+    return NextResponse.json({ issuedKeys });
+  } catch (err: unknown) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Failed to load issued IT access keys" },
+      { status: 500 }
+    );
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
@@ -155,6 +204,9 @@ export async function POST(req: NextRequest) {
         jobTitle: newUser.jobTitle || undefined,
         phone: newUser.phone || undefined,
         status: newUser.status,
+        primaryWorkspace: newUser.primaryWorkspace,
+        assignedModules: newUser.assignedModules,
+        activationKey: newUser.activationKey,
         createdAt: newUser.createdAt,
       });
     } catch (syncErr) {

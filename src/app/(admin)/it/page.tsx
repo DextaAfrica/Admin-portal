@@ -230,6 +230,8 @@ export default function ItGovernancePage() {
   const [isSavingInactivity, setIsSavingInactivity] = React.useState(false);
   const [liveSessions, setLiveSessions] = React.useState<any[]>([]);
   const [isLoadingSessions, setIsLoadingSessions] = React.useState(false);
+  const [issuedKeys, setIssuedKeys] = React.useState<any[]>([]);
+  const [isLoadingIssuedKeys, setIsLoadingIssuedKeys] = React.useState(false);
 
   const fetchInactivityPolicy = React.useCallback(async () => {
     try {
@@ -332,12 +334,28 @@ export default function ItGovernancePage() {
     }
   }, []);
 
+  const fetchIssuedKeys = React.useCallback(async () => {
+    setIsLoadingIssuedKeys(true);
+    try {
+      const res = await fetch("/api/it/provision");
+      if (res.ok) {
+        const data = await res.json();
+        setIssuedKeys(data.issuedKeys || []);
+      }
+    } catch {
+      // non-blocking
+    } finally {
+      setIsLoadingIssuedKeys(false);
+    }
+  }, []);
+
   React.useEffect(() => {
     fetchRequests();
     fetchAlerts();
     fetchInactivityPolicy();
     fetchLiveSessions();
     fetchProductionReleases();
+    fetchIssuedKeys();
   }, [fetchRequests, fetchAlerts, fetchInactivityPolicy, fetchLiveSessions, fetchProductionReleases]);
 
   React.useEffect(() => {
@@ -448,6 +466,7 @@ export default function ItGovernancePage() {
       }
 
       fetchRequests();
+      fetchIssuedKeys();
     } catch (err: unknown) {
       toastError(err instanceof Error ? err.message : "Review submission failed");
     } finally {
@@ -502,6 +521,7 @@ export default function ItGovernancePage() {
         sendWelcomeEmail: true,
       });
       fetchRequests();
+      fetchIssuedKeys();
     } catch (err: unknown) {
       toastError(err instanceof Error ? err.message : "Failed to provision account");
     } finally {
@@ -542,6 +562,7 @@ export default function ItGovernancePage() {
         reason: "",
       });
       fetchRequests();
+      fetchIssuedKeys();
     } catch (err: unknown) {
       toastError(err instanceof Error ? err.message : "Failed to create security ticket");
     } finally {
@@ -635,6 +656,7 @@ export default function ItGovernancePage() {
             size="sm"
             onClick={() => {
               fetchRequests();
+      fetchIssuedKeys();
               fetchAlerts();
             }}
             className="flex items-center gap-2 border-slate-200 dark:border-white/10"
@@ -644,12 +666,22 @@ export default function ItGovernancePage() {
           </Button>
 
           <Button
+            variant="outline"
             size="sm"
             onClick={() => setNewTicketModalOpen(true)}
-            className="flex items-center gap-2 bg-[#ED2618] hover:bg-[#d02013] text-white shadow-sm"
+            className="flex items-center gap-2 border-slate-200 dark:border-white/10"
+          >
+            <ShieldAlert className="h-4 w-4" />
+            <span>Submit Security Ticket</span>
+          </Button>
+
+          <Button
+            size="sm"
+            onClick={() => setActiveTab("provision")}
+            className="flex items-center gap-2 bg-[#ED2618] hover:bg-[#d02013] text-white shadow-sm font-bold"
           >
             <KeyRound className="h-4 w-4" />
-            <span>Submit Security Ticket</span>
+            <span>Issue IT Access Key</span>
           </Button>
         </div>
       </div>
@@ -776,8 +808,13 @@ export default function ItGovernancePage() {
               : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white"
           }`}
         >
-          <UserPlus className="h-4 w-4" />
-          <span>Provision Staff Account</span>
+          <KeyRound className="h-4 w-4" />
+          <span>IT Access Keys &amp; Onboarding</span>
+          {issuedKeys.length > 0 && (
+            <span className="ml-1 rounded-full bg-red-500/10 text-[#ED2618] px-2 py-0.5 text-xs font-bold border border-red-500/20">
+              {issuedKeys.length}
+            </span>
+          )}
         </button>
 
         <button
@@ -1442,17 +1479,105 @@ export default function ItGovernancePage() {
                 {isProvisioning ? (
                   <>
                     <RefreshCw className="h-4 w-4 animate-spin mr-2" />
-                    Provisioning Account...
+                    Generating Access Key...
                   </>
                 ) : (
                   <>
-                    <UserPlus className="h-4 w-4 mr-2" />
-                    Authorize &amp; Provision Profile
+                    <KeyRound className="h-4 w-4 mr-2" />
+                    Generate IT Access Key &amp; Create Profile
                   </>
                 )}
               </Button>
             </div>
           </form>
+
+          {/* Issued IT Access Keys Registry */}
+          <div className="pt-6 border-t border-slate-100 dark:border-white/[0.08] space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  Pending IT Access Keys ({issuedKeys.length})
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Share the access key and setup link with your team member so they can activate their dedicated role dashboard.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={fetchIssuedKeys}
+                className="text-xs"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${isLoadingIssuedKeys ? "animate-spin" : ""}`} />
+                Refresh Keys
+              </Button>
+            </div>
+
+            {issuedKeys.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-200 dark:border-white/10 p-6 text-center text-xs text-slate-500">
+                No pending IT Access Keys. Use the form above to generate an access key for HR, Finance, Sales, or Operations staff.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {issuedKeys.map((item) => {
+                  const setupLink = `${typeof window !== "undefined" ? window.location.origin : ""}/register?action=activate&email=${encodeURIComponent(item.email)}&key=${encodeURIComponent(item.activationKey || "")}`;
+                  return (
+                    <div
+                      key={item.id}
+                      className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.02] p-4 space-y-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                            {item.fullName}
+                          </p>
+                          <p className="text-[11px] text-slate-500 truncate">{item.email}</p>
+                        </div>
+                        <span className="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-bold shrink-0">
+                          Pending Activation
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between text-[11px] text-slate-500">
+                        <span>{item.jobTitle || item.department}</span>
+                        <span className="font-semibold text-slate-700 dark:text-slate-300">
+                          {item.dashboardLabel}
+                        </span>
+                      </div>
+
+                      {item.activationKey && (
+                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/60 dark:border-white/10">
+                          <span className="font-mono text-xs font-black text-[#ED2618] tracking-wider select-all">
+                            {item.activationKey}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => copyToClipboard(item.activationKey)}
+                              className="px-2.5 py-1 rounded-lg bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10 text-[11px] font-bold text-slate-700 dark:text-white hover:border-[#ED2618] transition-colors cursor-pointer"
+                            >
+                              Copy Key
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard.writeText(setupLink);
+                                toastSuccess("Setup link copied to clipboard");
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-[#ED2618] text-white text-[11px] font-bold hover:bg-[#d02013] transition-colors cursor-pointer"
+                            >
+                              Copy Setup Link
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
