@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { backendApi } from "@/lib/backend-api";
 import { emailTransporter, isEmailConfigured } from "@/lib/email/dispatcher";
+import { ensureVisitorsSchema } from "./schema";
 import {
   generateVisitorPassCode,
   todayISODate,
@@ -141,6 +142,8 @@ export async function checkInVisitor(
   payload: VisitorPayload,
   meta: { ipAddress?: string; userAgent?: string } = {}
 ): Promise<VisitorDTO> {
+  await ensureVisitorsSchema();
+
   // 1. Attempt primary persistence in Go Core Backend
   let backendRecord: any = null;
   try {
@@ -154,39 +157,50 @@ export async function checkInVisitor(
   const passCode = backendRecord?.passCode || generateVisitorPassCode();
 
   // 2. Mirror / persist into Prisma VisitorLog
-  const created = await prisma.visitorLog.create({
-    data: {
-      id: backendRecord?.id || undefined,
-      passCode,
-      fullName: payload.fullName.trim(),
-      phone: payload.phone.trim(),
-      email: payload.email.trim().toLowerCase(),
-      company: (payload.company || "").trim(),
-      position: (payload.position || "").trim(),
-      purpose: payload.purpose.trim(),
-      purposeOther: (payload.purposeOther || "").trim(),
-      hostName: payload.hostName.trim(),
-      department: payload.department.trim(),
-      hasAppointment: Boolean(payload.hasAppointment),
-      invitedBy: (payload.invitedBy || "").trim(),
-      visitDescription: (payload.visitDescription || "").trim(),
-      visitDate: backendRecord?.visitDate || todayISODate(),
-      checkInAt: backendRecord?.checkInAt ? new Date(backendRecord.checkInAt) : now,
-      status: "checked_in",
-      agreedGuidelines: Boolean(payload.agreedGuidelines),
-      consentedData: Boolean(payload.consentedData),
-      declaredAt: backendRecord?.declaredAt ? new Date(backendRecord.declaredAt) : now,
-      ipAddress: meta.ipAddress || "",
-      userAgent: meta.userAgent || "",
-    },
-  });
+  try {
+    const created = await prisma.visitorLog.create({
+      data: {
+        id: backendRecord?.id || undefined,
+        passCode,
+        fullName: payload.fullName.trim(),
+        phone: payload.phone.trim(),
+        email: payload.email.trim().toLowerCase(),
+        company: (payload.company || "").trim(),
+        position: (payload.position || "").trim(),
+        purpose: payload.purpose.trim(),
+        purposeOther: (payload.purposeOther || "").trim(),
+        hostName: payload.hostName.trim(),
+        department: payload.department.trim(),
+        hasAppointment: Boolean(payload.hasAppointment),
+        invitedBy: (payload.invitedBy || "").trim(),
+        visitDescription: (payload.visitDescription || "").trim(),
+        visitDate: backendRecord?.visitDate || todayISODate(),
+        checkInAt: backendRecord?.checkInAt ? new Date(backendRecord.checkInAt) : now,
+        status: "checked_in",
+        agreedGuidelines: Boolean(payload.agreedGuidelines),
+        consentedData: Boolean(payload.consentedData),
+        declaredAt: backendRecord?.declaredAt ? new Date(backendRecord.declaredAt) : now,
+        ipAddress: meta.ipAddress || "",
+        userAgent: meta.userAgent || "",
+      },
+    });
 
-  const dto = toDTO(created);
-  void sendVisitorPassEmail(dto);
-  return dto;
+    const dto = toDTO(created);
+    void sendVisitorPassEmail(dto);
+    return dto;
+  } catch (prismaErr) {
+    if (backendRecord?.id) {
+      console.warn("[Visitors] Local Prisma mirror skipped, returning Go Backend record:", prismaErr);
+      const dto = toDTO(backendRecord);
+      void sendVisitorPassEmail(dto);
+      return dto;
+    }
+    throw prismaErr;
+  }
 }
 
 export async function getVisitorByPassCode(passCode: string): Promise<VisitorDTO | null> {
+  await ensureVisitorsSchema();
   const clean = passCode.trim().toUpperCase();
   if (!clean) return null;
 
@@ -204,6 +218,7 @@ export async function getVisitorByPassCode(passCode: string): Promise<VisitorDTO
 }
 
 export async function selfCheckOutVisitor(identifier: string): Promise<VisitorDTO | null> {
+  await ensureVisitorsSchema();
   const clean = identifier.trim().toUpperCase();
   if (!clean) return null;
   if (!/^DXV-[A-HJ-NP-Z2-9]{6}$/.test(clean)) return null;
@@ -249,6 +264,7 @@ export async function adminCheckOutVisitor(
   id: string,
   adminEmail: string
 ): Promise<VisitorDTO | null> {
+  await ensureVisitorsSchema();
   let backendRecord: any = null;
   try {
     const res = await backendApi.visitors.adminCheckOut(id, adminEmail);
@@ -284,6 +300,7 @@ export async function listVisitors(filters: {
   date?: string;
   q?: string;
 }) {
+  await ensureVisitorsSchema();
   try {
     const res = await backendApi.visitors.list({
       status: filters.status,
@@ -335,6 +352,7 @@ export async function listVisitors(filters: {
 }
 
 export async function getVisitorAnalytics() {
+  await ensureVisitorsSchema();
   try {
     const res = await backendApi.visitors.analytics();
     if (res?.data) return res.data;
