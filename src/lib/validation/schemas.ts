@@ -457,6 +457,10 @@ export const ItProvisionUserSchema = z.object({
     .default("SENIOR"),
   jobTitle: safeTrimString(2, 80, "Official Job Title"),
   phone: phoneValidator,
+  primaryWorkspace: z
+    .enum(["operations", "hr", "crm", "clan", "finance", "systems", "executive"])
+    .optional(),
+  assignedModules: z.array(z.string()).optional(),
   temporaryPassword: z.string().min(6, "Temporary Key must be at least 6 characters").optional(),
   sendWelcomeEmail: z.boolean().default(true),
 });

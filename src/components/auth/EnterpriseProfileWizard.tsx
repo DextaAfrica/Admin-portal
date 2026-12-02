@@ -630,6 +630,21 @@ export function EnterpriseProfileWizard({
 
   // Launch Target Workspace Dashboard
   const handleLaunchWorkspace = () => {
+    const targetRoute = createdUser?.redirectUrl;
+    if (targetRoute && typeof targetRoute === "string") {
+      if (portalType === "operations" || (createdUser?.department || department) !== "IT") {
+        navigateToSubdomainWithSso("ops", targetRoute);
+        return;
+      }
+      if (portalType === "systems" || (createdUser?.department || department) === "IT") {
+        navigateToSubdomainWithSso("admin", targetRoute);
+        return;
+      }
+      router.push(targetRoute);
+      router.refresh();
+      return;
+    }
+
     if (portalType === "operations" || department === "OPERATIONS") {
       navigateToSubdomainWithSso("ops", "/dashboard?tab=operations");
       return;
@@ -654,38 +669,38 @@ export function EnterpriseProfileWizard({
             <>
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-100 dark:bg-red-500/20 text-[#ED2618] text-xs font-bold">
                 <span className="h-2 w-2 rounded-full bg-[#ED2618] animate-pulse" />
-                <span>Operations Fleet Portal &bull; ops.dextaafrica.org</span>
+                <span>Dexta Africa Team Portal</span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-                Operations Workspace Onboarding
+                Team Profile &amp; Workspace Setup
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-lg mx-auto">
-                Dedicated profile onboarding for site operations, field logistics, engineering, and corporate delivery roles.
+                Activate your work account or create your staff profile to access your dedicated role dashboard.
               </p>
             </>
           ) : portalType === "systems" ? (
             <>
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-100 dark:bg-red-500/20 text-[#ED2618] text-xs font-bold">
                 <span className="h-2 w-2 rounded-full bg-[#ED2618] animate-pulse" />
-                <span>Systems IT Command &bull; admin.dextafrica.org</span>
+                <span>Dexta Africa IT Administration</span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-                Systems IT Administration Provisioning
+                IT Administrator Account Setup
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-lg mx-auto">
-                Zero-trust identity access for IT administrators, cybersecurity, and infrastructure governance.
+                Set up your IT administrator profile to manage team access, security, and workspaces.
               </p>
             </>
           ) : (
             <>
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-300 text-xs font-bold">
-                <span>Dexta Africa Enterprise Workspace</span>
+                <span>Dexta Africa Team Workspace</span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-                Create Your Enterprise Profile
+                Create Your Team Profile
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-lg mx-auto">
-                High-trust identity provisioning across Dexta Africa infrastructure command portals.
+                Set up your Dexta Africa profile to access your role-specific dashboard.
               </p>
             </>
           )}
@@ -696,10 +711,10 @@ export function EnterpriseProfileWizard({
       <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0c0d12] p-4 shadow-sm">
         <div className="grid grid-cols-4 gap-2">
           {[
-            { step: 1, title: "Identity", icon: User },
-            { step: 2, title: "Security", icon: Lock },
-            { step: 3, title: "Zero-Trust", icon: ShieldCheck },
-            { step: 4, title: "Launch", icon: Zap },
+            { step: 1, title: "Profile", icon: User },
+            { step: 2, title: "Password", icon: Lock },
+            { step: 3, title: "Security", icon: ShieldCheck },
+            { step: 4, title: "Ready", icon: Zap },
           ].map((item) => {
             const Icon = item.icon;
             const isCompleted = currentStep > item.step;
@@ -761,7 +776,7 @@ export function EnterpriseProfileWizard({
                 }`}
               >
                 <KeyRound className="h-3.5 w-3.5" />
-                <span>I Have an IT Activation Key</span>
+                <span>Activate with Access Key</span>
               </button>
               <button
                 type="button"
@@ -773,7 +788,7 @@ export function EnterpriseProfileWizard({
                 }`}
               >
                 <UserPlus className="h-3.5 w-3.5" />
-                <span>Self-Service Corporate Registration</span>
+                <span>New Team Sign-Up</span>
               </button>
             </div>
 
@@ -785,13 +800,13 @@ export function EnterpriseProfileWizard({
                   </div>
                   <div>
                     <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-                      <span>Enterprise Identity Activation</span>
-                      <span className="px-2 py-0.5 rounded-md bg-white dark:bg-white/10 text-[10px] font-mono font-bold text-[#ED2618]">
-                        IT Pre-Provisioned
+                      <span>Activate Your Team Account</span>
+                      <span className="px-2 py-0.5 rounded-md bg-white dark:bg-white/10 text-[10px] font-semibold text-[#ED2618]">
+                        Issued by IT
                       </span>
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
-                      If your corporate account was provisioned by Dexta Systems IT Command, enter your work email and the one-time activation key (e.g. <code>DXT-ACT-XXXX</code>) to initialize your credentials.
+                      Enter your work email and the one-time access key shared by your IT administrator (e.g. <code>DXT-ACT-XXXX</code>) to set your password and open your personal dashboard.
                     </p>
                   </div>
                 </div>
@@ -817,9 +832,9 @@ export function EnterpriseProfileWizard({
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                        IT Activation Key <span className="text-[#ED2618]">*</span>
+                        IT Access Key <span className="text-[#ED2618]">*</span>
                       </label>
-                      <span className="text-[10px] text-slate-400 font-mono">Issued by IT Command</span>
+                      <span className="text-[10px] text-slate-400">Provided by IT</span>
                     </div>
                     <div className="relative">
                       <KeyRound className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
@@ -851,7 +866,7 @@ export function EnterpriseProfileWizard({
                     onClick={() => handleVerifyActivationKey(email, activationKey)}
                     rightIcon={<ArrowRight className="h-4 w-4" />}
                   >
-                    Verify IT Clearance &amp; Continue
+                    Verify Key &amp; Continue
                   </Button>
                 </div>
               </div>
@@ -1634,10 +1649,10 @@ export function EnterpriseProfileWizard({
               <Check className="h-6 w-6" />
             </div>
             <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-              Profile Provisioned &amp; Ready
+              Your Profile Is Ready
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-              Your Dexta Africa corporate credentials have been verified and settled in the immutable identity ledger.
+              Your Dexta Africa team account is active. Open your dedicated role dashboard below.
             </p>
           </div>
 
@@ -1751,7 +1766,7 @@ export function EnterpriseProfileWizard({
               onClick={handleLaunchWorkspace}
               rightIcon={<ArrowRight className="h-4 w-4" />}
             >
-              Launch {department === "OPERATIONS" ? "Operations Fleet Desk" : department === "IT" ? "Systems IT Command" : "Executive Suite"} &rarr;
+              Launch {createdUser?.workspaceLabel || (department === "OPERATIONS" ? "Operations Fleet Desk" : department === "IT" ? "Systems IT Command" : "My Unique Workspace")} &rarr;
             </Button>
           </div>
         </div>

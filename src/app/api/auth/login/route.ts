@@ -12,6 +12,7 @@ import {
   getCookieDomain,
 } from "@/lib/auth/session";
 import { getSubdomainUrl } from "@/lib/routing";
+import { resolveUserHomeDashboard } from "@/lib/auth/workspace-routing";
 
 export async function POST(req: NextRequest) {
   try {
@@ -40,6 +41,8 @@ export async function POST(req: NextRequest) {
         status: true,
         role: true,
         department: true,
+        jobTitle: true,
+        primaryWorkspace: true,
         twoFactorEnabled: true,
         twoFactorSecret: true,
         mustChangePassword: true,
@@ -178,14 +181,17 @@ export async function POST(req: NextRequest) {
         metadata: { method: "PASSWORD" },
       }).catch(() => {});
 
+      const targetDashboard = resolveUserHomeDashboard(user as any);
       const res = NextResponse.json({
         requiresMfa: false,
-        redirectUrl: "/dashboard",
+        redirectUrl: targetDashboard,
         user: {
           id: user.id,
           email: user.email,
           fullName: user.fullName,
           role: user.role,
+          department: (user as any).department,
+          primaryWorkspace: (user as any).primaryWorkspace,
         },
       });
 
