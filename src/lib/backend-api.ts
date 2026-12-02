@@ -482,5 +482,29 @@ export const backendApi = {
         timeoutMs: 5000,
       }),
   },
+
+  hr: {
+    syncEmployee: (payload: Record<string, any>, adminEmail?: string) =>
+      backendFetch<{ data: any }>("/admin/hr/employees/sync", {
+        method: "POST",
+        body: JSON.stringify(payload),
+        adminEmail,
+        timeoutMs: 5000,
+      }),
+    listEmployees: (params: { department?: string; status?: string; search?: string } = {}) => {
+      const sp = new URLSearchParams();
+      if (params.department) sp.set("department", params.department);
+      if (params.status) sp.set("status", params.status);
+      if (params.search) sp.set("search", params.search);
+      const qs = sp.toString() ? `?${sp.toString()}` : "";
+      return backendFetch<{ data: any[] }>(`/admin/hr/employees${qs}`, {
+        timeoutMs: 5000,
+      });
+    },
+    analytics: () =>
+      backendFetch<{ data: any }>("/admin/hr/analytics", {
+        timeoutMs: 5000,
+      }),
+  },
 };
 
