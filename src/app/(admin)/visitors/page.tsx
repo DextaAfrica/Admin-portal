@@ -128,6 +128,10 @@ export default function AdminVisitorsPage() {
 
   const [selectedVisitor, setSelectedVisitor] = React.useState<VisitorRecord | null>(null);
   const [checkingOutId, setCheckingOutId] = React.useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
+  const [deleteTarget, setDeleteTarget] = React.useState<VisitorRecord | null>(null);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = React.useState(false);
+  const [deleting, setDeleting] = React.useState(false);
 
   // Reception QR Poster Modal
   const [qrModalOpen, setQrModalOpen] = React.useState(false);
@@ -316,6 +320,68 @@ export default function AdminVisitorsPage() {
   React.useEffect(() => {
     loadData();
   }, [loadData]);
+
+  const toggleSelectAll = () => {
+    if (selectedIds.length === visitors.length) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(visitors.map((v) => v.id));
+    }
+  };
+
+  const toggleSelectOne = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const handleDeleteVisitor = async (visitor: VisitorRecord) => {
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/visitors/${visitor.id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toastError("Delete Failed", data.error || "Could not delete visitor record.");
+        return;
+      }
+      toastSuccess("Record Deleted", `${visitor.fullName} (${visitor.passCode}) removed.`);
+      setDeleteTarget(null);
+      if (selectedVisitor?.id === visitor.id) setSelectedVisitor(null);
+      setSelectedIds((prev) => prev.filter((x) => x !== visitor.id));
+      await loadData();
+    } catch {
+      toastError("Error", "Network error while deleting record.");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedIds.length === 0) return;
+    setDeleting(true);
+    try {
+      const res = await fetch("/api/visitors", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: selectedIds }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toastError("Bulk Delete Failed", data.error || "Could not delete selected records.");
+        return;
+      }
+      toastSuccess("Records Deleted", `Deleted ${data.deletedCount} visitor record(s).`);
+      setBulkDeleteOpen(false);
+      setSelectedIds([]);
+      await loadData();
+    } catch {
+      toastError("Error", "Network error while deleting records.");
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const handleAdminCheckOut = async (visitor: VisitorRecord) => {
     setCheckingOutId(visitor.id);
@@ -736,6 +802,16 @@ export default function AdminVisitorsPage() {
             >
               <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} />
             </button>
+            {selectedIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setBulkDeleteOpen(true)}
+                className="h-9 px-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-600 dark:text-red-400 text-xs font-bold flex items-center gap-1.5 hover:bg-red-500/25 cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Delete ({selectedIds.length})</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -743,6 +819,15 @@ export default function AdminVisitorsPage() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-100 dark:border-white/[0.06] text-[11px] font-bold uppercase tracking-wider text-slate-400 bg-slate-50/70 dark:bg-white/[0.02]">
+                <th className="py-3.5 px-3 w-10 print:hidden">
+                  <input
+                    type="checkbox"
+                    checked={visitors.length > 0 && selectedIds.length === visitors.length}
+                    onChange={toggleSelectAll}
+                    className="h-3.5 w-3.5 accent-[#ED2618] rounded cursor-pointer"
+                    aria-label="Select all visitors"
+                  />
+                </th>
                 <th className="py-3.5 px-4">Pass &amp; Visitor</th>
                 <th className="py-3.5 px-4">Company &amp; Role</th>
                 <th className="py-3.5 px-4">Purpose &amp; Host</th>
@@ -754,7 +839,7 @@ export default function AdminVisitorsPage() {
             <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05] text-xs">
               {visitors.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-400">
+                  <td colSpan={7} className="py-12 text-center text-slate-400">
                     {loading
                       ? "Loading visitor records..."
                       : "No visitor records match the current filters."}
@@ -766,6 +851,15 @@ export default function AdminVisitorsPage() {
                     key={v.id}
                     className="hover:bg-slate-50/70 dark:hover:bg-white/[0.02] transition-colors"
                   >
+                    <td className="py-3.5 px-3 print:hidden">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.includes(v.id)}
+                        onChange={() => toggleSelectOne(v.id)}
+                        className="h-3.5 w-3.5 accent-[#ED2618] rounded cursor-pointer"
+                        aria-label={`Select ${v.fullName}`}
+                      />
+                    </td>
                     <td className="py-3.5 px-4">
                       <div className="flex items-center gap-2.5">
                         <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-white/10 font-mono font-bold text-[11px] text-slate-800 dark:text-slate-200">
@@ -856,6 +950,14 @@ export default function AdminVisitorsPage() {
                             <span>{checkingOutId === v.id ? "..." : "Check Out"}</span>
                           </button>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(v)}
+                          className="p-2 rounded-lg border border-slate-200 dark:border-white/10 text-slate-400 hover:text-red-500 hover:border-red-500/30 cursor-pointer"
+                          title="Delete Visitor Record"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -944,17 +1046,27 @@ export default function AdminVisitorsPage() {
               <CheckCircle2 className="h-4 w-4 text-emerald-500" />
             </div>
 
-            {selectedVisitor.status === "checked_in" && (
+            <div className="flex items-center gap-2.5">
+              {selectedVisitor.status === "checked_in" && (
+                <button
+                  type="button"
+                  onClick={() => handleAdminCheckOut(selectedVisitor)}
+                  disabled={checkingOutId === selectedVisitor.id}
+                  className="flex-1 h-11 rounded-xl bg-[#ED2618] hover:bg-[#d01f12] text-white font-bold flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <LogOut className="h-4 w-4" />
+                  <span>Record Departure &amp; Check Out</span>
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => handleAdminCheckOut(selectedVisitor)}
-                disabled={checkingOutId === selectedVisitor.id}
-                className="w-full h-11 rounded-xl bg-[#ED2618] hover:bg-[#d01f12] text-white font-bold flex items-center justify-center gap-2 cursor-pointer"
+                onClick={() => setDeleteTarget(selectedVisitor)}
+                className="h-11 px-4 rounded-xl border border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400 font-bold flex items-center justify-center gap-1.5 hover:bg-red-500/20 cursor-pointer"
               >
-                <LogOut className="h-4 w-4" />
-                <span>Record Departure &amp; Check Out</span>
+                <Trash2 className="h-4 w-4" />
+                <span>Delete</span>
               </button>
-            )}
+            </div>
           </div>
         )}
       </Modal>
@@ -1390,6 +1502,76 @@ export default function AdminVisitorsPage() {
                 </table>
               </div>
             )}
+          </div>
+        </div>
+      </Modal>
+
+      {/* Single Visitor Delete Confirmation Modal */}
+      <Modal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => !deleting && setDeleteTarget(null)}
+        title="Delete Visitor Record?"
+      >
+        {deleteTarget && (
+          <div className="space-y-4 text-xs">
+            <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+              Are you sure you want to permanently delete the visitor record for{" "}
+              <strong className="text-slate-900 dark:text-white">{deleteTarget.fullName}</strong>{" "}
+              (<span className="font-mono">{deleteTarget.passCode}</span>)? This action cannot be undone.
+            </p>
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+                className="h-9 px-4 rounded-xl border border-slate-200 dark:border-white/10 font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => handleDeleteVisitor(deleteTarget)}
+                className="h-9 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>{deleting ? "Deleting..." : "Delete Record"}</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Bulk Delete Confirmation Modal */}
+      <Modal
+        isOpen={bulkDeleteOpen}
+        onClose={() => !deleting && setBulkDeleteOpen(false)}
+        title={`Delete ${selectedIds.length} Selected Visitor(s)?`}
+      >
+        <div className="space-y-4 text-xs">
+          <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+            You are about to permanently remove{" "}
+            <strong className="text-slate-900 dark:text-white">{selectedIds.length}</strong>{" "}
+            selected visitor record(s) from the database. This action cannot be undone.
+          </p>
+          <div className="flex items-center justify-end gap-2.5 pt-2">
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={() => setBulkDeleteOpen(false)}
+              className="h-9 px-4 rounded-xl border border-slate-200 dark:border-white/10 font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={handleBulkDelete}
+              className="h-9 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>{deleting ? "Deleting..." : `Delete ${selectedIds.length} Record(s)`}</span>
+            </button>
           </div>
         </div>
       </Modal>

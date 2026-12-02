@@ -293,6 +293,42 @@ export async function adminCheckOutVisitor(
   return toDTO(backendRecord);
 }
 
+export async function deleteVisitorRecord(
+  id: string,
+  adminEmail?: string
+): Promise<boolean> {
+  await ensureVisitorsSchema();
+  try {
+    await backendApi.visitors.delete(id, adminEmail);
+  } catch {
+    // Continue to delete from local Prisma
+  }
+
+  const deleted = await prisma.visitorLog.deleteMany({
+    where: { id },
+  });
+  return deleted.count > 0;
+}
+
+export async function bulkDeleteVisitorRecords(
+  ids: string[],
+  adminEmail?: string
+): Promise<number> {
+  await ensureVisitorsSchema();
+  for (const id of ids) {
+    try {
+      await backendApi.visitors.delete(id, adminEmail);
+    } catch {
+      // Non-blocking per-record Go sync
+    }
+  }
+
+  const res = await prisma.visitorLog.deleteMany({
+    where: { id: { in: ids } },
+  });
+  return res.count;
+}
+
 export async function listVisitors(filters: {
   status?: string;
   department?: string;

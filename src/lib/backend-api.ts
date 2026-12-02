@@ -413,6 +413,12 @@ export const backendApi = {
         adminEmail,
         timeoutMs: 6000,
       }),
+    delete: (id: string, adminEmail?: string) =>
+      backendFetch<void>(`/admin/visitors/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        adminEmail,
+        timeoutMs: 6000,
+      }),
     analytics: () =>
       backendFetch<{ data: any }>("/admin/visitors/analytics", {
         timeoutMs: 6000,

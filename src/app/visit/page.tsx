@@ -197,7 +197,6 @@ export default function PublicVisitorPortalPage() {
       }
       if (!data.visitor?.passCode) throw new Error("The check-in service returned an incomplete visitor pass.");
       setActivePass(data.visitor);
-      setCheckoutIdentifier(data.visitor.passCode);
     } catch (error) {
       console.error("Visitor check-in request failed:", error);
       setErrorMsg(error instanceof Error && error.message.includes("incomplete visitor pass")
@@ -264,10 +263,12 @@ export default function PublicVisitorPortalPage() {
     }
   };
 
-  const resetForNewVisitor = () => {
+  const resetForNewVisitor = React.useCallback(() => {
     setFormStep(1);
     setActivePass(null);
     setCheckedOutPass(null);
+    setCheckoutIdentifier("");
+    setMode("checkin");
     setFullName("");
     setPhone("");
     setPhoneCountryCode("+234");
@@ -285,7 +286,37 @@ export default function PublicVisitorPortalPage() {
     setConsentedData(false);
     setErrorMsg("");
     setCheckoutError("");
-  };
+    if (typeof window !== "undefined" && window.location.search) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, []);
+
+  // Automated Kiosk Reset Countdown:
+  // - After Check-Out: automatically clears screen & returns to Check-In in 5 seconds.
+  // - After Check-In: automatically clears personal pass from shared tablet in 30 seconds.
+  const [autoResetSeconds, setAutoResetSeconds] = React.useState<number | null>(null);
+
+  React.useEffect(() => {
+    if (checkedOutPass) {
+      setAutoResetSeconds(5);
+    } else if (activePass) {
+      setAutoResetSeconds(30);
+    } else {
+      setAutoResetSeconds(null);
+    }
+  }, [checkedOutPass, activePass]);
+
+  React.useEffect(() => {
+    if (autoResetSeconds === null) return;
+    if (autoResetSeconds <= 0) {
+      resetForNewVisitor();
+      return;
+    }
+    const timer = setTimeout(() => {
+      setAutoResetSeconds((s) => (s !== null ? s - 1 : null));
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [autoResetSeconds, resetForNewVisitor]);
 
   return (
     <div className="min-h-screen bg-[#070A0F] text-slate-100 relative overflow-x-hidden selection:bg-[#ED2618] selection:text-white">
@@ -455,13 +486,23 @@ export default function PublicVisitorPortalPage() {
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-              <p className="text-xs text-slate-400">
-                Save your Pass Code (<strong className="text-white font-mono">{activePass.passCode}</strong>) for quick self check-out when leaving.
-              </p>
+              <div className="space-y-1">
+                <p className="text-xs text-slate-400">
+                  Save your Pass Code (<strong className="text-white font-mono">{activePass.passCode}</strong>) for quick self check-out when leaving.
+                </p>
+                {autoResetSeconds !== null && (
+                  <p className="text-[11px] text-emerald-400 font-mono">
+                    Kiosk auto-clears for next visitor in {autoResetSeconds}s
+                  </p>
+                )}
+              </div>
               <div className="flex items-center gap-3">
                 <button
                   type="button"
-                  onClick={() => setMode("checkout")}
+                  onClick={() => {
+                    setCheckoutIdentifier("");
+                    setMode("checkout");
+                  }}
                   className="px-4 py-2.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-bold text-white transition-all cursor-pointer flex items-center gap-1.5"
                 >
                   <LogOut className="h-3.5 w-3.5 text-[#ED2618]" />
@@ -473,7 +514,7 @@ export default function PublicVisitorPortalPage() {
                   className="px-4 py-2.5 rounded-xl bg-[#ED2618] hover:bg-[#d01f12] text-xs font-bold text-white transition-all cursor-pointer flex items-center gap-1.5 shadow-lg shadow-red-500/20"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
-                  <span>Register Another Visitor</span>
+                  <span>Done &bull; Next Visitor</span>
                 </button>
               </div>
             </div>
@@ -915,13 +956,20 @@ export default function PublicVisitorPortalPage() {
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={resetForNewVisitor}
-                  className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-white transition-all cursor-pointer"
-                >
-                  Done
-                </button>
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                  {autoResetSeconds !== null && (
+                    <span className="text-xs font-mono text-emerald-300">
+                      Clearing screen for next visitor in {autoResetSeconds}s…
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={resetForNewVisitor}
+                    className="px-4 py-2 rounded-xl bg-[#ED2618] hover:bg-[#d01f12] text-xs font-bold text-white transition-all cursor-pointer"
+                  >
+                    Done Now
+                  </button>
+                </div>
               </div>
             ) : (
               <form noValidate onSubmit={handleSelfCheckOut} className="space-y-4">
