@@ -6,6 +6,7 @@ import { sendEmail } from "@/lib/email/dispatcher";
 import { backendApi } from "@/lib/backend-api";
 import { ItProvisionUserSchema } from "@/lib/validation/schemas";
 import { getSubdomainUrl } from "@/lib/routing";
+import { resolveDefaultWorkspaceAndModules, resolveUserHomeDashboard, describeWorkspaceLabel } from "@/lib/auth/workspace-routing";
 import bcrypt from "bcryptjs";
 
 export const dynamic = "force-dynamic";
@@ -57,6 +58,8 @@ export async function POST(req: NextRequest) {
       seniorityLevel = "SENIOR",
       jobTitle,
       phone,
+      primaryWorkspace,
+      assignedModules,
       temporaryPassword,
       sendWelcomeEmail = true,
     } = parsed.data;
@@ -80,6 +83,15 @@ export async function POST(req: NextRequest) {
       temporaryPassword?.trim() || `DXT-ACT-${Math.floor(1000 + Math.random() * 9000)}`;
     const passwordHash = await bcrypt.hash(activationKey, 10);
 
+    // Resolve unique role-based dashboard & modules
+    const resolvedWorkspace = resolveDefaultWorkspaceAndModules({
+      department,
+      jobTitle,
+      role,
+      primaryWorkspace,
+      assignedModules,
+    });
+
     // 5. Create Provisioned User Account in Database
     const newUser = await prisma.user.create({
       data: {
@@ -91,6 +103,8 @@ export async function POST(req: NextRequest) {
         seniorityLevel: (seniorityLevel || "SENIOR").toUpperCase(),
         jobTitle: jobTitle ? jobTitle.trim() : "Operations Manager",
         phone: phone ? phone.trim() : "+234 800 000 0000",
+        primaryWorkspace: resolvedWorkspace.primaryWorkspace,
+        assignedModules: resolvedWorkspace.assignedModules,
         status: "ACTIVE",
         mustChangePassword: true,
         activationKey,
@@ -257,10 +271,15 @@ export async function POST(req: NextRequest) {
           role: newUser.role,
           jobTitle: newUser.jobTitle,
           seniorityLevel: newUser.seniorityLevel,
+          primaryWorkspace: newUser.primaryWorkspace,
+          assignedDashboard: resolveUserHomeDashboard(newUser),
+          dashboardLabel: describeWorkspaceLabel(newUser),
           activationKey,
         },
         activationKey,
         activationUrl,
+        assignedDashboard: resolveUserHomeDashboard(newUser),
+        dashboardLabel: describeWorkspaceLabel(newUser),
       },
       { status: 201 }
     );

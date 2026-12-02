@@ -7,6 +7,7 @@ import { logPolicyAlert } from "@/lib/auth/policy-alerts";
 import { evaluatePasswordStrength } from "@/lib/auth/validation";
 import { verifyTotpToken, generateAndStoreRecoveryCodes } from "@/lib/auth/mfa";
 import { backendApi } from "@/lib/backend-api";
+import { resolveUserHomeDashboard, describeWorkspaceLabel } from "@/lib/auth/workspace-routing";
 
 const db = prisma as any;
 
@@ -197,9 +198,14 @@ export async function POST(req: NextRequest) {
       metadata: { department: updatedUser.department || "OPERATIONS", role: updatedUser.role },
     });
 
+    const targetDashboard = resolveUserHomeDashboard(updatedUser);
+    const workspaceLabel = describeWorkspaceLabel(updatedUser);
+
     const res = NextResponse.json({
       success: true,
       message: "Account successfully activated with preferred password.",
+      redirectUrl: targetDashboard,
+      workspaceLabel,
       user: {
         id: updatedUser.id,
         email: updatedUser.email,
@@ -208,6 +214,10 @@ export async function POST(req: NextRequest) {
         department: updatedUser.department || "OPERATIONS",
         jobTitle: updatedUser.jobTitle || "Operations Manager",
         seniorityLevel: updatedUser.seniorityLevel,
+        primaryWorkspace: updatedUser.primaryWorkspace,
+        assignedModules: updatedUser.assignedModules,
+        redirectUrl: targetDashboard,
+        workspaceLabel,
         twoFactorEnabled: updatedUser.twoFactorEnabled,
         avatarUrl: updatedUser.avatarUrl,
       },

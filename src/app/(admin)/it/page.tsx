@@ -205,6 +205,7 @@ export default function ItGovernancePage() {
     email: "",
     targetDomain: "ops.dextaafrica.org",
     department: "OPERATIONS",
+    primaryWorkspace: "operations",
     role: "ADMIN",
     seniorityLevel: "SENIOR",
     jobTitle: "Operations Manager",
@@ -492,6 +493,7 @@ export default function ItGovernancePage() {
         email: "",
         targetDomain: "ops.dextaafrica.org",
         department: "OPERATIONS",
+        primaryWorkspace: "operations",
         role: "ADMIN",
         seniorityLevel: "SENIOR",
         jobTitle: "Operations Manager",
@@ -1298,7 +1300,22 @@ export default function ItGovernancePage() {
                 </label>
                 <select
                   value={provisionForm.department}
-                  onChange={(e) => setProvisionForm({ ...provisionForm, department: e.target.value })}
+                  onChange={(e) => {
+                    const dept = e.target.value;
+                    const wsMap: Record<string, string> = {
+                      HR: "hr",
+                      FINANCE: "finance",
+                      IT: "systems",
+                      COMMERCIAL: "crm",
+                      EXECUTIVE: "executive",
+                      OPERATIONS: "operations",
+                    };
+                    setProvisionForm({
+                      ...provisionForm,
+                      department: dept,
+                      primaryWorkspace: wsMap[dept] || "operations",
+                    });
+                  }}
                   className="w-full h-10 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900 px-3 text-xs font-medium text-slate-900 dark:text-white"
                 >
                   <option value="OPERATIONS">OPERATIONS</option>
@@ -1325,6 +1342,26 @@ export default function ItGovernancePage() {
                   <option value="JUNIOR">Level 0: Field Operations Personnel</option>
                 </select>
               </div>
+            </div>
+
+            {/* Unique Role-Based Dashboard Target */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                Assigned Unique Dashboard Workspace *
+              </label>
+              <select
+                value={provisionForm.primaryWorkspace}
+                onChange={(e) => setProvisionForm({ ...provisionForm, primaryWorkspace: e.target.value })}
+                className="w-full h-10 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900 px-3 text-xs font-semibold text-slate-900 dark:text-white"
+              >
+                <option value="operations">Operations Fleet Desk (/dashboard)</option>
+                <option value="hr">People &amp; HR Command Center (/hr)</option>
+                <option value="crm">Dexta CRM Sales Desk (/crm-portal)</option>
+                <option value="clan">Dexta Clan Academy Desk (/clan)</option>
+                <option value="finance">Finance &amp; Treasury Desk (/reports)</option>
+                <option value="executive">Executive MD / GM Suite (/dashboard)</option>
+                <option value="systems">Systems IT Command (/it)</option>
+              </select>
             </div>
 
             {/* 4. Phone & Activation Key */}

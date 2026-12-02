@@ -630,6 +630,21 @@ export function EnterpriseProfileWizard({
 
   // Launch Target Workspace Dashboard
   const handleLaunchWorkspace = () => {
+    const targetRoute = createdUser?.redirectUrl;
+    if (targetRoute && typeof targetRoute === "string") {
+      if (portalType === "operations" || (createdUser?.department || department) !== "IT") {
+        navigateToSubdomainWithSso("ops", targetRoute);
+        return;
+      }
+      if (portalType === "systems" || (createdUser?.department || department) === "IT") {
+        navigateToSubdomainWithSso("admin", targetRoute);
+        return;
+      }
+      router.push(targetRoute);
+      router.refresh();
+      return;
+    }
+
     if (portalType === "operations" || department === "OPERATIONS") {
       navigateToSubdomainWithSso("ops", "/dashboard?tab=operations");
       return;
@@ -1751,7 +1766,7 @@ export function EnterpriseProfileWizard({
               onClick={handleLaunchWorkspace}
               rightIcon={<ArrowRight className="h-4 w-4" />}
             >
-              Launch {department === "OPERATIONS" ? "Operations Fleet Desk" : department === "IT" ? "Systems IT Command" : "Executive Suite"} &rarr;
+              Launch {createdUser?.workspaceLabel || (department === "OPERATIONS" ? "Operations Fleet Desk" : department === "IT" ? "Systems IT Command" : "My Unique Workspace")} &rarr;
             </Button>
           </div>
         </div>
