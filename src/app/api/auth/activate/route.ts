@@ -174,6 +174,9 @@ export async function POST(req: NextRequest) {
         jobTitle: updatedUser.jobTitle || undefined,
         phone: updatedUser.phone || undefined,
         status: updatedUser.status,
+        primaryWorkspace: updatedUser.primaryWorkspace || undefined,
+        assignedModules: updatedUser.assignedModules || undefined,
+        activationKey: null,
         createdAt: updatedUser.createdAt,
       });
     } catch (syncErr) {

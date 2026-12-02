@@ -76,11 +76,13 @@ export async function sendEmail({
   subject,
   html,
   unsubscribeUrl,
+  attachments,
 }: {
   to: string | string[];
   subject: string;
   html: string;
   unsubscribeUrl?: string;
+  attachments?: Array<{ filename: string; content: Buffer; contentType?: string }>;
 }): Promise<{ success: boolean; messageId?: string; error?: string }> {
   const recipients = Array.isArray(to) ? to.join(", ") : to;
 
@@ -103,6 +105,7 @@ export async function sendEmail({
       subject,
       html: finalHtml,
       headers,
+      ...(attachments && attachments.length > 0 ? { attachments } : {}),
     });
     console.log(`[Email Dispatcher] Dispatched email to "${recipients}" via SMTP on ${smtpHost}:${smtpPort} (Message ID: ${info.messageId})`);
     return { success: true, messageId: info.messageId };

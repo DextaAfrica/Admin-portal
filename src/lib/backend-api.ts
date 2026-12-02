@@ -318,6 +318,9 @@ export const backendApi = {
       jobTitle?: string;
       phone?: string;
       status?: string;
+      primaryWorkspace?: string;
+      assignedModules?: string;
+      activationKey?: string | null;
       createdAt?: string | Date;
     }): Promise<{ success: boolean; synced: boolean; error?: string }> => {
       try {
@@ -503,6 +506,37 @@ export const backendApi = {
     },
     analytics: () =>
       backendFetch<{ data: any }>("/admin/hr/analytics", {
+        timeoutMs: 5000,
+      }),
+  },
+
+  certificates: {
+    listTemplates: () =>
+      backendFetch<{ data: any[] }>("/admin/certificates/templates", {
+        timeoutMs: 5000,
+      }),
+    upsertTemplate: (payload: Record<string, any>, adminEmail?: string) =>
+      backendFetch<{ data: any }>("/admin/certificates/templates", {
+        method: "POST",
+        body: JSON.stringify(payload),
+        adminEmail,
+        timeoutMs: 5000,
+      }),
+    deleteTemplate: (id: string, adminEmail?: string) =>
+      backendFetch<void>(`/admin/certificates/templates/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        adminEmail,
+        timeoutMs: 5000,
+      }),
+    syncBatch: (payload: Record<string, any>, adminEmail?: string) =>
+      backendFetch<{ data: any }>("/admin/certificates/batches/sync", {
+        method: "POST",
+        body: JSON.stringify(payload),
+        adminEmail,
+        timeoutMs: 8000,
+      }),
+    verify: (code: string) =>
+      backendFetch<{ data: any }>(`/certificates/verify/${encodeURIComponent(code)}`, {
         timeoutMs: 5000,
       }),
   },

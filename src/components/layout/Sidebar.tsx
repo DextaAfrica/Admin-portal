@@ -79,6 +79,7 @@ const OPERATIONS_NAV: NavSection[] = [
       { title: "Visitor Management", href: "/visitors", icon: UserCheck, badge: "Live" },
       { title: "Internal Messages", href: "/messages", icon: MessageSquare, badge: "Comms" },
       { title: "Dexta Clan Academy", href: "/clan", icon: GraduationCap, badge: "Cohorts" },
+      { title: "Certificate Studio", href: "/certificates", icon: Award, badge: "Bulk" },
       { title: "Projects & Milestones", href: "/projects", icon: Building2 },
       { title: "Reports & Dossiers", href: "/reports", icon: FileText },
       { title: "Inter-Dept Clearances", href: "/dashboard?tab=approvals", tabId: "approvals", icon: CheckCircle2 },
@@ -103,6 +104,7 @@ const SYSTEMS_NAV: NavSection[] = [
     label: "Email & Broadcasts",
     items: [
       { title: "Dexta Clan Academy", href: "/clan", icon: GraduationCap, badge: "Cohorts" },
+      { title: "Certificate Studio", href: "/certificates", icon: Award, badge: "Bulk" },
       { title: "Registration & Forms", href: "/forms", icon: Link2 },
       { title: "Email Campaigns", href: "/marketing/campaigns", icon: Send },
       { title: "Audience & Contacts", href: "/marketing/audience", icon: Users },
