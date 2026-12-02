@@ -189,6 +189,13 @@ async function ensureSchema() {
         "openCount" INTEGER NOT NULL DEFAULT 0,
         "clickCount" INTEGER NOT NULL DEFAULT 0,
         "sentAt" DATETIME,
+        "scheduledTarget" TEXT DEFAULT 'ALL',
+        "scheduledRecipients" TEXT,
+        "batchConfig" TEXT,
+        "totalBatches" INTEGER NOT NULL DEFAULT 0,
+        "completedBatches" INTEGER NOT NULL DEFAULT 0,
+        "sentCount" INTEGER NOT NULL DEFAULT 0,
+        "failedCount" INTEGER NOT NULL DEFAULT 0,
         "createdById" TEXT,
         "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -196,6 +203,44 @@ async function ensureSchema() {
       );
     `);
     await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "EmailCampaign_status_idx" ON "EmailCampaign"("status");`);
+
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "EmailCampaignBatch" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "campaignId" TEXT NOT NULL,
+        "batchNumber" INTEGER NOT NULL,
+        "status" TEXT NOT NULL DEFAULT 'PENDING',
+        "totalCount" INTEGER NOT NULL DEFAULT 0,
+        "sentCount" INTEGER NOT NULL DEFAULT 0,
+        "failedCount" INTEGER NOT NULL DEFAULT 0,
+        "scheduledFor" DATETIME,
+        "startedAt" DATETIME,
+        "completedAt" DATETIME,
+        "lastError" TEXT,
+        "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "EmailCampaignRecipient" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "campaignId" TEXT NOT NULL,
+        "batchId" TEXT NOT NULL,
+        "email" TEXT NOT NULL,
+        "firstName" TEXT NOT NULL DEFAULT '',
+        "lastName" TEXT NOT NULL DEFAULT '',
+        "fullName" TEXT NOT NULL DEFAULT '',
+        "company" TEXT NOT NULL DEFAULT '',
+        "category" TEXT NOT NULL DEFAULT '',
+        "status" TEXT NOT NULL DEFAULT 'PENDING',
+        "messageId" TEXT,
+        "error" TEXT,
+        "attempts" INTEGER NOT NULL DEFAULT 0,
+        "sentAt" DATETIME,
+        "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
 
     // 9. EmailTemplate Table
     await prisma.$executeRawUnsafe(`
