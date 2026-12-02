@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentSession } from "@/lib/auth/session";
 import { logAuditEvent } from "@/lib/auth/audit";
 import { CreateHrEmployeeSchema, formatZodError } from "@/lib/validation/schemas";
+import { backendApi } from "@/lib/backend-api";
 
 export const dynamic = "force-dynamic";
 
@@ -169,6 +170,24 @@ export async function POST(req: NextRequest) {
       metadata: { fullName, workEmail, department, jobTitle },
     });
 
+    // Non-blocking sync to Go Core Backend
+    backendApi.hr
+      .syncEmployee(
+        {
+          employeeNumber: employee.employeeNumber,
+          fullName: employee.fullName,
+          workEmail: employee.workEmail,
+          phone: employee.phone,
+          department: employee.department,
+          jobTitle: employee.jobTitle,
+          employmentType: employee.employmentType,
+          status: employee.status,
+          startDate: employee.startDate instanceof Date ? employee.startDate.toISOString() : String(employee.startDate),
+        },
+        user.email
+      )
+      .catch((err) => console.warn("HR Go backend sync skipped:", err?.message || err));
+
     return NextResponse.json({ employee }, { status: 201 });
   } catch (err: unknown) {
     console.error("Create Employee API error:", err);
@@ -213,6 +232,24 @@ export async function PATCH(req: NextRequest) {
       userAgent: req.headers.get("user-agent"),
       metadata: { status, department, jobTitle },
     });
+
+    // Non-blocking sync to Go Core Backend
+    backendApi.hr
+      .syncEmployee(
+        {
+          employeeNumber: updated.employeeNumber,
+          fullName: updated.fullName,
+          workEmail: updated.workEmail,
+          phone: updated.phone,
+          department: updated.department,
+          jobTitle: updated.jobTitle,
+          employmentType: updated.employmentType,
+          status: updated.status,
+          startDate: updated.startDate instanceof Date ? updated.startDate.toISOString() : String(updated.startDate),
+        },
+        user.email
+      )
+      .catch((err) => console.warn("HR Go backend sync skipped:", err?.message || err));
 
     return NextResponse.json({ employee: updated });
   } catch (err: unknown) {

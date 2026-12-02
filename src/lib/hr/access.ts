@@ -1,0 +1,148 @@
+import { SessionUser } from "@/lib/auth/session";
+
+export type HrRoleScope =
+  | "SUPER_ADMIN"
+  | "HR"
+  | "MANAGEMENT"
+  | "FINANCE"
+  | "IT"
+  | "MANAGER"
+  | "EMPLOYEE"
+  | "AUDITOR";
+
+export function resolveHrScope(user: SessionUser): {
+  isSuperAdmin: boolean;
+  isHr: boolean;
+  isManagement: boolean;
+  isFinance: boolean;
+  isIt: boolean;
+  isManager: boolean;
+  isAuditor: boolean;
+  primaryScope: HrRoleScope;
+} {
+  const role = (user.role || "").toUpperCase();
+  const dept = (user.department || "").toUpperCase();
+  const seniority = (user.seniorityLevel || "").toUpperCase();
+  const title = (user.jobTitle || "").toUpperCase();
+
+  const isAuditor = role === "AUDITOR";
+  const isSuperAdmin = role === "SUPER_ADMIN" || dept === "EXECUTIVE" || title.includes("MD") || title.includes("CEO");
+  const isManagement =
+    isSuperAdmin ||
+    title.includes("GENERAL MANAGER") ||
+    title.includes("GM") ||
+    seniority === "EXECUTIVE";
+  const isHr = isSuperAdmin || dept === "HR" || dept === "HUMAN RESOURCES" || title.includes("HR");
+  const isFinance = isSuperAdmin || dept === "FINANCE" || dept === "ACCOUNTS" || dept === "ACCOUNTING";
+  const isIt = isSuperAdmin || dept === "IT";
+  const isManager =
+    isManagement ||
+    isHr ||
+    seniority === "LEAD" ||
+    seniority === "MANAGER" ||
+    title.includes("MANAGER") ||
+    title.includes("HEAD") ||
+    title.includes("LEAD");
+
+  let primaryScope: HrRoleScope = "EMPLOYEE";
+  if (isAuditor) primaryScope = "AUDITOR";
+  else if (isSuperAdmin) primaryScope = "SUPER_ADMIN";
+  else if (isHr) primaryScope = "HR";
+  else if (isManagement) primaryScope = "MANAGEMENT";
+  else if (isFinance) primaryScope = "FINANCE";
+  else if (isIt) primaryScope = "IT";
+  else if (isManager) primaryScope = "MANAGER";
+
+  return {
+    isSuperAdmin,
+    isHr,
+    isManagement,
+    isFinance,
+    isIt,
+    isManager,
+    isAuditor,
+    primaryScope,
+  };
+}
+
+/**
+ * Nigerian statutory payroll deduction calculator (with configurable overrides).
+ * - Employee Pension: 8% of (Basic + Housing/Allowances)
+ * - Employer Pension: 10%
+ * - NSITF: 1% Employer contribution
+ * - PAYE: Progressive simplified effective rate or explicit override
+ */
+export function calculateStatutoryPayroll({
+  baseSalary,
+  allowances = 0,
+  bonuses = 0,
+  prorationFactor = 1,
+  otherDeductions = 0,
+  payeOverride,
+  pensionRate = 0.08,
+  employerPensionRate = 0.1,
+  nsitfRate = 0.01,
+}: {
+  baseSalary: number;
+  allowances?: number;
+  bonuses?: number;
+  prorationFactor?: number;
+  otherDeductions?: number;
+  payeOverride?: number;
+  pensionRate?: number;
+  employerPensionRate?: number;
+  nsitfRate?: number;
+}) {
+  const proratedBase = Math.round(baseSalary * prorationFactor * 100) / 100;
+  const proratedAllowances = Math.round(allowances * prorationFactor * 100) / 100;
+  const grossPay = Math.round((proratedBase + proratedAllowances + bonuses) * 100) / 100;
+
+  const employeePension = Math.round((proratedBase + proratedAllowances) * pensionRate * 100) / 100;
+  const employerPension = Math.round((proratedBase + proratedAllowances) * employerPensionRate * 100) / 100;
+  const nsitf = Math.round(grossPay * nsitfRate * 100) / 100;
+
+  // Simplified Nigerian Finance Act PAYE estimate after CRA + Pension relief
+  let payeTax = 0;
+  if (typeof payeOverride === "number" && !Number.isNaN(payeOverride)) {
+    payeTax = Math.max(0, Math.round(payeOverride * 100) / 100);
+  } else {
+    const annualGross = grossPay * 12;
+    const annualPension = employeePension * 12;
+    const cra = Math.max(200000, annualGross * 0.01) + annualGross * 0.2;
+    const taxable = Math.max(0, annualGross - cra - annualPension);
+    let annualTax = 0;
+    const bands: Array<[number, number]> = [
+      [300000, 0.07],
+      [300000, 0.11],
+      [500000, 0.15],
+      [500000, 0.19],
+      [1600000, 0.21],
+      [Infinity, 0.24],
+    ];
+    let rem = taxable;
+    for (const [limit, rate] of bands) {
+      if (rem <= 0) break;
+      const slice = Math.min(rem, limit);
+      annualTax += slice * rate;
+      rem -= slice;
+    }
+    payeTax = Math.round((annualTax / 12) * 100) / 100;
+  }
+
+  const totalDeductions =
+    Math.round((employeePension + payeTax + otherDeductions) * 100) / 100;
+  const netPay = Math.max(0, Math.round((grossPay - totalDeductions) * 100) / 100);
+
+  return {
+    proratedBase,
+    proratedAllowances,
+    grossPay,
+    employeePension,
+    employerPension,
+    nsitf,
+    payeTax,
+    otherDeductions,
+    totalDeductions,
+    netPay,
+  };
+}
