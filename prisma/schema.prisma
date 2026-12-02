@@ -1282,6 +1282,62 @@ model InternalMessage {
   @@index([createdAt])
 }
 
+model CertificateTemplate {
+  id             String             @id @default(uuid())
+  name           String
+  description    String?
+  backgroundUrl  String
+  backgroundType String             @default("IMAGE") // IMAGE | PDF
+  canvasWidth    Int                @default(1200)
+  canvasHeight   Int                @default(850)
+  fieldsJson     String             @default("[]")
+  createdBy      String?
+  batches        CertificateBatch[]
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+}
+
+model CertificateBatch {
+  id              String                 @id @default(uuid())
+  templateId      String
+  template        CertificateTemplate    @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  title           String
+  programName     String                 @default("")
+  emailSubject    String                 @default("")
+  emailBody       String                 @default("")
+  batchSize       Int                    @default(25)
+  delaySeconds    Int                    @default(2)
+  totalRecipients Int                    @default(0)
+  sentCount       Int                    @default(0)
+  failedCount     Int                    @default(0)
+  status          String                 @default("DRAFT") // DRAFT | PROCESSING | COMPLETED | PARTIAL_FAILURE
+  createdBy       String?
+  recipients      CertificateRecipient[]
+  createdAt       DateTime               @default(now())
+  completedAt     DateTime?
+
+  @@index([templateId])
+  @@index([status])
+}
+
+model CertificateRecipient {
+  id              String           @id @default(uuid())
+  batchId         String
+  batch           CertificateBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  fullName        String
+  email           String
+  certificateCode String           @unique
+  metadataJson    String           @default("{}")
+  status          String           @default("QUEUED") // QUEUED | SENT | FAILED
+  errorMessage    String?
+  sentAt          DateTime?
+  createdAt       DateTime         @default(now())
+
+  @@index([batchId])
+  @@index([email])
+}
+
+
 
 
 

@@ -509,5 +509,36 @@ export const backendApi = {
         timeoutMs: 5000,
       }),
   },
+
+  certificates: {
+    listTemplates: () =>
+      backendFetch<{ data: any[] }>("/admin/certificates/templates", {
+        timeoutMs: 5000,
+      }),
+    upsertTemplate: (payload: Record<string, any>, adminEmail?: string) =>
+      backendFetch<{ data: any }>("/admin/certificates/templates", {
+        method: "POST",
+        body: JSON.stringify(payload),
+        adminEmail,
+        timeoutMs: 5000,
+      }),
+    deleteTemplate: (id: string, adminEmail?: string) =>
+      backendFetch<void>(`/admin/certificates/templates/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        adminEmail,
+        timeoutMs: 5000,
+      }),
+    syncBatch: (payload: Record<string, any>, adminEmail?: string) =>
+      backendFetch<{ data: any }>("/admin/certificates/batches/sync", {
+        method: "POST",
+        body: JSON.stringify(payload),
+        adminEmail,
+        timeoutMs: 8000,
+      }),
+    verify: (code: string) =>
+      backendFetch<{ data: any }>(`/certificates/verify/${encodeURIComponent(code)}`, {
+        timeoutMs: 5000,
+      }),
+  },
 };
 
