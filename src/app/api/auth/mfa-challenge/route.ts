@@ -12,6 +12,7 @@ import {
 } from "@/lib/auth/session";
 import { getSubdomainUrl } from "@/lib/routing";
 import { logAuditEvent } from "@/lib/auth/audit";
+import { resolveUserHomeDashboard } from "@/lib/auth/workspace-routing";
 
 export async function POST(req: NextRequest) {
   try {
@@ -164,10 +165,12 @@ export async function POST(req: NextRequest) {
     });
 
     const mustChangePassword = Boolean((user as any).mustChangePassword);
+    const redirectUrl = resolveUserHomeDashboard(user as any);
 
     const res = NextResponse.json({
       success: true,
       mustChangePassword,
+      redirectUrl,
       user: {
         id: user.id,
         email: user.email,

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentSession } from "@/lib/auth/session";
 import { logAuditEvent } from "@/lib/auth/audit";
 import { sendEmail } from "@/lib/email/dispatcher";
+import { backendApi } from "@/lib/backend-api";
 import { ensureInitialEnterpriseData } from "@/lib/automation/engine";
 import { CreateCredentialRequestSchema, formatZodError } from "@/lib/validation/schemas";
 import bcrypt from "bcryptjs";
@@ -170,6 +171,74 @@ export async function POST(req: NextRequest) {
       userAgent: req.headers.get("user-agent"),
       metadata: { ticketNumber, requestType, priority, requesterEmail },
     });
+
+    // Notify IT Monitor immediately via SecurityAlert + Email + Go Backend Sync
+    const alertRecord = await db.securityAlert
+      .create({
+        data: {
+          userId: targetUser?.id || user?.id || null,
+          userEmail: requesterEmail,
+          userName: requesterName || targetUser?.fullName || requesterEmail,
+          department: department || targetUser?.department || "Operations",
+          alertType: "PASSWORD_CHANGE_REQUEST",
+          severity: "MEDIUM",
+          title: `Password Change Requested (${ticketNumber})`,
+          description: `${requesterName || requesterEmail} requested a password change/reset. Reason: ${reason}`,
+          status: "OPEN",
+        },
+      })
+      .catch(() => null);
+
+    backendApi.it
+      .syncCredentialRequest({
+        id: credRequest.id,
+        ticketNumber: credRequest.ticketNumber,
+        userId: credRequest.userId,
+        requesterName: credRequest.requesterName,
+        requesterEmail: credRequest.requesterEmail,
+        department: credRequest.department,
+        requestType: credRequest.requestType,
+        priority: credRequest.priority,
+        reason: credRequest.reason,
+        status: credRequest.status,
+      })
+      .catch(() => {});
+
+    if (alertRecord) {
+      backendApi.it
+        .syncSecurityAlert({
+          id: alertRecord.id,
+          userId: alertRecord.userId,
+          userEmail: alertRecord.userEmail,
+          userName: alertRecord.userName,
+          department: alertRecord.department,
+          alertType: alertRecord.alertType,
+          severity: alertRecord.severity,
+          title: alertRecord.title,
+          description: alertRecord.description,
+          status: alertRecord.status,
+        })
+        .catch(() => {});
+    }
+
+    const itNotifyEmail = process.env.IT_ADMIN_EMAIL || process.env.EMAIL_FROM || "it@dextaafrica.com";
+    sendEmail({
+      to: itNotifyEmail,
+      subject: `[IT Monitor] Password Change Request ${ticketNumber} — ${requesterEmail}`,
+      html: `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 28px; border: 1px solid #e5e7eb; border-radius: 12px; background: #ffffff;">
+          <h2 style="margin: 0 0 12px 0; color: #111827;">Password Change Request Received</h2>
+          <p style="font-size: 14px; color: #4b5563;">A team member has requested a password change and requires IT authorization.</p>
+          <div style="margin: 16px 0; padding: 14px; border-radius: 8px; background: #f9fafb; border: 1px solid #e5e7eb; font-size: 13px;">
+            <div><strong>Ticket:</strong> ${ticketNumber}</div>
+            <div><strong>Staff:</strong> ${requesterName || requesterEmail} (${requesterEmail})</div>
+            <div><strong>Department:</strong> ${department || targetUser?.department || "Operations"}</div>
+            <div><strong>Reason:</strong> ${reason}</div>
+          </div>
+          <p style="font-size: 12px; color: #6b7280;">Open <strong>IT Security &amp; Access Governance (/it)</strong> to approve and issue a reset link.</p>
+        </div>
+      `,
+    }).catch(() => {});
 
     return NextResponse.json({ request: credRequest }, { status: 201 });
   } catch (err: unknown) {
