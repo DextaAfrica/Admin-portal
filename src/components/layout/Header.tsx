@@ -36,6 +36,15 @@ import { navigateToSubdomain, navigateToSubdomainWithSso } from "@/lib/routing";
 
 const PAGE_LABELS: Record<string, string> = {
   dashboard: "Dashboard Overview",
+  md: "Executive MD Suite",
+  gm: "General Manager Command",
+  "access-keys": "Access & Team Onboarding",
+  certificates: "Certificate Studio",
+  legal: "Legal & Compliance",
+  visitors: "Visitor Management",
+  projects: "Projects & Milestones",
+  clan: "Dexta Clan Academy",
+  reports: "Reports & Dossiers",
   crm: "Strategic Client CRM & Deals",
   hr: "HR & Internal Operations",
   it: "IT Access & Security Governance",
@@ -218,8 +227,10 @@ export function Header({
             <Menu className="h-4 w-4" />
           </button>
 
-          {/* Conditional Back Button: Only on sub-pages, NOT on Dashboard root */}
-          {pathname !== "/dashboard" && (
+          {/* Conditional Back Button: Only on nested detail sub-pages, NOT on primary workspaces */}
+          {pathname.split("/").filter(Boolean).length > 1 &&
+            !pathname.startsWith("/dashboard/") &&
+            !pathname.startsWith("/marketing/") && (
             <button
               type="button"
               onClick={() => router.back()}
