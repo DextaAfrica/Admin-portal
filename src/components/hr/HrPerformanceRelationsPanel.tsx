@@ -347,6 +347,31 @@ export function HrPerformanceRelationsPanel({
                       </button>
                     ))}
                   </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-white/[0.04]">
+                    <span className="text-[11px] text-slate-400">
+                      Status: <strong className="text-slate-700 dark:text-slate-200">{o.status}</strong>
+                    </span>
+                    {o.status !== "ARCHIVED" && o.handoverDone && o.itCleared && o.adminCleared && o.financeCleared && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const res = await fetch("/api/hr/lifecycle", {
+                            method: "PATCH",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ kind: "offboarding", id: o.id, status: "ARCHIVED" }),
+                          });
+                          if (res.ok) {
+                            toastSuccess("Personnel File Archived", `${o.employee?.fullName} marked Exited & archived.`);
+                            loadData();
+                            onRefreshOverview();
+                          }
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[11px] font-bold cursor-pointer"
+                      >
+                        Archive Personnel File
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>

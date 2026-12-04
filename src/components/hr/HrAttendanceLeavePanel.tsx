@@ -18,6 +18,7 @@ export function HrAttendanceLeavePanel({
   const [records, setRecords] = React.useState<any[]>([]);
   const [leaves, setLeaves] = React.useState<any[]>([]);
   const [loading, setLoading] = React.useState(true);
+  const [leaveView, setLeaveView] = React.useState<"queue" | "calendar">("queue");
 
   const loadData = React.useCallback(async () => {
     setLoading(true);
@@ -176,14 +177,70 @@ export function HrAttendanceLeavePanel({
         )}
       </div>
 
-      {/* 2-Stage Leave Queue */}
+      {/* 2-Stage Leave Queue & Calendar */}
       <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] p-5 space-y-3">
-        <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-          <Calendar className="h-4 w-4 text-[#ED2618]" />
-          <span>Leave Approval Queue ({leaves.length})</span>
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <Calendar className="h-4 w-4 text-[#ED2618]" />
+            <span>Leave Management ({leaves.length})</span>
+          </h3>
+          <div className="inline-flex rounded-xl border border-slate-200 dark:border-white/10 p-0.5 text-[11px] font-bold">
+            <button
+              type="button"
+              onClick={() => setLeaveView("queue")}
+              className={`px-3 py-1 rounded-lg cursor-pointer ${
+                leaveView === "queue"
+                  ? "bg-[#ED2618] text-white"
+                  : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              Approval Queue
+            </button>
+            <button
+              type="button"
+              onClick={() => setLeaveView("calendar")}
+              className={`px-3 py-1 rounded-lg cursor-pointer ${
+                leaveView === "calendar"
+                  ? "bg-[#ED2618] text-white"
+                  : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              Leave Calendar
+            </button>
+          </div>
+        </div>
         {leaves.length === 0 ? (
           <p className="text-xs text-slate-400 py-4">No leave applications in queue.</p>
+        ) : leaveView === "calendar" ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pt-1">
+            {leaves
+              .filter((l) => l.status !== "REJECTED" && l.status !== "CANCELLED")
+              .map((l) => (
+                <div
+                  key={l.id}
+                  className="p-3.5 rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.02] text-xs space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-slate-900 dark:text-white">{l.employeeName}</span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        l.status === "APPROVED"
+                          ? "bg-emerald-500/15 text-emerald-600"
+                          : "bg-amber-500/15 text-amber-600"
+                      }`}
+                    >
+                      {l.status === "APPROVED" ? "Approved" : "Pending"}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    {l.department} &bull; {l.leaveType} ({l.daysCount}d)
+                  </p>
+                  <p className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                    {formatDate(l.startDate)} &rarr; {formatDate(l.endDate)}
+                  </p>
+                </div>
+              ))}
+          </div>
         ) : (
           <div className="space-y-2.5">
             {leaves.map((l) => (

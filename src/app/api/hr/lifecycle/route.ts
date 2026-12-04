@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { logAuditEvent } from "@/lib/auth/audit";
 import { ensureHrSchema } from "@/lib/hr/schema";
 import { resolveHrScope } from "@/lib/hr/access";
+import { dispatchHrDepartmentNotifications } from "@/lib/hr/notifications";
 
 export const dynamic = "force-dynamic";
 
@@ -86,6 +87,19 @@ export async function POST(req: NextRequest) {
         entity: "OffboardingRecord",
         entityId: offboarding.id,
       });
+
+      const emp = await prisma.employeeProfile.findUnique({
+        where: { id: body.employeeId },
+        select: { fullName: true, department: true, employeeNumber: true },
+      });
+      // Workflow Step 94 & 96: Notify IT, Admin/Operations, and Finance for clearance & final settlement
+      await dispatchHrDepartmentNotifications(["IT", "OPERATIONS", "FINANCE"], {
+        title: `Exit Clearance Required: ${emp?.fullName || "Staff Member"}`,
+        message: `${body.exitType} offboarding initiated (${emp?.department || "Staff"}, last working day ${new Date(body.lastWorkingDay).toLocaleDateString()}). Please complete asset retrieval, access deactivation, and final settlement.`,
+        type: "APPROVAL_REQUEST",
+        link: "/hr?tab=performance",
+      });
+
       return NextResponse.json({ offboarding }, { status: 201 });
     }
 

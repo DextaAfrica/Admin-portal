@@ -29,6 +29,7 @@ import {
   BarChart3,
   TrendingUp,
   Bell,
+  FileSpreadsheet,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -42,6 +43,7 @@ import { HrRecruitmentPanel } from "@/components/hr/HrRecruitmentPanel";
 import { HrAttendanceLeavePanel } from "@/components/hr/HrAttendanceLeavePanel";
 import { HrPayrollCompliancePanel } from "@/components/hr/HrPayrollCompliancePanel";
 import { HrPerformanceRelationsPanel } from "@/components/hr/HrPerformanceRelationsPanel";
+import { HrReportsPanel } from "@/components/hr/HrReportsPanel";
 
 interface EmployeeDocument {
   id: string;
@@ -115,6 +117,7 @@ export default function HrDashboardPage() {
     | "payroll_compliance"
     | "performance_relations"
     | "documents"
+    | "reports"
   >("overview");
   const [hrScope, setHrScope] = React.useState<any>(null);
   const [myProfile, setMyProfile] = React.useState<any>(null);
@@ -219,7 +222,8 @@ export default function HrDashboardPage() {
         normalized === "directory" ||
         normalized === "recruitment" ||
         normalized === "documents" ||
-        normalized === "self_service"
+        normalized === "self_service" ||
+        normalized === "reports"
       ) {
         return normalized;
       }
@@ -530,6 +534,21 @@ export default function HrDashboardPage() {
           >
             <FileCheck className="h-3.5 w-3.5" />
             <span>Documents</span>
+          </button>
+        )}
+
+        {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isFinance) && (
+          <button
+            type="button"
+            onClick={() => setActiveTab("reports")}
+            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
+              activeTab === "reports"
+                ? "bg-[#ED2618] text-white shadow-sm"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
+            }`}
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5" />
+            <span>Reports</span>
           </button>
         )}
       </div>
@@ -927,6 +946,9 @@ export default function HrDashboardPage() {
           onRefreshOverview={fetchData}
         />
       )}
+
+      {/* REPORTS & MANAGEMENT EXPORTS */}
+      {activeTab === "reports" && <HrReportsPanel scope={hrScope} />}
 
       {/* TAB 1: STAFF DIRECTORY */}
       {activeTab === "directory" && (
@@ -1383,6 +1405,42 @@ export default function HrDashboardPage() {
                   <AlertCircle className="h-3.5 w-3.5 text-[#ED2618]" />
                   <span>{selectedEmployee.emergencyContact || "No emergency contact listed"}</span>
                 </p>
+              </div>
+            </div>
+
+            <div className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-white/10">
+              <h4 className="font-bold text-slate-900 dark:text-white">
+                9-Point Onboarding Documentation Checklist
+              </h4>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {[
+                  ["BIODATA", "Employee Biodata"],
+                  ["CV", "CV / Resume"],
+                  ["QUALIFICATIONS", "Qualifications"],
+                  ["IDENTIFICATION", "Identification"],
+                  ["GUARANTOR", "Guarantor Forms"],
+                  ["CONTRACT", "Employment Contract"],
+                  ["NEXT_OF_KIN", "Next of Kin"],
+                  ["BANK_PENSION", "Bank & Pension"],
+                  ["EMERGENCY_CONTACT", "Emergency Contact"],
+                ].map(([cat, label]) => {
+                  const hasDoc = (selectedEmployee.documents || []).some(
+                    (d) => (d.category || "").toUpperCase() === cat
+                  );
+                  return (
+                    <div
+                      key={cat}
+                      className={`flex items-center justify-between rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold ${
+                        hasDoc
+                          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                          : "border-slate-200 dark:border-white/10 text-slate-400"
+                      }`}
+                    >
+                      <span>{label}</span>
+                      <span>{hasDoc ? "✓" : "Missing"}</span>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 

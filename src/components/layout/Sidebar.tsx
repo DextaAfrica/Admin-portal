@@ -186,6 +186,7 @@ const HR_NAV: NavSection[] = [
       { title: "People Directory", href: "/hr?tab=directory", tabId: "directory", icon: Users, badge: "Staff" },
       { title: "Time & Leave", href: "/hr?tab=attendance", tabId: "attendance", icon: Calendar },
       { title: "Payroll & Statutory", href: "/hr?tab=payroll", tabId: "payroll", icon: Banknote },
+      { title: "HR Reports & Exports", href: "/hr?tab=reports", tabId: "reports", icon: BarChart3 },
     ],
   },
   {

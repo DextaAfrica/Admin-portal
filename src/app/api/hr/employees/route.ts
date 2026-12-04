@@ -4,6 +4,7 @@ import { getCurrentSession } from "@/lib/auth/session";
 import { logAuditEvent } from "@/lib/auth/audit";
 import { CreateHrEmployeeSchema, formatZodError } from "@/lib/validation/schemas";
 import { backendApi } from "@/lib/backend-api";
+import { dispatchHrDepartmentNotifications } from "@/lib/hr/notifications";
 
 export const dynamic = "force-dynamic";
 
@@ -168,6 +169,15 @@ export async function POST(req: NextRequest) {
       ipAddress: req.headers.get("x-forwarded-for") || "127.0.0.1",
       userAgent: req.headers.get("user-agent"),
       metadata: { fullName, workEmail, department, jobTitle },
+    });
+
+    // Workflow Step 19: Notify IT & Admin/Operations for work tools, system access, and workspace setup
+    await dispatchHrDepartmentNotifications(["IT", "OPERATIONS"], {
+      title: `New Staff Onboarding: ${fullName}`,
+      message: `${fullName} (${jobTitle}, ${department}) starts ${new Date(startDate).toLocaleDateString()}. Please prepare work tools, system access, and workspace.`,
+      type: "APPROVAL_REQUEST",
+      link: "/it",
+      metadata: { employeeId: employee.id, employeeNumber: empNumber, workEmail },
     });
 
     // Non-blocking sync to Go Core Backend
