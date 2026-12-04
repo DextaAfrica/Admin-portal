@@ -109,14 +109,19 @@ export async function POST(req: NextRequest) {
     // 4. Secure Cryptographic Password Hashing
     const passwordHash = await bcrypt.hash(password, 10);
 
-    // 5. Create User Profile in Database
+    // 5. Create User Profile in Database (lowest-privilege default; IT/Executive must provision elevated roles)
+    const rawDept = (department || "OPERATIONS").toUpperCase();
+    const safeDepartment = ["EXECUTIVE", "IT", "HR", "FINANCE"].includes(rawDept)
+      ? "OPERATIONS"
+      : rawDept;
+
     const newUser = await db.user.create({
       data: {
         email: normalizedEmail,
         fullName: fullName.trim(),
         passwordHash,
-        role: "ADMIN",
-        department: (department || "OPERATIONS").toUpperCase(),
+        role: "STAFF",
+        department: safeDepartment,
         jobTitle: jobTitle ? jobTitle.trim() : "Team Member",
         phone: phone ? phone.trim() : null,
         avatarUrl: avatarUrl || null,

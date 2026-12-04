@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import { requireDepartmentAccess } from "@/lib/auth/api-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -8,6 +9,8 @@ export async function GET() {
   try {
     const { user } = await getCurrentSession();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const denied = requireDepartmentAccess(user, ["IT"], "Forbidden: API endpoint registry is restricted to IT.");
+    if (denied) return denied;
 
     const endpoints = await prisma.apiEndpoint.findMany({
       orderBy: { createdAt: "desc" },
@@ -26,6 +29,8 @@ export async function POST(req: NextRequest) {
   try {
     const { user } = await getCurrentSession();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const denied = requireDepartmentAccess(user, ["IT"], "Forbidden: API endpoint registry is restricted to IT.");
+    if (denied) return denied;
 
     const { name, baseUrl, authType } = await req.json();
 

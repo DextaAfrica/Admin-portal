@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentSession } from "@/lib/auth/session";
 import { logAuditEvent } from "@/lib/auth/audit";
+import { requireDepartmentAccess } from "@/lib/auth/api-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +14,8 @@ export async function GET(req: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const denied = requireDepartmentAccess(user, ["IT", "SECURITY", "AUDITOR"], "Forbidden: IT security alerts are restricted.");
+    if (denied) return denied;
 
     const { searchParams } = new URL(req.url);
     const status = searchParams.get("status");
@@ -59,6 +62,8 @@ export async function PATCH(req: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const denied = requireDepartmentAccess(user, ["IT", "SECURITY", "AUDITOR"], "Forbidden: IT security alerts are restricted.");
+    if (denied) return denied;
 
     const { id, status, resolutionNotes } = await req.json();
 

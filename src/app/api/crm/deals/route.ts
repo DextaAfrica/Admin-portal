@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { ensureCrmSchema } from "@/lib/crm/schema";
+import { requireDepartmentAccess } from "@/lib/auth/api-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -9,6 +10,12 @@ export async function POST(req: NextRequest) {
   try {
     const { user } = await getCurrentSession();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const denied = requireDepartmentAccess(
+      user,
+      ["CRM", "SALES", "MARKETING", "FINANCE"],
+      "Forbidden: CRM deals are restricted to Commercial, Marketing, and Finance."
+    );
+    if (denied) return denied;
 
     await ensureCrmSchema();
 
@@ -44,6 +51,12 @@ export async function PATCH(req: NextRequest) {
   try {
     const { user } = await getCurrentSession();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const denied = requireDepartmentAccess(
+      user,
+      ["CRM", "SALES", "MARKETING", "FINANCE"],
+      "Forbidden: CRM deals are restricted to Commercial, Marketing, and Finance."
+    );
+    if (denied) return denied;
 
     await ensureCrmSchema();
 
