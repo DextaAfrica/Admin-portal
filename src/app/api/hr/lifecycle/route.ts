@@ -13,6 +13,14 @@ export async function GET() {
     const { user } = await getCurrentSession();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+    const scope = resolveHrScope(user);
+    if (!scope.isHr && !scope.isManagement && !scope.isFinance && !scope.isAuditor) {
+      return NextResponse.json(
+        { error: "Forbidden: Lifecycle, offboarding, and compliance records are restricted to HR and Management." },
+        { status: 403 }
+      );
+    }
+
     await ensureHrSchema();
     const [changes, offboardings, compliance] = await Promise.all([
       prisma.employeeLifecycleChange.findMany({
@@ -48,6 +56,9 @@ export async function POST(req: NextRequest) {
     const kind = String(body.kind || "change");
 
     if (kind === "change") {
+      if (!scope.isHr && !scope.isManagement && !scope.isManager) {
+        return NextResponse.json({ error: "Only Managers, HR, or Management can submit lifecycle changes." }, { status: 403 });
+      }
       if (!body.employeeId || !body.changeType || !body.proposedDetail) {
         return NextResponse.json({ error: "Employee, change type, and detail are required." }, { status: 400 });
       }
@@ -64,6 +75,9 @@ export async function POST(req: NextRequest) {
     }
 
     if (kind === "offboarding") {
+      if (!scope.isHr && !scope.isManagement) {
+        return NextResponse.json({ error: "Only HR or Management can initiate offboarding." }, { status: 403 });
+      }
       if (!body.employeeId || !body.exitType || !body.lastWorkingDay) {
         return NextResponse.json({ error: "Employee, exit type, and last working day are required." }, { status: 400 });
       }
@@ -139,6 +153,9 @@ export async function PATCH(req: NextRequest) {
     const body = await req.json();
 
     if (body.kind === "change") {
+      if (!scope.isHr && !scope.isManagement) {
+        return NextResponse.json({ error: "Only HR or Management can update lifecycle changes." }, { status: 403 });
+      }
       const existing = await prisma.employeeLifecycleChange.findUnique({ where: { id: body.id } });
       if (!existing) return NextResponse.json({ error: "Change request not found." }, { status: 404 });
 
@@ -173,6 +190,12 @@ export async function PATCH(req: NextRequest) {
     }
 
     if (body.kind === "offboarding") {
+      if (!scope.isHr && !scope.isManagement && !scope.isFinance && !scope.isIt) {
+        return NextResponse.json({ error: "Unauthorized to update offboarding clearances." }, { status: 403 });
+      }
+      if (body.status === "ARCHIVED" && !scope.isHr && !scope.isManagement) {
+        return NextResponse.json({ error: "Only HR or Management can archive personnel files." }, { status: 403 });
+      }
       const updated = await prisma.offboardingRecord.update({
         where: { id: body.id },
         data: {
@@ -195,6 +218,9 @@ export async function PATCH(req: NextRequest) {
     }
 
     if (body.kind === "compliance") {
+      if (!scope.isHr && !scope.isFinance && !scope.isManagement) {
+        return NextResponse.json({ error: "Unauthorized to update compliance records." }, { status: 403 });
+      }
       const updated = await prisma.hRComplianceRecord.update({
         where: { id: body.id },
         data: {

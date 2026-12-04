@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentSession } from "@/lib/auth/session";
 import { logAuditEvent } from "@/lib/auth/audit";
+import { resolveHrScope } from "@/lib/hr/access";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const scope = resolveHrScope(user);
+    if (scope.isAuditor) {
+      return NextResponse.json({ error: "Read-only role cannot attach documents." }, { status: 403 });
+    }
+
     const { employeeId, title, category, fileUrl, fileSize = 0, mimeType = "application/pdf" } =
       await req.json();
 
@@ -22,6 +28,19 @@ export async function POST(req: NextRequest) {
         { error: "Employee ID, Title, Category, and File URL are required" },
         { status: 400 }
       );
+    }
+
+    if (!scope.isHr && !scope.isManagement) {
+      const ownProfile = await db.employeeProfile.findFirst({
+        where: { id: employeeId, userId: user.id },
+        select: { id: true },
+      });
+      if (!ownProfile) {
+        return NextResponse.json(
+          { error: "Forbidden: Only HR or Management can attach documents to other staff records." },
+          { status: 403 }
+        );
+      }
     }
 
     const doc = await db.employeeDocument.create({

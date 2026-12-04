@@ -215,9 +215,13 @@ export default async function DashboardPage() {
         orderBy: { createdAt: "desc" },
         include: { client: true },
       }),
-      prisma.leaveRequest.count({ where: { status: "PENDING" } }),
+      isSuperAdmin || userDept === "HR"
+        ? prisma.leaveRequest.count({ where: { status: "PENDING" } })
+        : Promise.resolve(0),
       prisma.policyAlert.count({ where: { status: "OPEN" } }),
-      prisma.employeeProfile.count(),
+      isSuperAdmin || userDept === "HR"
+        ? prisma.employeeProfile.count()
+        : Promise.resolve(0),
       db.financialTransaction.findMany({
         take: 20,
         orderBy: { transactionDate: "desc" },
