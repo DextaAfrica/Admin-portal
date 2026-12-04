@@ -166,6 +166,7 @@ const EXECUTIVE_NAV: NavSection[] = [
   {
     label: "Infrastructure & Audit",
     items: [
+      { title: "Create Staff & Access Keys", href: "/access-keys", icon: KeyRound, badge: "Onboarding" },
       { title: "Systems & IT Security", href: "/it", icon: ShieldCheck },
       { title: "Dashboard Provisioning", href: "/it?tab=dashboards", icon: Sliders, badge: "Signatures" },
       { title: "Executive Team Directory", href: "/users", icon: UserCheck },
