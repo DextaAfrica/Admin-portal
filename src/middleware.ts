@@ -52,8 +52,17 @@ export function middleware(req: NextRequest) {
       return NextResponse.redirect(new URL(sub, req.url));
     }
 
-    // Email campaigns are exclusive to admin.dextafrica.org - redirect if requested on ops
-    if (pathname === "/marketing" || pathname.startsWith("/marketing/")) {
+    // Admin Control Plane & Email campaigns are exclusive to admin.dextaafrica.com - redirect if requested on ops
+    if (
+      pathname === "/marketing" ||
+      pathname.startsWith("/marketing/") ||
+      pathname === "/access-keys" ||
+      pathname.startsWith("/access-keys/") ||
+      pathname === "/it" ||
+      pathname.startsWith("/it/") ||
+      pathname === "/users" ||
+      pathname.startsWith("/users/")
+    ) {
       return NextResponse.redirect(buildSubdomainRedirect("admin", pathname));
     }
 
@@ -110,6 +119,7 @@ export function middleware(req: NextRequest) {
     pathname.startsWith("/register") ||
     pathname === "/visit" ||
     pathname.startsWith("/visit/") ||
+    pathname.startsWith("/verify/") ||
     pathname === "/unsubscribe" ||
     pathname.startsWith("/unsubscribe/") ||
     pathname.startsWith("/events/") ||

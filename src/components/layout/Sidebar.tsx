@@ -42,6 +42,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DextaLogo } from "@/components/ui/DextaLogo";
+import { resolveUserCapabilities } from "@/lib/auth/rbac";
 
 export type PortalType = "operations" | "systems" | "executive" | "hr" | "finance" | "crm" | "clan";
 
@@ -81,6 +82,7 @@ const OPERATIONS_NAV: NavSection[] = [
       { title: "Dexta Clan Academy", href: "/clan", icon: GraduationCap, badge: "Cohorts" },
       { title: "Certificate Studio", href: "/certificates", icon: Award, badge: "Bulk" },
       { title: "Projects & Milestones", href: "/projects", icon: Building2 },
+      { title: "Legal & Compliance", href: "/legal", icon: ShieldCheck },
       { title: "Reports & Dossiers", href: "/reports", icon: FileText },
       { title: "Inter-Dept Clearances", href: "/dashboard?tab=approvals", tabId: "approvals", icon: CheckCircle2 },
     ],
@@ -359,6 +361,7 @@ export function Sidebar({
   const dept = (user?.department || "").toUpperCase();
   const role = (user?.role || "").toUpperCase();
   const workspace = (user?.primaryWorkspace || "").toLowerCase();
+  const userCaps = React.useMemo(() => resolveUserCapabilities(user || {}), [user]);
 
   const activePortal: PortalType = React.useMemo(() => {
     const isAdminHost =
@@ -535,7 +538,24 @@ export function Sidebar({
                   {section.label}
                 </h5>
               )}
-              {section.items.map((item) => {
+              {section.items
+                .filter((item) => {
+                  if (role === "SUPER_ADMIN") return true;
+                  if (item.href === "/dashboard/gm" || item.href === "/dashboard/md") {
+                    return userCaps.positionTier === "EXECUTIVE";
+                  }
+                  if (item.href === "/legal") {
+                    return userCaps.has("legal.manage_contracts") || userCaps.has("legal.compliance_audit") || userCaps.positionTier === "EXECUTIVE";
+                  }
+                  if (item.href === "/dashboard?tab=approvals") {
+                    return userCaps.isManagerOrAbove;
+                  }
+                  if (item.href === "/access-keys" || item.href === "/users") {
+                    return userCaps.has("it.provision_users");
+                  }
+                  return true;
+                })
+                .map((item) => {
                 const Icon = item.icon;
                 
                 // Active route evaluation (including tab parameter matching)

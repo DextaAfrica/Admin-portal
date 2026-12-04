@@ -384,6 +384,27 @@ export async function PATCH(req: NextRequest) {
       },
     });
 
+    backendApi.it
+      .syncCredentialRequest(
+        {
+          id: updated.id,
+          ticketNumber: updated.ticketNumber,
+          userId: updated.userId,
+          requesterName: updated.requesterName,
+          requesterEmail: updated.requesterEmail,
+          department: updated.department,
+          requestType: updated.requestType,
+          priority: updated.priority,
+          reason: updated.reason,
+          status: updated.status,
+          reviewedByEmail: user.email,
+          itNotes: updated.itNotes || "",
+          resolvedAt: updated.resolvedAt?.toISOString() || null,
+        },
+        user.email
+      )
+      .catch(() => {});
+
     await logAuditEvent({
       actorId: user.id,
       actorEmail: user.email,

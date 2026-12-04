@@ -210,6 +210,9 @@ export async function POST(req: NextRequest) {
         primaryWorkspace: newUser.primaryWorkspace,
         positionTier: resolvedWorkspace.positionTier,
         roleBlueprint: resolvedWorkspace.roleBlueprint,
+        permissionsJson: JSON.stringify(
+          (assignedModules || []).filter((m: string) => m.startsWith("perm:")).map((m: string) => m.slice(5))
+        ),
         assignedModules: newUser.assignedModules,
         activationKey: newUser.activationKey,
         createdAt: newUser.createdAt,

@@ -22,6 +22,8 @@ import {
   ROLE_BLUEPRINTS,
   RoleBlueprintId,
   GranularPermission,
+  DIVISION_LABELS,
+  OrganogramDivision,
 } from "@/lib/auth/rbac";
 
 const BLUEPRINT_LIST = Object.values(ROLE_BLUEPRINTS);
@@ -41,21 +43,28 @@ const PERMISSION_LABELS: Record<GranularPermission, string> = {
   "ops.approve_budgets": "Approve Operational Budgets",
   "ops.field_logs": "Daily Site Logs & Tasks",
   "ops.draft_reports": "Draft Field Reports",
+  "ops.procurement": "Procurement & Vendor Orders",
   "crm.view_all_deals": "View Team-Wide Deals",
   "crm.manage_own_deals": "Manage Personal Deals & Leads",
   "crm.approve_contracts": "Approve Client Contracts",
   "support.view_enquiries": "View Customer Enquiries",
   "support.resolve_tickets": "Respond & Resolve Tickets",
   "support.manage_sla": "Manage Support SLA Rules",
+  "support.recovery": "Client Recovery & Follow-Ups",
   "visitors.checkin_checkout": "Visitor Check-In / Check-Out",
   "visitors.export_reports": "Export Visitor Reports",
   "finance.view_treasury": "View Treasury & Cash Flow",
   "finance.approve_disbursements": "Approve Disbursements",
   "finance.enter_records": "Enter Invoices & Expenses",
+  "finance.tax_compliance": "Tax & Statutory Compliance",
   "marketing.send_campaigns": "Send Bulk Email Campaigns",
   "marketing.draft_campaigns": "Draft Email Templates",
+  "marketing.editorial": "Publish Content & Articles",
   "certificates.issue_batches": "Issue & Send Certificates",
   "academy.manage_cohorts": "Manage Clan Cohorts",
+  "legal.manage_contracts": "Manage Legal Contracts",
+  "legal.compliance_audit": "Regulatory & Compliance Audit",
+  "legal.approve_docs": "Final Legal Document Sign-Off",
   "it.provision_users": "Create & Provision Staff",
   "it.approve_password_resets": "Approve Password Changes",
   "it.security_policies": "Manage Security Policies",
@@ -65,6 +74,7 @@ export function AccessKeysStudio() {
   const { success: toastSuccess, error: toastError } = useToast();
 
   const [activeTab, setActiveTab] = React.useState<"create" | "directory" | "monitor">("create");
+  const [divisionFilter, setDivisionFilter] = React.useState<OrganogramDivision | "ALL">("ALL");
   const [selectedBlueprintId, setSelectedBlueprintId] = React.useState<RoleBlueprintId>("HR_MANAGER");
   const [customPermissions, setCustomPermissions] = React.useState<GranularPermission[]>(
     ROLE_BLUEPRINTS.HR_MANAGER.permissions
@@ -367,12 +377,39 @@ export function AccessKeysStudio() {
               />
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                Select Job Role &amp; Dashboard Blueprint *
+                Select Organogram Division &amp; Job Role *
               </label>
+              <div className="flex flex-wrap gap-1.5 pb-1">
+                <button
+                  type="button"
+                  onClick={() => setDivisionFilter("ALL")}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                    divisionFilter === "ALL"
+                      ? "bg-[#ED2618] text-white border-[#ED2618]"
+                      : "border-slate-200 dark:border-white/10 text-slate-500 hover:text-slate-900"
+                  }`}
+                >
+                  All Divisions ({BLUEPRINT_LIST.length})
+                </button>
+                {(Object.keys(DIVISION_LABELS) as OrganogramDivision[]).map((divKey) => (
+                  <button
+                    key={divKey}
+                    type="button"
+                    onClick={() => setDivisionFilter(divKey)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                      divisionFilter === divKey
+                        ? "bg-[#ED2618] text-white border-[#ED2618]"
+                        : "border-slate-200 dark:border-white/10 text-slate-500 hover:text-slate-900"
+                    }`}
+                  >
+                    {DIVISION_LABELS[divKey]}
+                  </button>
+                ))}
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-64 overflow-y-auto p-1">
-                {BLUEPRINT_LIST.map((bp) => {
+                {BLUEPRINT_LIST.filter((bp) => divisionFilter === "ALL" || bp.division === divisionFilter).map((bp) => {
                   const active = bp.id === selectedBlueprintId;
                   return (
                     <button
@@ -391,7 +428,7 @@ export function AccessKeysStudio() {
                           {bp.positionTier}
                         </span>
                       </div>
-                      <p className="text-[10px] text-slate-500 mt-1 truncate">{bp.department}</p>
+                      <p className="text-[10px] text-slate-500 mt-1 truncate">{DIVISION_LABELS[bp.division]}</p>
                     </button>
                   );
                 })}

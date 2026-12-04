@@ -458,7 +458,7 @@ export const ItProvisionUserSchema = z.object({
   jobTitle: safeTrimString(2, 80, "Official Job Title"),
   phone: phoneValidator,
   primaryWorkspace: z
-    .enum(["operations", "hr", "crm", "clan", "finance", "systems", "executive", "support", "reception", "marketing"])
+    .enum(["operations", "hr", "crm", "clan", "finance", "systems", "executive", "support", "reception", "marketing", "legal", "projects", "content"])
     .optional(),
   roleBlueprint: z.string().optional(),
   assignedModules: z.array(z.string()).optional(),
