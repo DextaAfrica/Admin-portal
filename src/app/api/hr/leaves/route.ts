@@ -4,6 +4,7 @@ import { getCurrentSession } from "@/lib/auth/session";
 import { logAuditEvent } from "@/lib/auth/audit";
 import { ensureHrSchema } from "@/lib/hr/schema";
 import { resolveHrScope } from "@/lib/hr/access";
+import { dispatchHrNotification } from "@/lib/hr/notifications";
 import {
   CreateHrLeaveRequestSchema,
   formatZodError,
@@ -217,6 +218,26 @@ export async function PATCH(req: NextRequest) {
       userAgent: req.headers.get("user-agent"),
       metadata: { status: auditStatus, reviewerNotes, employeeName: leave.employeeName },
     });
+
+    // Workflow Steps 37-40: Notify HR when manager recommends, or notify employee on final decision
+    if (auditStatus === "MANAGER_RECOMMENDED") {
+      await dispatchHrNotification({
+        department: "HR",
+        title: `Leave Recommended: ${leave.employeeName}`,
+        message: `${leave.employeeName}'s ${leave.leaveType} leave (${leave.daysCount} days) has been recommended by Line Manager and awaits HR review.`,
+        type: "APPROVAL_REQUEST",
+        link: "/hr?tab=attendance",
+      });
+    } else if (auditStatus === "APPROVED" || auditStatus === "REJECTED") {
+      await dispatchHrNotification({
+        userId: leave.userId,
+        department: "ALL",
+        title: `Leave Request ${auditStatus === "APPROVED" ? "Approved" : "Declined"}`,
+        message: `Your ${leave.leaveType} leave request (${leave.daysCount} days) was ${auditStatus.toLowerCase()}${reviewerNotes ? `: ${reviewerNotes}` : "."}`,
+        type: auditStatus === "APPROVED" ? "APPROVAL_GRANTED" : "APPROVAL_REJECTED",
+        link: "/hr?tab=self_service",
+      });
+    }
 
     return NextResponse.json({ leave: updated });
   } catch (err: unknown) {

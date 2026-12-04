@@ -49,15 +49,15 @@ export function Modal({
   if (!isOpen) return null;
 
   const maxWidthClasses = {
-    sm: "max-w-sm",
-    md: "max-w-md",
-    lg: "max-w-lg",
-    xl: "max-w-xl",
-    "2xl": "max-w-2xl",
-    "3xl": "max-w-3xl",
-    "4xl": "max-w-4xl",
-    "5xl": "max-w-5xl",
-    "6xl": "max-w-6xl",
+    sm: "max-w-md",
+    md: "max-w-xl",
+    lg: "max-w-2xl",
+    xl: "max-w-3xl",
+    "2xl": "max-w-4xl",
+    "3xl": "max-w-5xl",
+    "4xl": "max-w-6xl",
+    "5xl": "max-w-6xl",
+    "6xl": "max-w-7xl",
   }[maxWidth];
 
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -84,10 +84,10 @@ export function Modal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 md:p-6">
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/65 backdrop-blur-sm transition-opacity animate-fade-in"
+        className="fixed inset-0 bg-black/70 backdrop-blur-md transition-opacity animate-fade-in"
         onClick={onClose}
       />
 
@@ -98,15 +98,14 @@ export function Modal({
           transition: isDragging ? "none" : "transform 0.25s cubic-bezier(0.16, 1, 0.3, 1)",
         }}
         className={cn(
-          "relative z-10 w-full max-h-[92vh] sm:max-h-[85vh] overflow-y-auto rounded-t-[32px] sm:rounded-2xl border-t sm:border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#12141D] px-6 pt-2 pb-8 sm:p-6 shadow-2xl animate-slide-up sm:animate-fade-in transition-all",
-          "pb-[max(2rem,env(safe-area-inset-bottom))] sm:pb-6",
+          "relative z-10 flex flex-col w-full max-h-[92vh] sm:max-h-[88vh] overflow-hidden rounded-t-[28px] sm:rounded-2xl border-t sm:border border-slate-200/90 dark:border-white/[0.1] bg-white dark:bg-[#11131A] ring-1 ring-black/5 dark:ring-white/[0.06] shadow-[0_24px_80px_-16px_rgba(0,0,0,0.65)] animate-slide-up sm:animate-fade-in transition-all",
           maxWidthClasses,
           className
         )}
       >
         {/* Mobile WhatsApp / iOS Pull Handle Bar */}
         <div
-          className="sm:hidden flex flex-col items-center justify-center pt-2 pb-3.5 -mt-1 cursor-grab active:cursor-grabbing touch-none select-none"
+          className="sm:hidden flex flex-col items-center justify-center pt-2.5 pb-2 cursor-grab active:cursor-grabbing touch-none select-none shrink-0"
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
@@ -114,11 +113,11 @@ export function Modal({
           <div className="h-1.5 w-12 rounded-full bg-slate-300 dark:bg-white/25 active:bg-slate-400 transition-colors" />
         </div>
 
-        {/* Modal / Sheet Header */}
-        <div className="flex items-start justify-between">
-          <div className="pr-4">
+        {/* Sticky Modal Header */}
+        <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-slate-200/80 dark:border-white/[0.08] bg-slate-50/50 dark:bg-white/[0.02] shrink-0">
+          <div className="min-w-0 pr-2">
             {title && (
-              <h3 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">
+              <h3 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white">
                 {title}
               </h3>
             )}
@@ -129,19 +128,26 @@ export function Modal({
             )}
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-white/[0.08] dark:hover:text-white transition-colors shrink-0"
+            className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-800 dark:hover:bg-white/[0.08] dark:hover:text-white transition-colors shrink-0 cursor-pointer"
             aria-label="Close"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Modal / Sheet Content */}
-        <div className="mt-4">{children}</div>
+        {/* Scrollable Modal Body */}
+        <div className="flex-1 overflow-y-auto px-6 py-5">
+          {children}
+        </div>
 
-        {/* Modal / Sheet Footer */}
-        {footer && <div className="mt-6 flex justify-end gap-2.5">{footer}</div>}
+        {/* Sticky Modal Footer */}
+        {footer && (
+          <div className="px-6 py-4 border-t border-slate-200/80 dark:border-white/[0.08] bg-slate-50/70 dark:bg-white/[0.02] flex items-center justify-end gap-2.5 shrink-0 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-4">
+            {footer}
+          </div>
+        )}
       </div>
     </div>
   );

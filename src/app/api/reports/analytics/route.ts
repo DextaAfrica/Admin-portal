@@ -28,6 +28,11 @@ export async function GET(req: NextRequest) {
     const sortBy = searchParams.get("sortBy") || "createdAt";
     const sortOrder = (searchParams.get("sortOrder") || "desc").toLowerCase() as "asc" | "desc";
 
+    const userRole = (user.role || "").toUpperCase();
+    const userDept = (user.department || "").toUpperCase();
+    const canViewHrEmployees =
+      userRole === "SUPER_ADMIN" || userDept === "EXECUTIVE" || userDept === "HR";
+
     // 1. Fetch live primary datasets from SQLite
     const [
       allTransactions,
@@ -43,12 +48,16 @@ export async function GET(req: NextRequest) {
       db.interDeptApproval.findMany({
         orderBy: { createdAt: "asc" },
       }),
-      prisma.user.findMany({
-        select: { id: true, department: true, status: true, createdAt: true },
-      }),
-      prisma.employeeProfile.findMany({
-        select: { id: true, department: true, status: true },
-      }),
+      canViewHrEmployees
+        ? prisma.user.findMany({
+            select: { id: true, department: true, status: true, createdAt: true },
+          })
+        : Promise.resolve([]),
+      canViewHrEmployees
+        ? prisma.employeeProfile.findMany({
+            select: { id: true, department: true, status: true },
+          })
+        : Promise.resolve([]),
       db.workflowAutomationRule.findMany({
         select: { id: true, isEnabled: true, executionCount: true },
       }),

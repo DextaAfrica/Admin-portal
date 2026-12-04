@@ -520,7 +520,7 @@ export default function CareersPage() {
             </Badge>
           </div>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            HR initiates vacancies &bull; IT reviews &amp; approves website publishing &bull; Website clicks alert HR &bull; HR notifies IT to take down filled roles.
+            Create and manage open positions, track applicants, and publish roles to the Dexta Africa careers page.
           </p>
         </div>
 
@@ -535,7 +535,7 @@ export default function CareersPage() {
               />
             }
           >
-            Sync
+            Refresh
           </Button>
 
           {isHrStaff && (
@@ -545,33 +545,31 @@ export default function CareersPage() {
               onClick={openCreateModal}
               leftIcon={<Plus className="h-4 w-4" />}
             >
-              Initiate Job Opening
+              + Post Job Opening
             </Button>
           )}
         </div>
       </div>
 
-      {/* Role & Department Guidance Banner */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-2xl border border-slate-200 dark:border-white/10 bg-gradient-to-r from-red-50/60 via-slate-50/50 to-white dark:from-red-950/20 dark:via-[#15161c] dark:to-[#121217] p-4 text-xs shadow-sm">
+      {/* Simple Role Status Strip */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] px-4 py-3 text-xs shadow-xs">
         <div className="flex items-center gap-3">
-          <div className="h-9 w-9 rounded-xl bg-[#ED2618]/10 text-[#ED2618] flex items-center justify-center shrink-0">
-            <ShieldCheck className="h-5 w-5" />
+          <div className="h-8 w-8 rounded-xl bg-red-50 dark:bg-red-500/10 text-[#ED2618] flex items-center justify-center shrink-0">
+            <Briefcase className="h-4 w-4" />
           </div>
           <div>
             <p className="font-bold text-slate-900 dark:text-white">
-              Department Clearance Gate Active
+              Careers Publishing Workspace
             </p>
             <p className="text-slate-500 dark:text-slate-400">
               {currentUser
-                ? `Acting as ${currentUser.fullName} (${currentUser.department} &bull; ${currentUser.role})`
-                : "Synchronizing permissions..."}
+                ? `Signed in as ${currentUser.fullName} • ${currentUser.department}`
+                : "Loading workspace..."}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="rounded-lg bg-white/80 dark:bg-white/10 px-2.5 py-1 font-semibold text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-white/10">
-            1. HR Initiates &rarr; 2. IT Publishes &rarr; 3. Website Clicks Alert HR &rarr; 4. Filled Post Taken Down
-          </span>
+        <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+          <span>Draft &rarr; Website Review &rarr; Live on Careers Page &rarr; Filled</span>
         </div>
       </div>
 
@@ -695,15 +693,29 @@ export default function CareersPage() {
       <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121217] overflow-hidden shadow-sm">
         {filtered.length === 0 ? (
           <div className="p-12 text-center">
-            <Briefcase className="mx-auto h-10 w-10 text-slate-400" />
-            <h3 className="mt-3 text-sm font-bold text-slate-900 dark:text-white">
-              No career openings found
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 dark:bg-red-500/10 text-[#ED2618]">
+              <Briefcase className="h-6 w-6" />
+            </div>
+            <h3 className="mt-3 text-base font-bold text-slate-900 dark:text-white">
+              No job openings yet
             </h3>
             <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
               {openings.length === 0
-                ? "No positions currently created. HR can click 'Initiate Job Opening' to submit a requisition for IT website clearance."
+                ? "Post your first open position to start receiving applications from the Dexta Africa careers page."
                 : "No positions match your selected filter criteria."}
             </p>
+            {openings.length === 0 && isHrStaff && (
+              <div className="mt-4">
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={openCreateModal}
+                  leftIcon={<Plus className="h-4 w-4" />}
+                >
+                  + Post Job Opening
+                </Button>
+              </div>
+            )}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -940,40 +952,26 @@ export default function CareersPage() {
         )}
       </div>
 
-      {/* Modal 1: Initiate or Edit Opening (HR) */}
+      {/* Modal 1: Post or Edit Job Opening */}
       <Modal
         isOpen={isFormOpen}
         onClose={() => setIsFormOpen(false)}
-        title={editingItem ? "Edit Career Opening" : "Initiate Job Opening (HR)"}
-        description="Configure role responsibilities and requirements. Submitting dispatches an automated clearance notification to IT before going live on the company website."
-        maxWidth="lg"
+        title={editingItem ? "Edit Job Opening" : "Post a New Job Opening"}
+        description="Fill in the role details below. Once submitted, it will be queued for publishing on the Dexta Africa careers page."
+        maxWidth="xl"
       >
-        <form onSubmit={handleSaveListing} className="space-y-4">
+        <form onSubmit={handleSaveListing} className="space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Input
-              label="Position Title"
+              label="Job Title"
               placeholder="e.g. Senior Architectural Project Lead"
               value={title}
               error={fieldErrors.title}
               onChange={(e) => handleTitleChange(e.target.value)}
               required
             />
-            <Input
-              label="URL Slug"
-              placeholder="e.g. senior-architectural-project-lead"
-              value={slug}
-              error={fieldErrors.slug}
-              onChange={(e) => {
-                setSlug(e.target.value);
-                clearFieldError("slug");
-              }}
-              required
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                 Department
               </label>
               <select
@@ -982,18 +980,22 @@ export default function CareersPage() {
                   setDepartment(e.target.value);
                   clearFieldError("department");
                 }}
-                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] px-3.5 py-2.5 text-xs text-slate-900 dark:text-white"
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] px-3.5 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#ED2618]"
               >
                 <option value="Architecture & Engineering">Architecture &amp; Engineering</option>
                 <option value="Real Estate Development">Real Estate Development</option>
                 <option value="Finance & Investment">Finance &amp; Investment</option>
                 <option value="Operations & Legal">Operations &amp; Legal</option>
+                <option value="Human Resources">Human Resources</option>
+                <option value="IT & Systems">IT &amp; Systems</option>
               </select>
               {fieldErrors.department && (
                 <p className="text-xs font-medium text-red-500">{fieldErrors.department}</p>
               )}
             </div>
+          </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Input
               label="Location"
               placeholder="Lagos, Nigeria (Hybrid)"
@@ -1005,31 +1007,42 @@ export default function CareersPage() {
               }}
             />
 
-            <Input
-              label="Employment Type"
-              placeholder="Full-Time / Contract"
-              value={type}
-              error={fieldErrors.type}
-              onChange={(e) => {
-                setType(e.target.value);
-                clearFieldError("type");
-              }}
-            />
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Employment Type
+              </label>
+              <select
+                value={type}
+                onChange={(e) => {
+                  setType(e.target.value);
+                  clearFieldError("type");
+                }}
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] px-3.5 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#ED2618]"
+              >
+                <option value="Full-Time">Full-Time</option>
+                <option value="Part-Time">Part-Time</option>
+                <option value="Contract">Contract</option>
+                <option value="Internship">Internship</option>
+              </select>
+              {fieldErrors.type && (
+                <p className="text-xs font-medium text-red-500">{fieldErrors.type}</p>
+              )}
+            </div>
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Role Executive Summary
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Role Summary
             </label>
             <textarea
-              rows={2}
-              placeholder="Brief summary of candidate scope and responsibilities..."
+              rows={3}
+              placeholder="Describe the role, key responsibilities, and who will thrive in this position..."
               value={summary}
               onChange={(e) => {
                 setSummary(e.target.value);
                 clearFieldError("summary");
               }}
-              className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] p-3 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-red-500"
+              className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] p-3 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#ED2618]"
             />
             {fieldErrors.summary && (
               <p className="text-xs font-medium text-red-500">{fieldErrors.summary}</p>
@@ -1038,17 +1051,17 @@ export default function CareersPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                 Requirements (One per line)
               </label>
               <textarea
-                rows={4}
+                rows={5}
                 value={requirementsText}
                 onChange={(e) => {
                   setRequirementsText(e.target.value);
                   clearFieldError("requirements");
                 }}
-                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] p-3 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-red-500"
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] p-3 text-xs leading-relaxed text-slate-900 dark:text-white focus:outline-none focus:border-[#ED2618]"
               />
               {fieldErrors.requirements && (
                 <p className="text-xs font-medium text-red-500">{fieldErrors.requirements}</p>
@@ -1056,17 +1069,17 @@ export default function CareersPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                 Benefits &amp; Perks (One per line)
               </label>
               <textarea
-                rows={4}
+                rows={5}
                 value={benefitsText}
                 onChange={(e) => {
                   setBenefitsText(e.target.value);
                   clearFieldError("benefits");
                 }}
-                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] p-3 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-red-500"
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] p-3 text-xs leading-relaxed text-slate-900 dark:text-white focus:outline-none focus:border-[#ED2618]"
               />
               {fieldErrors.benefits && (
                 <p className="text-xs font-medium text-red-500">{fieldErrors.benefits}</p>
@@ -1074,15 +1087,9 @@ export default function CareersPage() {
             </div>
           </div>
 
-          {/* Governance Notice */}
-          <div className="rounded-xl bg-amber-50 dark:bg-amber-500/10 p-3 border border-amber-200 dark:border-amber-500/20 text-xs text-amber-900 dark:text-amber-300 flex items-start gap-2.5">
-            <Clock className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
-            <div>
-              <p className="font-semibold">IT Clearance Gate</p>
-              <p className="text-[11px] text-amber-700 dark:text-amber-400 mt-0.5">
-                New positions require IT Department authorization before being published to the public company website. Once approved, all inbound applicants will immediately alert HR.
-              </p>
-            </div>
+          <div className="rounded-xl bg-slate-50 dark:bg-white/[0.03] px-3.5 py-2.5 border border-slate-200/80 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-slate-500">
+            <span>Careers page link: <strong className="text-slate-700 dark:text-slate-300">/careers/{slug || "new-role"}</strong></span>
+            <span>Auto-generated from title</span>
           </div>
 
           <div className="flex justify-end gap-2.5 pt-2">
@@ -1101,7 +1108,7 @@ export default function CareersPage() {
               type="submit"
               isLoading={isSubmitting}
             >
-              {editingItem ? "Save Changes" : "Submit Opening for IT Clearance"}
+              {editingItem ? "Save Changes" : "Post Job Opening"}
             </Button>
           </div>
         </form>

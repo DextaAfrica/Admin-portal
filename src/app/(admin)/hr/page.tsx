@@ -23,12 +23,13 @@ import {
   Mail,
   MapPin,
   AlertCircle,
-  DollarSign,
+  Banknote,
   Target,
   User,
   BarChart3,
   TrendingUp,
   Bell,
+  FileSpreadsheet,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -42,6 +43,7 @@ import { HrRecruitmentPanel } from "@/components/hr/HrRecruitmentPanel";
 import { HrAttendanceLeavePanel } from "@/components/hr/HrAttendanceLeavePanel";
 import { HrPayrollCompliancePanel } from "@/components/hr/HrPayrollCompliancePanel";
 import { HrPerformanceRelationsPanel } from "@/components/hr/HrPerformanceRelationsPanel";
+import { HrReportsPanel } from "@/components/hr/HrReportsPanel";
 
 interface EmployeeDocument {
   id: string;
@@ -107,6 +109,7 @@ export default function HrDashboardPage() {
   const { success: toastSuccess, error: toastError } = useToast();
 
   const [activeTab, setActiveTab] = React.useState<
+    | "overview"
     | "self_service"
     | "recruitment"
     | "directory"
@@ -114,7 +117,8 @@ export default function HrDashboardPage() {
     | "payroll_compliance"
     | "performance_relations"
     | "documents"
-  >("directory");
+    | "reports"
+  >("overview");
   const [hrScope, setHrScope] = React.useState<any>(null);
   const [myProfile, setMyProfile] = React.useState<any>(null);
   const [selfServiceData, setSelfServiceData] = React.useState<any>(null);
@@ -204,6 +208,41 @@ export default function HrDashboardPage() {
   React.useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  // Sync active tab with URL (?tab=...) and Sidebar dexta:switch-tab events
+  React.useEffect(() => {
+    const mapTabParam = (raw: string | null) => {
+      if (!raw) return null;
+      const normalized = raw.toLowerCase();
+      if (normalized === "attendance" || normalized === "attendance_leave") return "attendance_leave";
+      if (normalized === "payroll" || normalized === "payroll_compliance") return "payroll_compliance";
+      if (normalized === "performance" || normalized === "performance_relations") return "performance_relations";
+      if (
+        normalized === "overview" ||
+        normalized === "directory" ||
+        normalized === "recruitment" ||
+        normalized === "documents" ||
+        normalized === "self_service" ||
+        normalized === "reports"
+      ) {
+        return normalized;
+      }
+      return null;
+    };
+
+    const params = new URLSearchParams(window.location.search);
+    const initial = mapTabParam(params.get("tab"));
+    if (initial) setActiveTab(initial);
+
+    const handleSwitchTab = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      const mapped = mapTabParam(detail);
+      if (mapped) setActiveTab(mapped);
+    };
+
+    window.addEventListener("dexta:switch-tab", handleSwitchTab);
+    return () => window.removeEventListener("dexta:switch-tab", handleSwitchTab);
+  }, []);
 
   const handleOnboardSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -364,6 +403,15 @@ export default function HrDashboardPage() {
           <Button
             size="sm"
             variant="secondary"
+            onClick={() => setActiveTab("self_service")}
+            leftIcon={<User className="h-3.5 w-3.5" />}
+          >
+            My Profile &amp; Leave
+          </Button>
+
+          <Button
+            size="sm"
+            variant="secondary"
             onClick={() => fetchData()}
             leftIcon={<RefreshCw className={isLoading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />}
           >
@@ -376,285 +424,27 @@ export default function HrDashboardPage() {
             onClick={() => setIsOnboardOpen(true)}
             leftIcon={<UserPlus className="h-4 w-4" />}
           >
-            Onboard New Colleague
+            + Add Employee
           </Button>
         </div>
       </div>
 
-      {/* KPI Metrics Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold text-slate-500">Total Workforce</p>
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-red-50 dark:bg-red-500/10 text-[#ED2618]">
-              <Users className="h-4 w-4" />
-            </div>
-          </div>
-          <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
-            {employees.length}
-          </p>
-          <p className="mt-1 text-[11px] text-slate-400">Verified Dexta Africa staff</p>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold text-slate-500">Active On Site / Office</p>
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600">
-              <CheckCircle2 className="h-4 w-4" />
-            </div>
-          </div>
-          <p className="mt-2 text-2xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
-            {employees.filter((e) => e.status === "ACTIVE").length}
-          </p>
-          <p className="mt-1 text-[11px] text-slate-400">Operational readiness</p>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold text-slate-500">Leave Requests Pending</p>
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-red-50 dark:bg-red-500/10 text-[#ED2618]">
-              <Clock className="h-4 w-4" />
-            </div>
-          </div>
-          <p className="mt-2 text-2xl font-bold text-[#ED2618] dark:text-red-400 tabular-nums">
-            {pendingLeavesCount}
-          </p>
-          <p className="mt-1 text-[11px] text-slate-400">Awaiting HR manager decision</p>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold text-slate-500">Document Compliance</p>
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 dark:bg-blue-500/10 text-blue-600">
-              <FileCheck className="h-4 w-4" />
-            </div>
-          </div>
-          <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
-            {employees.length === 0
-              ? "0%"
-              : `${Math.round(
-                  (employees.filter((e) => (e.documents?.length || 0) > 0).length / employees.length) * 100
-                )}%`}
-          </p>
-          <p className="mt-1 text-[11px] text-slate-400">Internal vault contracts verified</p>
-        </div>
-      </div>
-
-      {/* Automated HR Intelligence Alerts & Visual Analytics */}
-      {overviewMetrics && (hrScope?.isHr || hrScope?.isManagement || hrScope?.isManager || hrScope?.isFinance) && (
-        <div className="space-y-4">
-          {(overviewMetrics.probationDueCount > 0 ||
-            overviewMetrics.upcomingCompliance > 0 ||
-            overviewMetrics.pendingLeaves > 0 ||
-            overviewMetrics.pendingPayroll > 0) && (
-            <div className="rounded-2xl border border-amber-200/80 dark:border-amber-500/20 bg-amber-50/70 dark:bg-amber-500/5 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
-              <div className="flex items-start gap-3">
-                <div className="h-8 w-8 rounded-xl bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
-                  <Bell className="h-4 w-4" />
-                </div>
-                <div>
-                  <p className="text-xs font-extrabold uppercase tracking-wider text-amber-800 dark:text-amber-300">
-                    Automated HR Action Alerts
-                  </p>
-                  <p className="text-xs text-amber-900/80 dark:text-amber-200/80 mt-0.5">
-                    {overviewMetrics.probationDueCount > 0 && `${overviewMetrics.probationDueCount} probation confirmation(s) due within 14 days. `}
-                    {overviewMetrics.upcomingCompliance > 0 && `${overviewMetrics.upcomingCompliance} statutory compliance item(s) due/overdue. `}
-                    {overviewMetrics.pendingLeaves > 0 && `${overviewMetrics.pendingLeaves} leave request(s) awaiting approval. `}
-                    {overviewMetrics.pendingPayroll > 0 && `${overviewMetrics.pendingPayroll} payroll run(s) in progress.`}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 flex-wrap shrink-0">
-                {overviewMetrics.pendingLeaves > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("attendance_leave")}
-                    className="px-3 py-1.5 rounded-lg bg-white dark:bg-[#121318] border border-amber-200 dark:border-amber-500/30 text-[11px] font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-100/60 transition-colors cursor-pointer"
-                  >
-                    Review Leaves &rarr;
-                  </button>
-                )}
-                {(overviewMetrics.upcomingCompliance > 0 || overviewMetrics.pendingPayroll > 0) && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("payroll_compliance")}
-                    className="px-3 py-1.5 rounded-lg bg-white dark:bg-[#121318] border border-amber-200 dark:border-amber-500/30 text-[11px] font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-100/60 transition-colors cursor-pointer"
-                  >
-                    Payroll &amp; Compliance &rarr;
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-            {/* Department Headcount Bar Chart */}
-            <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-5 shadow-xs space-y-3">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-bold text-slate-800 dark:text-white flex items-center gap-1.5">
-                  <BarChart3 className="h-3.5 w-3.5 text-[#ED2618]" />
-                  Headcount by Department
-                </p>
-                <span className="text-[10px] font-semibold text-slate-400">Live</span>
-              </div>
-              <div className="space-y-2.5">
-                {(overviewMetrics.departmentBreakdown || []).slice(0, 5).map((item: any) => {
-                  const maxVal = Math.max(1, ...(overviewMetrics.departmentBreakdown || []).map((d: any) => d.count));
-                  const pct = Math.round((item.count / maxVal) * 100);
-                  return (
-                    <div key={item.department} className="space-y-1">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="font-medium text-slate-600 dark:text-slate-300 truncate">{item.department}</span>
-                        <span className="font-bold text-slate-900 dark:text-white tabular-nums">{item.count}</span>
-                      </div>
-                      <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden">
-                        <div className="h-full rounded-full bg-[#ED2618] transition-all" style={{ width: `${pct}%` }} />
-                      </div>
-                    </div>
-                  );
-                })}
-                {(!overviewMetrics.departmentBreakdown || overviewMetrics.departmentBreakdown.length === 0) && (
-                  <p className="text-xs text-slate-400 py-4 text-center">No department records yet.</p>
-                )}
-              </div>
-            </div>
-
-            {/* Today's Attendance Breakdown */}
-            <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-5 shadow-xs space-y-3">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-bold text-slate-800 dark:text-white flex items-center gap-1.5">
-                  <Clock className="h-3.5 w-3.5 text-emerald-600" />
-                  Attendance Today
-                </p>
-                <span className="text-[10px] font-semibold text-slate-400">{overviewMetrics.presentToday || 0} Checked In</span>
-              </div>
-              <div className="space-y-2.5">
-                {(overviewMetrics.attendanceBreakdown || []).map((item: any) => {
-                  const totalAtt = Math.max(1, overviewMetrics.activeEmployees || 1);
-                  const pct = Math.min(100, Math.round((item.count / totalAtt) * 100));
-                  const barColor =
-                    item.status === "PRESENT"
-                      ? "bg-emerald-500"
-                      : item.status === "LATE"
-                        ? "bg-amber-500"
-                        : item.status === "REMOTE"
-                          ? "bg-blue-500"
-                          : "bg-slate-400";
-                  return (
-                    <div key={item.status} className="space-y-1">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="font-medium text-slate-600 dark:text-slate-300">{item.status}</span>
-                        <span className="font-bold text-slate-900 dark:text-white tabular-nums">{item.count}</span>
-                      </div>
-                      <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden">
-                        <div className={`h-full rounded-full ${barColor} transition-all`} style={{ width: `${pct}%` }} />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Recruitment Funnel */}
-            <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-5 shadow-xs space-y-3">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-bold text-slate-800 dark:text-white flex items-center gap-1.5">
-                  <Briefcase className="h-3.5 w-3.5 text-blue-600" />
-                  Hiring Pipeline Funnel
-                </p>
-                <span className="text-[10px] font-semibold text-slate-400">{overviewMetrics.openCandidates || 0} Active</span>
-              </div>
-              <div className="space-y-2">
-                {(overviewMetrics.recruitmentFunnel || []).slice(0, 5).map((item: any) => {
-                  const maxStage = Math.max(1, ...(overviewMetrics.recruitmentFunnel || []).map((s: any) => s.count));
-                  const pct = Math.round((item.count / maxStage) * 100);
-                  return (
-                    <div key={item.stage} className="space-y-1">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="font-medium text-slate-600 dark:text-slate-300">{item.stage}</span>
-                        <span className="font-bold text-slate-900 dark:text-white tabular-nums">{item.count}</span>
-                      </div>
-                      <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden">
-                        <div className="h-full rounded-full bg-blue-500 transition-all" style={{ width: `${pct}%` }} />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Leave Distribution & Payroll Trend */}
-            <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-5 shadow-xs space-y-3">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-bold text-slate-800 dark:text-white flex items-center gap-1.5">
-                  <TrendingUp className="h-3.5 w-3.5 text-violet-600" />
-                  Leave &amp; Payroll Pulse
-                </p>
-                <span className="text-[10px] font-semibold text-slate-400">
-                  {overviewMetrics.payrollTrend?.length || 0} Runs
-                </span>
-              </div>
-              {overviewMetrics.payrollTrend && overviewMetrics.payrollTrend.length > 0 ? (
-                <div className="space-y-2.5">
-                  {overviewMetrics.payrollTrend.slice(-4).map((run: any) => {
-                    const maxNet = Math.max(1, ...overviewMetrics.payrollTrend.map((r: any) => r.totalNet || 1));
-                    const pct = Math.round(((run.totalNet || 0) / maxNet) * 100);
-                    return (
-                      <div key={run.period} className="space-y-1">
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="font-medium text-slate-600 dark:text-slate-300">{run.period}</span>
-                          <span className="font-bold text-slate-900 dark:text-white tabular-nums">
-                            ₦{Number(run.totalNet || 0).toLocaleString()}
-                          </span>
-                        </div>
-                        <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden">
-                          <div className="h-full rounded-full bg-violet-500 transition-all" style={{ width: `${pct}%` }} />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="space-y-2.5">
-                  {(overviewMetrics.leaveByCategory || []).slice(0, 4).map((l: any) => {
-                    const maxL = Math.max(1, ...(overviewMetrics.leaveByCategory || []).map((x: any) => x.count));
-                    const pct = Math.round((l.count / maxL) * 100);
-                    return (
-                      <div key={l.category} className="space-y-1">
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="font-medium text-slate-600 dark:text-slate-300">{l.category}</span>
-                          <span className="font-bold text-slate-900 dark:text-white tabular-nums">{l.count}</span>
-                        </div>
-                        <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden">
-                          <div className="h-full rounded-full bg-violet-500 transition-all" style={{ width: `${pct}%` }} />
-                        </div>
-                      </div>
-                    );
-                  })}
-                  {(!overviewMetrics.leaveByCategory || overviewMetrics.leaveByCategory.length === 0) && (
-                    <p className="text-xs text-slate-400 py-4 text-center">No leave or payroll runs recorded yet.</p>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Navigation Tabs */}
+      {/* Navigation Tabs (Clean LeadStack-style 5-tab bar) */}
       <div className="flex items-center gap-2 border-b border-slate-200/80 dark:border-white/10 pb-2 overflow-x-auto no-scrollbar flex-nowrap">
-        <button
-          type="button"
-          onClick={() => setActiveTab("self_service")}
-          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
-            activeTab === "self_service"
-              ? "bg-[#ED2618] text-white shadow-sm"
-              : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
-          }`}
-        >
-          <User className="h-3.5 w-3.5" />
-          <span>My Self-Service</span>
-        </button>
+        {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isManager || hrScope?.isFinance) && (
+          <button
+            type="button"
+            onClick={() => setActiveTab("overview")}
+            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
+              activeTab === "overview"
+                ? "bg-[#ED2618] text-white shadow-sm"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
+            }`}
+          >
+            <BarChart3 className="h-3.5 w-3.5" />
+            <span>Overview</span>
+          </button>
+        )}
 
         {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isManager) && (
           <>
@@ -668,20 +458,7 @@ export default function HrDashboardPage() {
               }`}
             >
               <Users className="h-3.5 w-3.5" />
-              <span>Staff &amp; Onboarding ({employees.length})</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("recruitment")}
-              className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
-                activeTab === "recruitment"
-                  ? "bg-[#ED2618] text-white shadow-sm"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
-              }`}
-            >
-              <Briefcase className="h-3.5 w-3.5" />
-              <span>Recruitment</span>
+              <span>People ({employees.length})</span>
             </button>
 
             <button
@@ -694,12 +471,25 @@ export default function HrDashboardPage() {
               }`}
             >
               <Calendar className="h-3.5 w-3.5" />
-              <span>Attendance &amp; Leave</span>
+              <span>Time &amp; Leave</span>
               {(overviewMetrics?.pendingLeaves ?? pendingLeavesCount) > 0 && (
                 <span className="rounded-full bg-[#ED2618] px-1.5 py-0.2 text-[10px] font-extrabold text-white">
                   {overviewMetrics?.pendingLeaves ?? pendingLeavesCount}
                 </span>
               )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("recruitment")}
+              className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
+                activeTab === "recruitment"
+                  ? "bg-[#ED2618] text-white shadow-sm"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
+              }`}
+            >
+              <Briefcase className="h-3.5 w-3.5" />
+              <span>Hiring</span>
             </button>
 
             <button
@@ -712,7 +502,7 @@ export default function HrDashboardPage() {
               }`}
             >
               <Target className="h-3.5 w-3.5" />
-              <span>Performance, Relations &amp; Exit</span>
+              <span>Reviews &amp; Relations</span>
             </button>
           </>
         )}
@@ -727,8 +517,8 @@ export default function HrDashboardPage() {
                 : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
             }`}
           >
-            <DollarSign className="h-3.5 w-3.5" />
-            <span>Payroll &amp; Compliance</span>
+            <Banknote className="h-3.5 w-3.5" />
+            <span>Payroll</span>
           </button>
         )}
 
@@ -743,10 +533,386 @@ export default function HrDashboardPage() {
             }`}
           >
             <FileCheck className="h-3.5 w-3.5" />
-            <span>Document Vault</span>
+            <span>Documents</span>
+          </button>
+        )}
+
+        {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isFinance) && (
+          <button
+            type="button"
+            onClick={() => setActiveTab("reports")}
+            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
+              activeTab === "reports"
+                ? "bg-[#ED2618] text-white shadow-sm"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
+            }`}
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5" />
+            <span>Reports</span>
           </button>
         )}
       </div>
+
+      {/* OVERVIEW HOME TAB (LeadStack-style Simple Action Hub) */}
+      {activeTab === "overview" && (
+        <div className="space-y-6">
+          {/* Executive HR Welcome Strip */}
+          <div className="rounded-3xl border border-slate-200/80 dark:border-white/10 bg-gradient-to-br from-white via-slate-50/80 to-red-50/40 dark:from-[#121318] dark:via-[#121318] dark:to-[#1d1115] p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-2 rounded-full bg-red-50 dark:bg-red-500/10 border border-red-200/70 dark:border-red-500/20 px-3 py-1 text-[11px] font-bold text-[#ED2618]">
+                <span>People &amp; Culture Workspace</span>
+                <span>&bull;</span>
+                <span>{new Date().toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}</span>
+              </div>
+              <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-950 dark:text-white">
+                {myProfile?.fullName ? `Welcome back, ${myProfile.fullName.split(" ")[0]}` : "Welcome to People & HR"}
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xl">
+                Manage your team directory, approve time off, run Naira payroll schedules, and keep staff records organized in one place.
+              </p>
+            </div>
+            <div className="flex items-center gap-2.5 shrink-0">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => setActiveTab("directory")}
+                leftIcon={<Users className="h-3.5 w-3.5" />}
+              >
+                View People ({employees.length})
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() => setIsOnboardOpen(true)}
+                leftIcon={<UserPlus className="h-4 w-4" />}
+              >
+                + Add Employee
+              </Button>
+            </div>
+          </div>
+
+          {/* Quick Actions Bar */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <button
+              type="button"
+              onClick={() => setIsOnboardOpen(true)}
+              className="p-4 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] hover:border-[#ED2618] text-left transition-all cursor-pointer group"
+            >
+              <div className="h-9 w-9 rounded-xl bg-red-50 dark:bg-red-500/10 text-[#ED2618] flex items-center justify-center mb-2.5 group-hover:scale-105 transition-transform">
+                <UserPlus className="h-4 w-4" />
+              </div>
+              <p className="text-xs font-bold text-slate-900 dark:text-white">Add Employee</p>
+              <p className="text-[11px] text-slate-400 mt-0.5">Onboard new staff profile</p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("attendance_leave")}
+              className="p-4 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] hover:border-[#ED2618] text-left transition-all cursor-pointer group"
+            >
+              <div className="h-9 w-9 rounded-xl bg-amber-50 dark:bg-amber-500/10 text-amber-600 flex items-center justify-center mb-2.5 group-hover:scale-105 transition-transform">
+                <Calendar className="h-4 w-4" />
+              </div>
+              <p className="text-xs font-bold text-slate-900 dark:text-white">Time &amp; Leave</p>
+              <p className="text-[11px] text-slate-400 mt-0.5">Check attendance &amp; requests</p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("recruitment")}
+              className="p-4 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] hover:border-[#ED2618] text-left transition-all cursor-pointer group"
+            >
+              <div className="h-9 w-9 rounded-xl bg-blue-50 dark:bg-blue-500/10 text-blue-600 flex items-center justify-center mb-2.5 group-hover:scale-105 transition-transform">
+                <Briefcase className="h-4 w-4" />
+              </div>
+              <p className="text-xs font-bold text-slate-900 dark:text-white">Hire &amp; Screen</p>
+              <p className="text-[11px] text-slate-400 mt-0.5">Manage jobs &amp; candidates</p>
+            </button>
+
+            {hrScope?.canRunPayroll ? (
+              <button
+                type="button"
+                onClick={() => setActiveTab("payroll_compliance")}
+                className="p-4 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] hover:border-[#ED2618] text-left transition-all cursor-pointer group"
+              >
+                <div className="h-9 w-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 flex items-center justify-center mb-2.5 group-hover:scale-105 transition-transform">
+                  <Banknote className="h-4 w-4" />
+                </div>
+                <p className="text-xs font-bold text-slate-900 dark:text-white">Run Payroll</p>
+                <p className="text-[11px] text-slate-400 mt-0.5">Salaries &amp; statutory filings</p>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setActiveTab("documents")}
+                className="p-4 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] hover:border-[#ED2618] text-left transition-all cursor-pointer group"
+              >
+                <div className="h-9 w-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 flex items-center justify-center mb-2.5 group-hover:scale-105 transition-transform">
+                  <FileCheck className="h-4 w-4" />
+                </div>
+                <p className="text-xs font-bold text-slate-900 dark:text-white">Document Vault</p>
+                <p className="text-[11px] text-slate-400 mt-0.5">Verify IDs &amp; contracts</p>
+              </button>
+            )}
+          </div>
+
+          {/* 4 Clean Summary KPIs */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-5 shadow-xs">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-semibold text-slate-500">Total Staff</p>
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-red-50 dark:bg-red-500/10 text-[#ED2618]">
+                  <Users className="h-4 w-4" />
+                </div>
+              </div>
+              <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
+                {employees.length}
+              </p>
+              <p className="mt-1 text-[11px] text-slate-400">Active company directory</p>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-5 shadow-xs">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-semibold text-slate-500">Present Today</p>
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600">
+                  <CheckCircle2 className="h-4 w-4" />
+                </div>
+              </div>
+              <p className="mt-2 text-2xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                {overviewMetrics?.presentToday ?? employees.filter((e) => e.status === "ACTIVE").length}
+              </p>
+              <p className="mt-1 text-[11px] text-slate-400">Checked in &amp; active</p>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-5 shadow-xs">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-semibold text-slate-500">Pending Leave</p>
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-red-50 dark:bg-red-500/10 text-[#ED2618]">
+                  <Clock className="h-4 w-4" />
+                </div>
+              </div>
+              <p className="mt-2 text-2xl font-bold text-[#ED2618] dark:text-red-400 tabular-nums">
+                {overviewMetrics?.pendingLeaves ?? pendingLeavesCount}
+              </p>
+              <p className="mt-1 text-[11px] text-slate-400">Requests awaiting action</p>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-5 shadow-xs">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-semibold text-slate-500">Files Verified</p>
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 dark:bg-blue-500/10 text-blue-600">
+                  <FileCheck className="h-4 w-4" />
+                </div>
+              </div>
+              <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
+                {employees.length === 0
+                  ? "0%"
+                  : `${Math.round(
+                      (employees.filter((e) => (e.documents?.length || 0) > 0).length / employees.length) * 100
+                    )}%`}
+              </p>
+              <p className="mt-1 text-[11px] text-slate-400">Staff contracts uploaded</p>
+            </div>
+          </div>
+
+          {/* Alerts & Visual Insights */}
+          {overviewMetrics && (
+            <div className="space-y-4">
+              {(overviewMetrics.probationDueCount > 0 ||
+                overviewMetrics.upcomingCompliance > 0 ||
+                overviewMetrics.pendingLeaves > 0 ||
+                overviewMetrics.pendingPayroll > 0) && (
+                <div className="rounded-2xl border border-amber-200/80 dark:border-amber-500/20 bg-amber-50/70 dark:bg-amber-500/5 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <div className="h-8 w-8 rounded-xl bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                      <Bell className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-extrabold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                        Needs Your Attention
+                      </p>
+                      <p className="text-xs text-amber-900/80 dark:text-amber-200/80 mt-0.5">
+                        {overviewMetrics.probationDueCount > 0 && `${overviewMetrics.probationDueCount} probation confirmation(s) due soon. `}
+                        {overviewMetrics.upcomingCompliance > 0 && `${overviewMetrics.upcomingCompliance} compliance item(s) due. `}
+                        {overviewMetrics.pendingLeaves > 0 && `${overviewMetrics.pendingLeaves} leave request(s) waiting. `}
+                        {overviewMetrics.pendingPayroll > 0 && `${overviewMetrics.pendingPayroll} payroll run(s) in progress.`}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap shrink-0">
+                    {overviewMetrics.pendingLeaves > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("attendance_leave")}
+                        className="px-3 py-1.5 rounded-lg bg-white dark:bg-[#121318] border border-amber-200 dark:border-amber-500/30 text-[11px] font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-100/60 transition-colors cursor-pointer"
+                      >
+                        Review Leaves &rarr;
+                      </button>
+                    )}
+                    {hrScope?.canRunPayroll && (overviewMetrics.upcomingCompliance > 0 || overviewMetrics.pendingPayroll > 0) && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("payroll_compliance")}
+                        className="px-3 py-1.5 rounded-lg bg-white dark:bg-[#121318] border border-amber-200 dark:border-amber-500/30 text-[11px] font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-100/60 transition-colors cursor-pointer"
+                      >
+                        Open Payroll &rarr;
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+                {/* Department Headcount Bar Chart */}
+                <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-5 shadow-xs space-y-3">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-bold text-slate-800 dark:text-white flex items-center gap-1.5">
+                      <BarChart3 className="h-3.5 w-3.5 text-[#ED2618]" />
+                      Team by Department
+                    </p>
+                  </div>
+                  <div className="space-y-2.5">
+                    {(overviewMetrics.departmentBreakdown || []).slice(0, 5).map((item: any) => {
+                      const maxVal = Math.max(1, ...(overviewMetrics.departmentBreakdown || []).map((d: any) => d.count));
+                      const pct = Math.round((item.count / maxVal) * 100);
+                      return (
+                        <div key={item.department} className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-medium text-slate-600 dark:text-slate-300 truncate">{item.department}</span>
+                            <span className="font-bold text-slate-900 dark:text-white tabular-nums">{item.count}</span>
+                          </div>
+                          <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden">
+                            <div className="h-full rounded-full bg-[#ED2618] transition-all" style={{ width: `${pct}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {(!overviewMetrics.departmentBreakdown || overviewMetrics.departmentBreakdown.length === 0) && (
+                      <p className="text-xs text-slate-400 py-4 text-center">Add employees to see team breakdown.</p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Today's Attendance Breakdown */}
+                <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-5 shadow-xs space-y-3">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-bold text-slate-800 dark:text-white flex items-center gap-1.5">
+                      <Clock className="h-3.5 w-3.5 text-emerald-600" />
+                      Attendance Today
+                    </p>
+                    <span className="text-[10px] font-semibold text-slate-400">{overviewMetrics.presentToday || 0} In</span>
+                  </div>
+                  <div className="space-y-2.5">
+                    {(overviewMetrics.attendanceBreakdown || []).map((item: any) => {
+                      const totalAtt = Math.max(1, overviewMetrics.activeEmployees || 1);
+                      const pct = Math.min(100, Math.round((item.count / totalAtt) * 100));
+                      const barColor =
+                        item.status === "PRESENT"
+                          ? "bg-emerald-500"
+                          : item.status === "LATE"
+                            ? "bg-amber-500"
+                            : item.status === "REMOTE"
+                              ? "bg-blue-500"
+                              : "bg-slate-400";
+                      return (
+                        <div key={item.status} className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-medium text-slate-600 dark:text-slate-300">{item.status}</span>
+                            <span className="font-bold text-slate-900 dark:text-white tabular-nums">{item.count}</span>
+                          </div>
+                          <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden">
+                            <div className={`h-full rounded-full ${barColor} transition-all`} style={{ width: `${pct}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Recruitment Funnel */}
+                <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-5 shadow-xs space-y-3">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-bold text-slate-800 dark:text-white flex items-center gap-1.5">
+                      <Briefcase className="h-3.5 w-3.5 text-blue-600" />
+                      Hiring Pipeline
+                    </p>
+                    <span className="text-[10px] font-semibold text-slate-400">{overviewMetrics.openCandidates || 0} Active</span>
+                  </div>
+                  <div className="space-y-2">
+                    {(overviewMetrics.recruitmentFunnel || []).slice(0, 5).map((item: any) => {
+                      const maxStage = Math.max(1, ...(overviewMetrics.recruitmentFunnel || []).map((s: any) => s.count));
+                      const pct = Math.round((item.count / maxStage) * 100);
+                      return (
+                        <div key={item.stage} className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-medium text-slate-600 dark:text-slate-300">{item.stage}</span>
+                            <span className="font-bold text-slate-900 dark:text-white tabular-nums">{item.count}</span>
+                          </div>
+                          <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden">
+                            <div className="h-full rounded-full bg-blue-500 transition-all" style={{ width: `${pct}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Leave Distribution & Payroll Trend */}
+                <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-5 shadow-xs space-y-3">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-bold text-slate-800 dark:text-white flex items-center gap-1.5">
+                      <TrendingUp className="h-3.5 w-3.5 text-violet-600" />
+                      {hrScope?.canRunPayroll ? "Payroll & Leave Pulse" : "Leave Summary"}
+                    </p>
+                  </div>
+                  {hrScope?.canRunPayroll && overviewMetrics.payrollTrend && overviewMetrics.payrollTrend.length > 0 ? (
+                    <div className="space-y-2.5">
+                      {overviewMetrics.payrollTrend.slice(-4).map((run: any) => {
+                        const maxNet = Math.max(1, ...overviewMetrics.payrollTrend.map((r: any) => r.totalNet || 1));
+                        const pct = Math.round(((run.totalNet || 0) / maxNet) * 100);
+                        return (
+                          <div key={run.period} className="space-y-1">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="font-medium text-slate-600 dark:text-slate-300">{run.period}</span>
+                              <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                                ₦{Number(run.totalNet || 0).toLocaleString()}
+                              </span>
+                            </div>
+                            <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden">
+                              <div className="h-full rounded-full bg-violet-500 transition-all" style={{ width: `${pct}%` }} />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {(overviewMetrics.leaveByCategory || []).slice(0, 4).map((l: any) => {
+                        const maxL = Math.max(1, ...(overviewMetrics.leaveByCategory || []).map((x: any) => x.count));
+                        const pct = Math.round((l.count / maxL) * 100);
+                        return (
+                          <div key={l.category} className="space-y-1">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="font-medium text-slate-600 dark:text-slate-300">{l.category}</span>
+                              <span className="font-bold text-slate-900 dark:text-white tabular-nums">{l.count}</span>
+                            </div>
+                            <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden">
+                              <div className="h-full rounded-full bg-violet-500 transition-all" style={{ width: `${pct}%` }} />
+                            </div>
+                          </div>
+                        );
+                      })}
+                      {(!overviewMetrics.leaveByCategory || overviewMetrics.leaveByCategory.length === 0) && (
+                        <p className="text-xs text-slate-400 py-4 text-center">No leave activity yet.</p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* SELF-SERVICE PANEL */}
       {activeTab === "self_service" && (
@@ -780,6 +946,9 @@ export default function HrDashboardPage() {
           onRefreshOverview={fetchData}
         />
       )}
+
+      {/* REPORTS & MANAGEMENT EXPORTS */}
+      {activeTab === "reports" && <HrReportsPanel scope={hrScope} />}
 
       {/* TAB 1: STAFF DIRECTORY */}
       {activeTab === "directory" && (
@@ -815,80 +984,120 @@ export default function HrDashboardPage() {
             </div>
           </div>
 
-          {/* Directory Table */}
-          <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] overflow-hidden shadow-xs">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[750px] text-left text-xs">
-              <thead className="border-b border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.02] text-slate-500 font-bold">
-                <tr>
-                  <th className="px-5 py-3.5">Staff Member</th>
-                  <th className="px-5 py-3.5">Department &amp; Title</th>
-                  <th className="px-5 py-3.5">Employment</th>
-                  <th className="px-5 py-3.5">Leave Balance</th>
-                  <th className="px-5 py-3.5">Internal Vault</th>
-                  <th className="px-5 py-3.5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-white/[0.04]">
-                {employees.map((emp) => (
-                  <tr key={emp.id} className="hover:bg-slate-50/80 dark:hover:bg-white/[0.02] transition-colors">
-                    <td className="px-5 py-4">
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-red-50 dark:bg-red-500/15 text-[#ED2618] font-bold text-xs border border-red-200/60 dark:border-red-500/20">
-                          {emp.fullName.charAt(0)}
-                        </div>
-                        <div>
-                          <p className="font-bold text-slate-950 dark:text-white">{emp.fullName}</p>
-                          <p className="text-[11px] text-slate-500">{emp.employeeNumber} • {emp.workEmail}</p>
-                        </div>
-                      </div>
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <p className="font-semibold text-slate-900 dark:text-white">{emp.jobTitle}</p>
-                      <p className="text-[11px] text-slate-500">{emp.department}</p>
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <Badge variant={emp.status === "ACTIVE" ? "success" : emp.status === "ON_LEAVE" ? "warning" : "default"}>
-                        {emp.status.replace("_", " ")}
-                      </Badge>
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <div className="space-y-1">
-                        <p className="font-semibold text-slate-900 dark:text-white tabular-nums">
-                          {emp.annualLeaveBalance - emp.usedLeaveDays} Days Left
-                        </p>
-                        <p className="text-[10px] text-slate-400">
-                          {emp.usedLeaveDays} used of {emp.annualLeaveBalance}
-                        </p>
-                      </div>
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 dark:bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-                        <FileText className="h-3 w-3 text-[#ED2618]" />
-                        <span>{emp.documents?.length || 0} Records</span>
-                      </span>
-                    </td>
-
-                    <td className="px-5 py-4 text-right">
-                      <Button
-                        size="xs"
-                        variant="secondary"
-                        onClick={() => setSelectedEmployee(emp)}
-                        leftIcon={<Eye className="h-3.5 w-3.5" />}
-                      >
-                        Profile &amp; Vault
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          {/* Directory Table or Friendly Empty State */}
+          {employees.length === 0 && !isLoading ? (
+            <div className="rounded-2xl border border-dashed border-slate-200 dark:border-white/10 bg-white dark:bg-[#121318] p-10 text-center">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 dark:bg-red-500/10 text-[#ED2618] mb-3">
+                <Users className="h-6 w-6" />
+              </div>
+              <h3 className="text-base font-bold text-slate-950 dark:text-white">
+                {searchQuery || selectedDept !== "ALL"
+                  ? "No matching staff members found"
+                  : "No employees added yet"}
+              </h3>
+              <p className="mt-1 text-xs text-slate-500 max-w-md mx-auto">
+                {searchQuery || selectedDept !== "ALL"
+                  ? "Try clearing your search or switching back to All departments."
+                  : "Add your first team member to start managing profiles, leave balances, and onboarding documents."}
+              </p>
+              <div className="mt-5 flex items-center justify-center gap-2.5">
+                {searchQuery || selectedDept !== "ALL" ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      setSearchQuery("");
+                      setSelectedDept("ALL");
+                    }}
+                  >
+                    Clear Filters
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    onClick={() => setIsOnboardOpen(true)}
+                    leftIcon={<UserPlus className="h-4 w-4" />}
+                  >
+                    + Add Employee
+                  </Button>
+                )}
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] overflow-hidden shadow-xs">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[750px] text-left text-xs">
+                <thead className="border-b border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.02] text-slate-500 font-bold">
+                  <tr>
+                    <th className="px-5 py-3.5">Staff Member</th>
+                    <th className="px-5 py-3.5">Department &amp; Title</th>
+                    <th className="px-5 py-3.5">Employment</th>
+                    <th className="px-5 py-3.5">Leave Balance</th>
+                    <th className="px-5 py-3.5">Internal Vault</th>
+                    <th className="px-5 py-3.5 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-white/[0.04]">
+                  {employees.map((emp) => (
+                    <tr key={emp.id} className="hover:bg-slate-50/80 dark:hover:bg-white/[0.02] transition-colors">
+                      <td className="px-5 py-4">
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-red-50 dark:bg-red-500/15 text-[#ED2618] font-bold text-xs border border-red-200/60 dark:border-red-500/20">
+                            {emp.fullName.charAt(0)}
+                          </div>
+                          <div>
+                            <p className="font-bold text-slate-950 dark:text-white">{emp.fullName}</p>
+                            <p className="text-[11px] text-slate-500">{emp.employeeNumber} • {emp.workEmail}</p>
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <p className="font-semibold text-slate-900 dark:text-white">{emp.jobTitle}</p>
+                        <p className="text-[11px] text-slate-500">{emp.department}</p>
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <Badge variant={emp.status === "ACTIVE" ? "success" : emp.status === "ON_LEAVE" ? "warning" : "default"}>
+                          {emp.status.replace("_", " ")}
+                        </Badge>
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <div className="space-y-1">
+                          <p className="font-semibold text-slate-900 dark:text-white tabular-nums">
+                            {emp.annualLeaveBalance - emp.usedLeaveDays} Days Left
+                          </p>
+                          <p className="text-[10px] text-slate-400">
+                            {emp.usedLeaveDays} used of {emp.annualLeaveBalance}
+                          </p>
+                        </div>
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 dark:bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                          <FileText className="h-3 w-3 text-[#ED2618]" />
+                          <span>{emp.documents?.length || 0} Records</span>
+                        </span>
+                      </td>
+
+                      <td className="px-5 py-4 text-right">
+                        <Button
+                          size="xs"
+                          variant="secondary"
+                          onClick={() => setSelectedEmployee(emp)}
+                          leftIcon={<Eye className="h-3.5 w-3.5" />}
+                        >
+                          Profile &amp; Vault
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -1196,6 +1405,42 @@ export default function HrDashboardPage() {
                   <AlertCircle className="h-3.5 w-3.5 text-[#ED2618]" />
                   <span>{selectedEmployee.emergencyContact || "No emergency contact listed"}</span>
                 </p>
+              </div>
+            </div>
+
+            <div className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-white/10">
+              <h4 className="font-bold text-slate-900 dark:text-white">
+                9-Point Onboarding Documentation Checklist
+              </h4>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {[
+                  ["BIODATA", "Employee Biodata"],
+                  ["CV", "CV / Resume"],
+                  ["QUALIFICATIONS", "Qualifications"],
+                  ["IDENTIFICATION", "Identification"],
+                  ["GUARANTOR", "Guarantor Forms"],
+                  ["CONTRACT", "Employment Contract"],
+                  ["NEXT_OF_KIN", "Next of Kin"],
+                  ["BANK_PENSION", "Bank & Pension"],
+                  ["EMERGENCY_CONTACT", "Emergency Contact"],
+                ].map(([cat, label]) => {
+                  const hasDoc = (selectedEmployee.documents || []).some(
+                    (d) => (d.category || "").toUpperCase() === cat
+                  );
+                  return (
+                    <div
+                      key={cat}
+                      className={`flex items-center justify-between rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold ${
+                        hasDoc
+                          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                          : "border-slate-200 dark:border-white/10 text-slate-400"
+                      }`}
+                    >
+                      <span>{label}</span>
+                      <span>{hasDoc ? "✓" : "Missing"}</span>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 

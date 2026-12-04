@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import {
-  DollarSign,
+  Banknote,
   ShieldCheck,
   CheckCircle2,
   Plus,
@@ -180,7 +180,7 @@ export function HrPayrollCompliancePanel({
       {/* Payroll Runs */}
       <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] p-5 space-y-3">
         <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-          <DollarSign className="h-4 w-4 text-emerald-500" />
+          <Banknote className="h-4 w-4 text-emerald-500" />
           <span>Monthly Payroll Schedules ({runs.length})</span>
         </h3>
         {runs.length === 0 ? (

@@ -14,6 +14,21 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const userRole = (user.role || "").toUpperCase();
+    const userDept = (user.department || "").toUpperCase();
+    const isExecOrSuper = userRole === "SUPER_ADMIN" || userDept === "EXECUTIVE";
+    const canAccessExecReports =
+      isExecOrSuper || ["FINANCE", "OPERATIONS", "HR"].includes(userDept);
+
+    if (!canAccessExecReports) {
+      return NextResponse.json(
+        { error: "Forbidden: Executive reports are restricted to authorized leadership." },
+        { status: 403 }
+      );
+    }
+
+    const canViewHrEmployees = isExecOrSuper || userDept === "HR";
+
     await ensureInitialEnterpriseData();
 
     const { searchParams } = new URL(req.url);
@@ -29,7 +44,11 @@ export async function GET(req: NextRequest) {
       db.financialTransaction.findMany({ orderBy: { transactionDate: "desc" }, take: 100 }),
       db.interDeptApproval.findMany({ orderBy: { createdAt: "desc" }, take: 100 }),
       prisma.crmDeal.findMany({ orderBy: { createdAt: "desc" }, include: { client: true } }),
-      prisma.employeeProfile.findMany(),
+      canViewHrEmployees
+        ? prisma.employeeProfile.findMany({
+            select: { id: true, employeeNumber: true, fullName: true, department: true, jobTitle: true, status: true },
+          })
+        : Promise.resolve([]),
       db.workflowAutomationRule.findMany(),
     ]);
 

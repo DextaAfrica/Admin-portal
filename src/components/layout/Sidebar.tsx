@@ -31,6 +31,8 @@ import {
   Send,
   Layers,
   DollarSign,
+  Banknote,
+  Calendar,
   BarChart3,
   Link2,
   Crown,
@@ -178,27 +180,29 @@ const EXECUTIVE_NAV: NavSection[] = [
 // 4. People & HR Operations Navigation
 const HR_NAV: NavSection[] = [
   {
-    label: "People Workspace",
+    label: "People & HR",
     items: [
-      { title: "HR Command Overview", href: "/dashboard?tab=overview", tabId: "overview", icon: LayoutDashboard },
-      { title: "Internal Messages", href: "/messages", icon: MessageSquare, badge: "Comms" },
+      { title: "HR Overview", href: "/hr?tab=overview", tabId: "overview", icon: LayoutDashboard },
+      { title: "People Directory", href: "/hr?tab=directory", tabId: "directory", icon: Users, badge: "Staff" },
+      { title: "Time & Leave", href: "/hr?tab=attendance", tabId: "attendance", icon: Calendar },
+      { title: "Payroll & Statutory", href: "/hr?tab=payroll", tabId: "payroll", icon: Banknote },
+      { title: "HR Reports & Exports", href: "/hr?tab=reports", tabId: "reports", icon: BarChart3 },
     ],
   },
   {
-    label: "Workforce & Culture",
+    label: "Hiring & Growth",
     items: [
-      { title: "HR Department & Records", href: "/hr", icon: Users, badge: "Staff" },
-      { title: "Staff Directory", href: "/users", icon: UserCheck },
-      { title: "Talent & Career Openings", href: "/careers", icon: Briefcase },
+      { title: "Hiring & Applicants", href: "/hr?tab=recruitment", tabId: "recruitment", icon: Briefcase },
+      { title: "Careers Portal", href: "/careers", icon: Compass },
+      { title: "Reviews & Relations", href: "/hr?tab=performance", tabId: "performance", icon: Award },
+      { title: "Document Vault", href: "/hr?tab=documents", tabId: "documents", icon: FileText },
     ],
   },
   {
-    label: "Inter-Department Requests",
+    label: "Workspace",
     items: [
-      { title: "Personnel Clearances", href: "/dashboard?tab=approvals", tabId: "approvals", icon: CheckCircle2, badge: "Reqs" },
-      { title: "Internal Staff Dispatch", href: "/dashboard?tab=dispatch", tabId: "dispatch", icon: Mail },
-      { title: "Access Key Provisioning", href: "/it", icon: ShieldCheck },
-      { title: "Security & Protection", href: "/security", icon: ShieldCheck },
+      { title: "My Profile & Leave", href: "/hr?tab=self_service", tabId: "self_service", icon: UserCheck },
+      { title: "Team Messages", href: "/messages", icon: MessageSquare, badge: "Comms" },
     ],
   },
 ];
@@ -416,7 +420,7 @@ export function Sidebar({
   }, [pathname]);
 
   const handleNavItemClick = (item: NavItem) => {
-    if (item.tabId && pathname === "/dashboard") {
+    if (item.tabId && (pathname === "/dashboard" || (pathname === "/hr" && item.href.startsWith("/hr")))) {
       window.dispatchEvent(new CustomEvent("dexta:switch-tab", { detail: item.tabId }));
       setActiveTabSearch(item.tabId === "dispatch" ? "communications" : item.tabId);
     }
@@ -563,6 +567,8 @@ export function Sidebar({
                 let isActive = false;
                 if (item.href === "/") {
                   isActive = pathname === "/";
+                } else if (item.tabId && item.href.startsWith("/hr")) {
+                  isActive = pathname === "/hr" && (activeTabSearch === item.tabId || (!activeTabSearch && item.tabId === "overview"));
                 } else if (item.tabId) {
                   isActive = pathname === "/dashboard" && (activeTabSearch === item.tabId || (!activeTabSearch && item.tabId === "overview"));
                 } else {

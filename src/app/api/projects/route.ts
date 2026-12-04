@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentSession } from "@/lib/auth/session";
+import { requireDepartmentAccess } from "@/lib/auth/api-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,12 @@ export async function GET(req: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const denied = requireDepartmentAccess(
+      user,
+      ["OPERATIONS", "FINANCE", "ENGINEERING", "ARCHITECTURE", "PROJECTS"],
+      "Forbidden: Infrastructure projects are restricted to Operations, Engineering, and Finance."
+    );
+    if (denied) return denied;
 
     const { searchParams } = new URL(req.url);
     const status = searchParams.get("status");
@@ -60,6 +67,12 @@ export async function POST(req: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const denied = requireDepartmentAccess(
+      user,
+      ["OPERATIONS", "FINANCE", "ENGINEERING", "ARCHITECTURE", "PROJECTS"],
+      "Forbidden: Infrastructure projects are restricted to Operations, Engineering, and Finance."
+    );
+    if (denied) return denied;
 
     const body = await req.json();
     const {

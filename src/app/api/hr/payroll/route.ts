@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { logAuditEvent } from "@/lib/auth/audit";
 import { ensureHrSchema } from "@/lib/hr/schema";
 import { calculateStatutoryPayroll, resolveHrScope } from "@/lib/hr/access";
+import { dispatchHrNotification, dispatchHrDepartmentNotifications } from "@/lib/hr/notifications";
 
 export const dynamic = "force-dynamic";
 
@@ -226,6 +227,32 @@ export async function PATCH(req: NextRequest) {
       entityId: id,
       metadata: { period: updated.period, status: updated.status },
     });
+
+    // Workflow Steps 48-50: Route notifications across HR -> Management -> Finance
+    if (action === "submit_for_approval") {
+      await dispatchHrNotification({
+        department: "EXECUTIVE",
+        title: `Payroll Awaiting Approval (${updated.period})`,
+        message: `${updated.title} (Net: ₦${Number(updated.totalNet).toLocaleString()}) has been submitted by HR for Management approval.`,
+        type: "APPROVAL_REQUEST",
+        link: "/hr?tab=payroll",
+      });
+    } else if (action === "management_approve") {
+      await dispatchHrDepartmentNotifications(["FINANCE", "HR"], {
+        title: `Payroll Approved for Payment (${updated.period})`,
+        message: `${updated.title} (Net: ₦${Number(updated.totalNet).toLocaleString()}) was approved by Management and is ready for Finance disbursement.`,
+        type: "APPROVAL_GRANTED",
+        link: "/hr?tab=payroll",
+      });
+    } else if (action === "finance_mark_paid") {
+      await dispatchHrNotification({
+        department: "HR",
+        title: `Payroll Paid (${updated.period})`,
+        message: `${updated.title} has been marked Paid by Finance. Employee payslips are now available.`,
+        type: "TRANSACTION",
+        link: "/hr?tab=payroll",
+      });
+    }
 
     return NextResponse.json({ run: updated });
   } catch (err: unknown) {

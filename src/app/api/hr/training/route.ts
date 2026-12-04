@@ -13,12 +13,17 @@ export async function GET() {
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     await ensureHrSchema();
+    const scope = resolveHrScope(user);
+    const canSeeAllRoster = scope.isHr || scope.isManagement;
+
     const programs = await prisma.trainingProgram.findMany({
-      include: {
-        enrollments: {
-          include: { employee: { select: { fullName: true, department: true } } },
-        },
-      },
+      include: canSeeAllRoster
+        ? {
+            enrollments: {
+              include: { employee: { select: { fullName: true, department: true } } },
+            },
+          }
+        : undefined,
       orderBy: { createdAt: "desc" },
     });
 

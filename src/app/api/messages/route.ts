@@ -76,9 +76,36 @@ export async function GET(req: NextRequest) {
 
     const authorizedChannels = allChannels.filter((ch: any) => canAccessChannel(ch, user));
 
+    // Attach unreadCount and lastMessage preview for each authorized channel
+    const channelsWithMeta = await Promise.all(
+      authorizedChannels.map(async (ch: any) => {
+        const recent = await db.internalMessage.findMany({
+          where: { channelId: ch.id },
+          orderBy: { createdAt: "desc" },
+          take: 30,
+          select: { id: true, body: true, senderName: true, createdAt: true, readByIds: true, priority: true },
+        });
+        let unreadCount = 0;
+        for (const m of recent) {
+          try {
+            const readIds: string[] = JSON.parse(m.readByIds || "[]");
+            if (!readIds.includes(user.id)) unreadCount++;
+          } catch {}
+        }
+        const latest = recent[0] || null;
+        return {
+          ...ch,
+          unreadCount,
+          lastMessage: latest
+            ? { body: latest.body, senderName: latest.senderName, createdAt: latest.createdAt, priority: latest.priority }
+            : null,
+        };
+      })
+    );
+
     // Fetch messages for requested channel (or first authorized channel)
     const activeChannel =
-      authorizedChannels.find((c: any) => c.id === channelId) || authorizedChannels[0] || null;
+      channelsWithMeta.find((c: any) => c.id === channelId) || channelsWithMeta[0] || null;
 
     let messages: any[] = [];
     if (activeChannel) {
@@ -97,7 +124,9 @@ export async function GET(req: NextRequest) {
     });
 
     return NextResponse.json({
-      channels: authorizedChannels,
+      currentUserId: user.id,
+      currentUserDepartment: user.department,
+      channels: channelsWithMeta,
       activeChannelId: activeChannel?.id || null,
       messages,
       colleagues,
@@ -127,9 +156,9 @@ export async function POST(req: NextRequest) {
     let targetChannel: any = null;
 
     if (recipientUserId) {
-      // Create or reuse Direct Message channel
+      // Create or reuse Direct Message channel (full UUIDs to prevent collisions)
       const pair = [user.id, recipientUserId].sort();
-      const dmSlug = `dm-${pair[0].slice(0, 8)}-${pair[1].slice(0, 8)}`;
+      const dmSlug = `dm-${pair[0]}--${pair[1]}`;
       const recipient = await prisma.user.findUnique({
         where: { id: recipientUserId },
         select: { id: true, fullName: true, department: true },
@@ -230,6 +259,11 @@ export async function PATCH(req: NextRequest) {
     await ensureEnterpriseSchema();
     const { channelId } = await req.json();
     if (!channelId) return NextResponse.json({ error: "channelId required" }, { status: 400 });
+
+    const targetChannel = await db.internalChannel.findUnique({ where: { id: channelId } });
+    if (!targetChannel || !canAccessChannel(targetChannel, user)) {
+      return NextResponse.json({ error: "Forbidden: Channel access denied" }, { status: 403 });
+    }
 
     const msgs = await db.internalMessage.findMany({
       where: { channelId },
