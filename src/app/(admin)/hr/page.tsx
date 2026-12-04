@@ -114,6 +114,8 @@ export default function HrDashboardPage() {
     | "self_service"
     | "recruitment"
     | "directory"
+    | "attendance"
+    | "leave"
     | "attendance_leave"
     | "payroll_compliance"
     | "performance_relations"
@@ -215,7 +217,9 @@ export default function HrDashboardPage() {
     const mapTabParam = (raw: string | null) => {
       if (!raw) return null;
       const normalized = raw.toLowerCase();
-      if (normalized === "attendance" || normalized === "attendance_leave") return "attendance_leave";
+      if (normalized === "attendance") return "attendance";
+      if (normalized === "leave") return "leave";
+      if (normalized === "attendance_leave") return "attendance_leave";
       if (normalized === "payroll" || normalized === "payroll_compliance") return "payroll_compliance";
       if (normalized === "performance" || normalized === "performance_relations") return "performance_relations";
       if (
@@ -464,15 +468,28 @@ export default function HrDashboardPage() {
 
             <button
               type="button"
-              onClick={() => setActiveTab("attendance_leave")}
+              onClick={() => setActiveTab("attendance")}
+              className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
+                activeTab === "attendance"
+                  ? "bg-[#ED2618] text-white shadow-sm"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
+              }`}
+            >
+              <Clock className="h-3.5 w-3.5" />
+              <span>Attendance</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("leave")}
               className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 relative ${
-                activeTab === "attendance_leave"
+                activeTab === "leave"
                   ? "bg-[#ED2618] text-white shadow-sm"
                   : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
               }`}
             >
               <Calendar className="h-3.5 w-3.5" />
-              <span>Time &amp; Leave</span>
+              <span>Leave</span>
               {(overviewMetrics?.pendingLeaves ?? pendingLeavesCount) > 0 && (
                 <span className="rounded-full bg-[#ED2618] px-1.5 py-0.2 text-[10px] font-extrabold text-white">
                   {overviewMetrics?.pendingLeaves ?? pendingLeavesCount}
@@ -608,14 +625,14 @@ export default function HrDashboardPage() {
 
             <button
               type="button"
-              onClick={() => setActiveTab("attendance_leave")}
+              onClick={() => setActiveTab("leave")}
               className="p-4 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] hover:border-[#ED2618] text-left transition-all cursor-pointer group"
             >
               <div className="h-9 w-9 rounded-xl bg-amber-50 dark:bg-amber-500/10 text-amber-600 flex items-center justify-center mb-2.5 group-hover:scale-105 transition-transform">
                 <Calendar className="h-4 w-4" />
               </div>
-              <p className="text-xs font-bold text-slate-900 dark:text-white">Time &amp; Leave</p>
-              <p className="text-[11px] text-slate-400 mt-0.5">Check attendance &amp; requests</p>
+              <p className="text-xs font-bold text-slate-900 dark:text-white">Leave Management</p>
+              <p className="text-[11px] text-slate-400 mt-0.5">Review requests &amp; calendar</p>
             </button>
 
             <button
@@ -929,9 +946,19 @@ export default function HrDashboardPage() {
         <HrRecruitmentPanel scope={hrScope} onRefreshOverview={fetchData} />
       )}
 
-      {/* ATTENDANCE & 2-STAGE LEAVE */}
+      {/* STANDALONE ATTENDANCE */}
+      {activeTab === "attendance" && (
+        <HrAttendanceLeavePanel scope={hrScope} onRefreshOverview={fetchData} mode="attendance" />
+      )}
+
+      {/* STANDALONE LEAVE MANAGEMENT */}
+      {activeTab === "leave" && (
+        <HrAttendanceLeavePanel scope={hrScope} onRefreshOverview={fetchData} mode="leave" />
+      )}
+
+      {/* COMBINED FALLBACK */}
       {activeTab === "attendance_leave" && (
-        <HrAttendanceLeavePanel scope={hrScope} onRefreshOverview={fetchData} />
+        <HrAttendanceLeavePanel scope={hrScope} onRefreshOverview={fetchData} mode="all" />
       )}
 
       {/* PAYROLL & COMPLIANCE */}
