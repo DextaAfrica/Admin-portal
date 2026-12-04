@@ -101,12 +101,16 @@ export default function AdminPortalLoginPage() {
     }
 
     setIsLoading(true);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: cleanEmail, password }),
+        signal: controller.signal,
       });
+      clearTimeout(timeoutId);
 
       let data: any = {};
       try {
@@ -205,7 +209,6 @@ export default function AdminPortalLoginPage() {
   };
 
   const landingPath = "/";
-  const registerPath = "/register";
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] dark:bg-[#070A0F] text-slate-900 dark:text-slate-100 flex flex-col justify-between selection:bg-[#ED2618] selection:text-white font-sans relative overflow-x-hidden">
@@ -243,14 +246,9 @@ export default function AdminPortalLoginPage() {
             </div>
           </div>
 
-          <Link
-            href={registerPath}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#ED2618] hover:underline shrink-0"
-          >
-            <span className="hidden sm:inline">Create IT Account</span>
-            <span className="sm:hidden">Create Account</span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
+          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            Authorized IT &amp; Executive Access
+          </span>
         </div>
       </header>
 
@@ -469,11 +467,8 @@ export default function AdminPortalLoginPage() {
               </form>
 
               {/* Links */}
-              <div className="pt-3 border-t border-slate-200/80 dark:border-white/10 text-center text-xs text-slate-600 dark:text-slate-400">
-                Need an administrator account?{" "}
-                <Link href={registerPath} className="font-bold text-[#ED2618] hover:underline">
-                  Create Account &rarr;
-                </Link>
+              <div className="pt-3 border-t border-slate-200/80 dark:border-white/10 text-center text-xs text-slate-500 dark:text-slate-400">
+                Administrator accounts are managed via Access &amp; Team Onboarding.
               </div>
             </div>
           </div>
