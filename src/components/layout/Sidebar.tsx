@@ -177,32 +177,33 @@ const EXECUTIVE_NAV: NavSection[] = [
   },
 ];
 
-// 4. People & HR Operations Navigation
+// 4. People & HR Operations Navigation (Standalone, Non-Technical)
 const HR_NAV: NavSection[] = [
   {
-    label: "People & HR",
+    label: "Home",
     items: [
-      { title: "HR Overview", href: "/hr?tab=overview", tabId: "overview", icon: LayoutDashboard },
-      { title: "People Directory", href: "/hr?tab=directory", tabId: "directory", icon: Users, badge: "Staff" },
-      { title: "Time & Leave", href: "/hr?tab=attendance", tabId: "attendance", icon: Calendar },
-      { title: "Payroll & Statutory", href: "/hr?tab=payroll", tabId: "payroll", icon: Banknote },
-      { title: "HR Reports & Exports", href: "/hr?tab=reports", tabId: "reports", icon: BarChart3 },
-    ],
-  },
-  {
-    label: "Hiring & Growth",
-    items: [
-      { title: "Hiring & Applicants", href: "/hr?tab=recruitment", tabId: "recruitment", icon: Briefcase },
-      { title: "Careers Portal", href: "/careers", icon: Compass },
-      { title: "Reviews & Relations", href: "/hr?tab=performance", tabId: "performance", icon: Award },
-      { title: "Document Vault", href: "/hr?tab=documents", tabId: "documents", icon: FileText },
-    ],
-  },
-  {
-    label: "Workspace",
-    items: [
+      { title: "Overview", href: "/hr?tab=overview", tabId: "overview", icon: LayoutDashboard },
       { title: "My Profile & Leave", href: "/hr?tab=self_service", tabId: "self_service", icon: UserCheck },
-      { title: "Team Messages", href: "/messages", icon: MessageSquare, badge: "Comms" },
+      { title: "Messages", href: "/messages", icon: MessageSquare, badge: "Comms" },
+    ],
+  },
+  {
+    label: "People",
+    items: [
+      { title: "Employees", href: "/hr?tab=directory", tabId: "directory", icon: Users, badge: "Staff" },
+      { title: "Attendance & Time", href: "/hr?tab=attendance", tabId: "attendance", icon: CheckCircle2 },
+      { title: "Leave Management", href: "/hr?tab=leave", tabId: "leave", icon: Calendar },
+      { title: "Documents", href: "/hr?tab=documents", tabId: "documents", icon: FileText },
+    ],
+  },
+  {
+    label: "Pay & Growth",
+    items: [
+      { title: "Payroll", href: "/hr?tab=payroll", tabId: "payroll", icon: Banknote },
+      { title: "Hiring & Applicants", href: "/hr?tab=recruitment", tabId: "recruitment", icon: Briefcase },
+      { title: "Job Openings", href: "/careers", icon: Compass },
+      { title: "Performance & Exit", href: "/hr?tab=performance", tabId: "performance", icon: Award },
+      { title: "Reports", href: "/hr?tab=reports", tabId: "reports", icon: BarChart3 },
     ],
   },
 ];

@@ -1140,9 +1140,26 @@ export function DepartmentDashboardView({
       )}
 
       {/* ===================================================================== */}
-      {/* 2. TAB: EXECUTIVE OVERVIEW */}
+      {/* 2. TAB: EXECUTIVE OVERVIEW (Hidden for HR Platform)                   */}
       {/* ===================================================================== */}
-      {activeTab === "overview" && (
+      {activeTab === "overview" && platform === "hr" && (
+        <div className="rounded-3xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] p-8 text-center space-y-4">
+          <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
+            People &amp; HR Workspace
+          </h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+            Your HR Overview, Employees, Leave Management, Payroll, and Reports live in the dedicated HR Workspace.
+          </p>
+          <Link
+            href="/hr"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#ED2618] hover:bg-[#d01f12] text-white px-5 py-2.5 text-xs font-bold shadow-sm transition-all"
+          >
+            <span>Open HR Workspace &rarr;</span>
+          </Link>
+        </div>
+      )}
+
+      {activeTab === "overview" && platform !== "hr" && (
         <div className="space-y-6">
           {/* Top 4 Executive KPI Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

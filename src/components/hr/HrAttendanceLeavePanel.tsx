@@ -8,11 +8,13 @@ import { formatDate } from "@/lib/utils";
 interface HrAttendanceLeavePanelProps {
   scope: any;
   onRefreshOverview: () => void;
+  mode?: "all" | "attendance" | "leave";
 }
 
 export function HrAttendanceLeavePanel({
   scope,
   onRefreshOverview,
+  mode = "all",
 }: HrAttendanceLeavePanelProps) {
   const { success: toastSuccess, error: toastError } = useToast();
   const [records, setRecords] = React.useState<any[]>([]);
@@ -84,10 +86,18 @@ export function HrAttendanceLeavePanel({
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
-            Attendance Register &amp; 2-Stage Leave Approvals
+            {mode === "leave"
+              ? "Leave Management"
+              : mode === "attendance"
+              ? "Attendance & Time"
+              : "Attendance & Leave Management"}
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Daily clock-in/out exceptions, Line Manager confirmation, and Manager &rarr; HR leave workflow.
+            {mode === "leave"
+              ? "Review team leave requests, check the department leave calendar, and track balances."
+              : mode === "attendance"
+              ? "Daily clock-in/out logs, late arrivals, and manager sign-off."
+              : "Daily clock-in/out logs, manager confirmation, and leave approvals."}
           </p>
         </div>
         <button
@@ -100,6 +110,7 @@ export function HrAttendanceLeavePanel({
       </div>
 
       {/* Attendance Table */}
+      {(mode === "all" || mode === "attendance") && (
       <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] p-5 space-y-3">
         <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
           <Clock className="h-4 w-4 text-emerald-500" />
@@ -176,8 +187,10 @@ export function HrAttendanceLeavePanel({
           </div>
         )}
       </div>
+      )}
 
       {/* 2-Stage Leave Queue & Calendar */}
+      {(mode === "all" || mode === "leave") && (
       <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -306,6 +319,7 @@ export function HrAttendanceLeavePanel({
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

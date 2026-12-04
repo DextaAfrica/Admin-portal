@@ -76,7 +76,12 @@ export default async function DashboardPage() {
     const opsBase = getSubdomainUrl("ops", "", host);
     if (sessionToken) {
       const ticket = await createSsoTicket(sessionToken);
-      redirect(`${opsBase}/api/auth/sso?ticket=${ticket}&next=/dashboard`);
+      const isHrTarget =
+        primaryWorkspace === "hr" ||
+        userDept === "HR" ||
+        userDept === "PEOPLE" ||
+        userRole.startsWith("HR");
+      redirect(`${opsBase}/api/auth/sso?ticket=${ticket}&next=${isHrTarget ? "/hr" : "/dashboard"}`);
     } else {
       redirect(`${opsBase}/login`);
     }
