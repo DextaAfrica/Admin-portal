@@ -65,6 +65,9 @@ export default async function DashboardPage() {
     if (primaryWorkspace === "forms") {
       redirect("/forms");
     }
+    if (primaryWorkspace === "hr" || userDept === "HR" || userDept === "PEOPLE" || userRole.startsWith("HR")) {
+      redirect("/hr");
+    }
   }
 
   // STRICT DOMAIN ISOLATION ARCHITECTURE:
