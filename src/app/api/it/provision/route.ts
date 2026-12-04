@@ -22,7 +22,7 @@ export async function GET() {
 
     const userRole = (user.role || "").toUpperCase();
     const userDept = (user.department || "").toUpperCase();
-    if (userRole !== "SUPER_ADMIN" && userRole !== "ADMIN" && userDept !== "IT" && userDept !== "EXECUTIVE") {
+    if (userRole !== "SUPER_ADMIN" && userDept !== "IT" && userDept !== "EXECUTIVE") {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
@@ -79,7 +79,6 @@ export async function POST(req: NextRequest) {
     const isAuthorized =
       isMasterKey ||
       userRole === "SUPER_ADMIN" ||
-      userRole === "ADMIN" ||
       userDept === "IT" ||
       userDept === "EXECUTIVE";
 
@@ -117,6 +116,18 @@ export async function POST(req: NextRequest) {
     } = parsed.data;
 
     const normalizedEmail = email.toLowerCase().trim();
+
+    // Prevent non-Executive IT officers from escalating to SUPER_ADMIN or EXECUTIVE accounts
+    const isExecutiveOrSuper = isMasterKey || userRole === "SUPER_ADMIN" || userDept === "EXECUTIVE";
+    if (
+      !isExecutiveOrSuper &&
+      (role.toUpperCase() === "SUPER_ADMIN" || department.toUpperCase() === "EXECUTIVE")
+    ) {
+      return NextResponse.json(
+        { error: "Only Executive Directorate / Super Admin may provision Executive or Super Admin accounts." },
+        { status: 403 }
+      );
+    }
 
     // 3. Email Uniqueness Check
     const existing = await prisma.user.findUnique({
