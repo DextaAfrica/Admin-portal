@@ -30,6 +30,7 @@ import {
   TrendingUp,
   Bell,
   FileSpreadsheet,
+  Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -1461,19 +1462,78 @@ export default function HrDashboardPage() {
                         <p className="text-[10px] text-slate-400">{doc.category.replace("_", " ")}</p>
                       </div>
                     </div>
-                    <a
-                      href={doc.fileUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 font-bold text-[#ED2618] hover:underline"
-                    >
-                      <Download className="h-3 w-3" />
-                      <span>Download</span>
-                    </a>
+                    <div className="flex items-center gap-3">
+                      <a
+                        href={doc.fileUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 font-bold text-[#ED2618] hover:underline"
+                      >
+                        <Download className="h-3 w-3" />
+                        <span>Download</span>
+                      </a>
+                      {(hrScope?.isHr || hrScope?.isManagement) && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!confirm(`Delete document "${doc.title}"?`)) return;
+                            const res = await fetch(`/api/hr/documents?id=${encodeURIComponent(doc.id)}`, {
+                              method: "DELETE",
+                            });
+                            if (!res.ok) {
+                              toastError("Delete Failed", "Could not delete document.");
+                              return;
+                            }
+                            toastSuccess("Document Deleted", `"${doc.title}" removed from vault.`);
+                            setSelectedEmployee((prev) =>
+                              prev
+                                ? { ...prev, documents: prev.documents.filter((d) => d.id !== doc.id) }
+                                : null
+                            );
+                            fetchData();
+                          }}
+                          className="inline-flex items-center gap-1 font-bold text-slate-400 hover:text-red-500 cursor-pointer"
+                          title="Delete document"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
             </div>
+
+            {(hrScope?.isHr || hrScope?.isManagement) && (
+              <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-white/10">
+                <span className="text-[11px] text-slate-400">
+                  Remove this staff record permanently if created in error.
+                </span>
+                <Button
+                  size="xs"
+                  variant="danger"
+                  leftIcon={<Trash2 className="h-3.5 w-3.5" />}
+                  onClick={async () => {
+                    if (!confirm(`Permanently delete ${selectedEmployee.fullName} (${selectedEmployee.employeeNumber})?`)) {
+                      return;
+                    }
+                    const res = await fetch(`/api/hr/employees?id=${encodeURIComponent(selectedEmployee.id)}`, {
+                      method: "DELETE",
+                    });
+                    if (!res.ok) {
+                      const d = await res.json().catch(() => ({}));
+                      toastError("Delete Failed", d.error || "Could not delete staff record.");
+                      return;
+                    }
+                    toastSuccess("Staff Record Deleted", `${selectedEmployee.fullName} has been removed.`);
+                    setSelectedEmployee(null);
+                    fetchData();
+                  }}
+                >
+                  Delete Staff Record
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </Modal>

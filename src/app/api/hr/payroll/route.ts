@@ -263,3 +263,47 @@ export async function PATCH(req: NextRequest) {
     );
   }
 }
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const { user } = await getCurrentSession();
+    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    const scope = resolveHrScope(user);
+    if (scope.isAuditor || (!scope.canRunPayroll && !scope.isManagement)) {
+      return NextResponse.json({ error: "Only HR Manager or Management can delete draft payroll runs." }, { status: 403 });
+    }
+
+    const { searchParams } = new URL(req.url);
+    const id = searchParams.get("id");
+    if (!id) return NextResponse.json({ error: "Payroll run ID is required" }, { status: 400 });
+
+    const existing = await prisma.payrollRun.findUnique({ where: { id } });
+    if (!existing) return NextResponse.json({ error: "Payroll run not found" }, { status: 404 });
+
+    if (existing.status === "PAID" || existing.status === "APPROVED_FOR_PAYMENT") {
+      return NextResponse.json(
+        { error: "Approved or Paid payroll runs cannot be deleted for financial audit integrity." },
+        { status: 400 }
+      );
+    }
+
+    await prisma.payrollRun.delete({ where: { id } });
+
+    await logAuditEvent({
+      actorId: user.id,
+      actorEmail: user.email,
+      action: "HR_PAYROLL_DELETED",
+      entity: "PayrollRun",
+      entityId: id,
+      metadata: { period: existing.period, title: existing.title },
+    });
+
+    return NextResponse.json({ success: true });
+  } catch (err: unknown) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Failed to delete payroll run" },
+      { status: 500 }
+    );
+  }
+}

@@ -270,3 +270,52 @@ export async function PATCH(req: NextRequest) {
   }
 }
 
+export async function DELETE(req: NextRequest) {
+  try {
+    const { user } = await getCurrentSession();
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const dept = (user.department || "").toUpperCase();
+    const role = (user.role || "").toUpperCase();
+    if (role !== "SUPER_ADMIN" && dept !== "HR" && dept !== "EXECUTIVE") {
+      return NextResponse.json(
+        { error: "Forbidden: Only HR or Executive may delete employee records" },
+        { status: 403 }
+      );
+    }
+
+    const { searchParams } = new URL(req.url);
+    const id = searchParams.get("id");
+    if (!id) {
+      return NextResponse.json({ error: "Employee ID is required" }, { status: 400 });
+    }
+
+    const existing = await db.employeeProfile.findUnique({ where: { id } });
+    if (!existing) {
+      return NextResponse.json({ error: "Employee record not found" }, { status: 404 });
+    }
+
+    await db.employeeProfile.delete({ where: { id } });
+
+    await logAuditEvent({
+      actorId: user.id,
+      actorEmail: user.email,
+      action: "HR_EMPLOYEE_DELETED",
+      entity: "EmployeeProfile",
+      entityId: id,
+      ipAddress: req.headers.get("x-forwarded-for") || "127.0.0.1",
+      userAgent: req.headers.get("user-agent"),
+      metadata: { fullName: existing.fullName, employeeNumber: existing.employeeNumber },
+    });
+
+    return NextResponse.json({ success: true });
+  } catch (err: unknown) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Failed to delete employee" },
+      { status: 500 }
+    );
+  }
+}
+
