@@ -356,7 +356,14 @@ export default function ItGovernancePage() {
     fetchLiveSessions();
     fetchProductionReleases();
     fetchIssuedKeys();
-  }, [fetchRequests, fetchAlerts, fetchInactivityPolicy, fetchLiveSessions, fetchProductionReleases]);
+
+    // Live 15s monitor polling so IT sees new password change requests immediately
+    const monitorInterval = setInterval(() => {
+      fetchRequests();
+      fetchAlerts();
+    }, 15000);
+    return () => clearInterval(monitorInterval);
+  }, [fetchRequests, fetchAlerts, fetchInactivityPolicy, fetchLiveSessions, fetchProductionReleases, fetchIssuedKeys]);
 
   React.useEffect(() => {
     if (activeTab === "sessions") {
@@ -598,18 +605,6 @@ export default function ItGovernancePage() {
   };
 
   // Trigger test policy violation watchdog alert
-  const handleTriggerWatchdogTest = async () => {
-    try {
-      const res = await fetch("/api/it/alerts/test", { method: "POST" });
-      if (res.ok) {
-        toastSuccess("Simulated boundary breach recorded in Policy Watchdog queue");
-        fetchAlerts();
-      }
-    } catch {
-      toastError("Could not trigger watchdog test");
-    }
-  };
-
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text);
     toastSuccess("Authorization key copied to clipboard");
@@ -1072,45 +1067,58 @@ export default function ItGovernancePage() {
               <div>
                 <div className="flex items-center gap-2">
                   <h2 className="text-lg font-black text-slate-900 dark:text-white tracking-tight">
-                    Provision Enterprise Operations &amp; Staff Profile
+                    Create Team Profile &amp; Login Credentials
                   </h2>
                   <span className="px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-500/20 text-[#ED2618] text-[10px] font-bold">
-                    IT Authority
+                    Admin Provisioned
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Systems IT Command account provisioning. Assigns workspace domains, official job roles, and issues one-time zero-trust activation keys.
+                  Create a staff member&apos;s profile, assign their dedicated role dashboard, and share their login details directly. No separate sign-up required.
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-2">
               <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="text-xs font-mono text-slate-500">Zero-Trust Directory Active</span>
+              <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">Live IT Monitor Active</span>
             </div>
           </div>
 
           {/* Success Banner */}
           {provisionSuccessData && (
             <div className="p-5 rounded-2xl bg-emerald-500/10 border-2 border-emerald-500/30 text-slate-900 dark:text-white space-y-3 animate-fade-in">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center gap-2 text-sm font-bold text-emerald-600 dark:text-emerald-400">
                   <CheckCircle2 className="h-5 w-5 shrink-0" />
-                  <span>Profile Provisioned: {provisionSuccessData.fullName}</span>
+                  <span>Account Ready: {provisionSuccessData.fullName}</span>
                 </div>
-                <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-mono font-bold">
-                  {provisionSuccessData.targetDomain}
-                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const loginUrl =
+                      provisionSuccessData.targetDomain === "admin.dextafrica.org"
+                        ? `${window.location.origin}/login`
+                        : `${window.location.origin}/ops/login`;
+                    const msg = `Dexta Africa Login Details\nEmail: ${provisionSuccessData.email}\nTemporary Password: ${provisionSuccessData.activationKey}\nSign In: ${loginUrl}`;
+                    copyToClipboard(msg);
+                    toastSuccess("Login Details Copied", "Ready to paste and share with your colleague.");
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer flex items-center gap-1.5"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  <span>Copy Login Details to Share</span>
+                </button>
               </div>
 
               <p className="text-xs text-slate-600 dark:text-slate-300">
-                Official onboarding credentials for <strong>{provisionSuccessData.jobTitle}</strong> ({provisionSuccessData.email}) have been settled in the enterprise ledger.
+                Share the email and temporary password below with <strong>{provisionSuccessData.fullName}</strong> ({provisionSuccessData.jobTitle}). They can sign in directly and request a password change anytime.
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <div className="p-3 rounded-xl bg-white dark:bg-black/40 border border-emerald-500/30 space-y-1">
                   <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">
-                    One-Time Activation Key
+                    Temporary Login Password
                   </span>
                   <div className="flex items-center justify-between">
                     <span className="font-mono text-base font-black text-[#ED2618] tracking-widest select-all">
@@ -1418,23 +1426,23 @@ export default function ItGovernancePage() {
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                    Security Activation Key *
+                    Temporary Login Password *
                   </label>
                   <button
                     type="button"
                     onClick={() => {
-                      const randomCode = `DXT-ACT-${Math.floor(1000 + Math.random() * 9000)}`;
+                      const randomCode = `DXT-${Math.floor(1000 + Math.random() * 9000)}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
                       setProvisionForm({ ...provisionForm, temporaryPassword: randomCode });
                     }}
                     className="text-[11px] font-bold text-[#ED2618] hover:underline"
                   >
-                    Generate Strong Key
+                    Generate Password
                   </button>
                 </div>
                 <Input
                   type="text"
                   required
-                  placeholder="e.g. DXT-ACT-9821"
+                  placeholder="e.g. DXT-8492-K9LP"
                   value={provisionForm.temporaryPassword}
                   onChange={(e) =>
                     setProvisionForm({ ...provisionForm, temporaryPassword: e.target.value })
@@ -1483,8 +1491,8 @@ export default function ItGovernancePage() {
                   </>
                 ) : (
                   <>
-                    <KeyRound className="h-4 w-4 mr-2" />
-                    Generate IT Access Key &amp; Create Profile
+                    <UserPlus className="h-4 w-4 mr-2" />
+                    Create Account &amp; Generate Login Details
                   </>
                 )}
               </Button>
@@ -1596,15 +1604,6 @@ export default function ItGovernancePage() {
             </div>
 
             <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleTriggerWatchdogTest}
-                className="text-xs border-rose-500/30 text-rose-600 hover:bg-rose-500/10"
-              >
-                <Flame className="h-3.5 w-3.5 mr-1" />
-                Simulate Watchdog Breach
-              </Button>
               <select
                 aria-label="Filter alerts by severity"
                 value={alertSeverityFilter}

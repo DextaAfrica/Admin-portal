@@ -66,11 +66,13 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
 
-    // 1. Authorization: IT Administrator Session or Master IT Key
+    // 1. Authorization: Authenticated IT Administrator / Super Admin / Executive Session
     const { user } = await getCurrentSession();
-    const isMasterKey =
-      req.headers.get("x-it-master-key") === "dexta-it-master-2026" ||
-      body.itMasterKey === "dexta-it-master-2026";
+    const envMasterKey = process.env.IT_MASTER_KEY;
+    const isMasterKey = Boolean(
+      envMasterKey &&
+        (req.headers.get("x-it-master-key") === envMasterKey || body.itMasterKey === envMasterKey)
+    );
 
     const userRole = (user?.role || "").toUpperCase();
     const userDept = (user?.department || "").toUpperCase();
@@ -108,6 +110,7 @@ export async function POST(req: NextRequest) {
       jobTitle,
       phone,
       primaryWorkspace,
+      roleBlueprint,
       assignedModules,
       temporaryPassword,
       sendWelcomeEmail = true,
@@ -137,7 +140,9 @@ export async function POST(req: NextRequest) {
       department,
       jobTitle,
       role,
+      seniorityLevel,
       primaryWorkspace,
+      roleBlueprint,
       assignedModules,
     });
 
@@ -205,6 +210,11 @@ export async function POST(req: NextRequest) {
         phone: newUser.phone || undefined,
         status: newUser.status,
         primaryWorkspace: newUser.primaryWorkspace,
+        positionTier: resolvedWorkspace.positionTier,
+        roleBlueprint: resolvedWorkspace.roleBlueprint,
+        permissionsJson: JSON.stringify(
+          (assignedModules || []).filter((m: string) => m.startsWith("perm:")).map((m: string) => m.slice(5))
+        ),
         assignedModules: newUser.assignedModules,
         activationKey: newUser.activationKey,
         createdAt: newUser.createdAt,

@@ -123,14 +123,7 @@ export default function OperationsLandingPage() {
             )}
 
             <Link
-              href="/register"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:text-[#ED2618] dark:hover:text-white transition-colors"
-            >
-              <span>Create Profile</span>
-            </Link>
-
-            <Link
-              href="/login"
+              href="/ops/login"
               className="btn-crimson-exec h-9 sm:h-10 rounded-xl px-3.5 sm:px-5 text-xs sm:text-sm font-bold shadow-md shadow-red-500/20 hover:shadow-red-500/35 transition-all flex items-center gap-1.5 cursor-pointer shrink-0"
             >
               <span>Sign In</span>
@@ -167,22 +160,14 @@ export default function OperationsLandingPage() {
               </p>
 
               {/* Action Buttons - Side by Side on Mobile & Desktop to Save Space */}
-              <div className="pt-1 grid grid-cols-2 gap-2.5 sm:flex sm:flex-row sm:items-center sm:gap-4 animate-fade-in delay-200">
+              <div className="pt-1 flex flex-row items-center gap-4 animate-fade-in delay-200">
                 <Link
-                  href="/login"
-                  className="btn-crimson-exec h-11 sm:h-12 rounded-xl px-4 sm:px-7 text-xs sm:text-sm font-bold shadow-lg shadow-red-500/25 hover:shadow-red-500/40 transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer text-center"
+                  href="/ops/login"
+                  className="btn-crimson-exec h-11 sm:h-12 rounded-xl px-5 sm:px-7 text-xs sm:text-sm font-bold shadow-lg shadow-red-500/25 hover:shadow-red-500/40 transition-all flex items-center justify-center gap-2 cursor-pointer text-center"
                 >
                   <HardHat className="h-3.5 w-3.5 shrink-0" />
-                  <span>Access Desk</span>
+                  <span>Sign In to Desk</span>
                   <ArrowRight className="h-3.5 w-3.5 hidden sm:inline" />
-                </Link>
-
-                <Link
-                  href="/register"
-                  className="h-11 sm:h-12 rounded-xl px-4 sm:px-7 text-xs sm:text-sm font-bold border border-slate-200 dark:border-white/15 bg-white dark:bg-[#141722] hover:border-[#ED2618] text-slate-800 dark:text-white transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer shadow-sm hover:shadow-md text-center"
-                >
-                  <Users className="h-3.5 w-3.5 text-[#ED2618] shrink-0" />
-                  <span>Create Profile</span>
                 </Link>
               </div>
 
@@ -328,9 +313,7 @@ export default function OperationsLandingPage() {
           <div className="flex items-center gap-4 text-xs">
             <Link href="/login" className="hover:text-[#ED2618] transition-colors">Sign In</Link>
             <span>&bull;</span>
-            <Link href="/register" className="hover:text-[#ED2618] transition-colors">Create Profile</Link>
-            <span>&bull;</span>
-            <span className="text-slate-400">Zero-Trust Protected</span>
+            <span className="text-slate-400">Admin-Provisioned Access</span>
           </div>
         </div>
       </footer>

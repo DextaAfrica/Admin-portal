@@ -348,14 +348,15 @@ export default function HrDashboardPage() {
           <div className="inline-flex items-center gap-2 rounded-full border border-red-200/80 dark:border-red-500/25 bg-red-50/80 dark:bg-red-500/10 px-3 py-1 mb-2">
             <span className="h-2 w-2 rounded-full bg-[#ED2618]" />
             <span className="text-[11px] font-extrabold uppercase tracking-widest text-[#ED2618] dark:text-red-400">
-              Human Resources Management Hub
+              {hrScope?.isHrAssistant ? "HR Assistant Operations Desk" : "Human Resources Management Hub"}
             </span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-950 dark:text-white">
-            People, Culture &amp; Internal Operations
+            {hrScope?.dashboardTitle || "People, Culture & Internal Operations"}
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-2xl">
-            Centralized staff directory, time-off approvals, and internal contract vault — eliminating scattered spreadsheets and external files.
+            {hrScope?.dashboardSubtitle ||
+              "Centralized staff directory, time-off approvals, and internal contract vault — eliminating scattered spreadsheets and external files."}
           </p>
         </div>
 
@@ -429,7 +430,11 @@ export default function HrDashboardPage() {
             </div>
           </div>
           <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
-            100%
+            {employees.length === 0
+              ? "0%"
+              : `${Math.round(
+                  (employees.filter((e) => (e.documents?.length || 0) > 0).length / employees.length) * 100
+                )}%`}
           </p>
           <p className="mt-1 text-[11px] text-slate-400">Internal vault contracts verified</p>
         </div>
@@ -712,7 +717,7 @@ export default function HrDashboardPage() {
           </>
         )}
 
-        {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isFinance) && (
+        {(hrScope?.canRunPayroll || hrScope?.isManagement || hrScope?.isFinance) && (
           <button
             type="button"
             onClick={() => setActiveTab("payroll_compliance")}

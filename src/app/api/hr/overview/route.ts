@@ -183,8 +183,10 @@ export async function GET() {
           ? goData.byDepartment.map((d: any) => ({ department: d.department, count: d.count }))
           : [];
 
-    const payrollTrend =
-      recentPayrolls.length > 0
+    const canSeePayroll = scope.canRunPayroll || scope.isManagement || scope.isFinance;
+    const payrollTrend = !canSeePayroll
+      ? []
+      : recentPayrolls.length > 0
         ? recentPayrolls.map((p) => ({
             period: p.period,
             totalNet: p.totalNet,
@@ -209,7 +211,7 @@ export async function GET() {
         pendingLeaves,
         presentToday: todayAttendance.filter((a) => a.status === "PRESENT" || a.status === "LATE").length,
         lateToday: todayAttendance.filter((a) => a.status === "LATE").length,
-        pendingPayroll,
+        pendingPayroll: canSeePayroll ? pendingPayroll : 0,
         openCases,
         upcomingCompliance,
         departmentBreakdown,

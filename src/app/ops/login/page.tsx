@@ -153,7 +153,7 @@ export default function OperationsLoginPage() {
 
       toastSuccess("Operations Authorized", "Signed in to Dexta Africa Operations Desk.");
       setTimeout(() => {
-        window.location.href = "/dashboard";
+        window.location.href = data.redirectUrl || "/dashboard";
       }, 150);
     } catch {
       setErrorMessage("Connection error while accessing authorization service.");
@@ -197,14 +197,46 @@ export default function OperationsLoginPage() {
 
       setOtpModalOpen(false);
       toastSuccess("Operations Authenticated", "Welcome to Dexta Africa Operations Desk.");
-      window.location.href = data.mustChangePassword ? "/setup/password" : "/dashboard";
+      window.location.href = data.mustChangePassword ? "/setup/password" : (data.redirectUrl || "/dashboard");
     } catch {
       setOtpError("Network error during verification.");
       setIsVerifyingOtp(false);
     }
   };
 
-  const registerPath = "/register";
+  const [isResetModalOpen, setIsResetModalOpen] = React.useState(false);
+  const [resetEmail, setResetEmail] = React.useState("");
+  const [resetReason, setResetReason] = React.useState("");
+  const [isSubmittingReset, setIsSubmittingReset] = React.useState(false);
+
+  const handleRequestPasswordChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetEmail.trim()) return;
+    setIsSubmittingReset(true);
+    try {
+      const res = await fetch("/api/it/credentials", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          requesterEmail: resetEmail.trim().toLowerCase(),
+          requestType: "PASSWORD_RESET",
+          priority: "HIGH",
+          reason: resetReason.trim() || "Staff requested password change from Operations Sign-In",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not submit request");
+      toastSuccess("IT Notified", `Password change request (${data.request?.ticketNumber || "Submitted"}) sent to IT.`);
+      setIsResetModalOpen(false);
+      setResetEmail("");
+      setResetReason("");
+    } catch (err: unknown) {
+      toastError("Request Failed", err instanceof Error ? err.message : "Could not notify IT");
+    } finally {
+      setIsSubmittingReset(false);
+    }
+  };
+
   const landingPath = "/";
 
   return (
@@ -244,14 +276,9 @@ export default function OperationsLoginPage() {
             </div>
           </div>
 
-          <Link
-            href={registerPath}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#ED2618] hover:underline shrink-0"
-          >
-            <span className="hidden sm:inline">Create Ops Profile</span>
-            <span className="sm:hidden">Create Profile</span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
+          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            Provisioned Staff Access Only
+          </span>
         </div>
       </header>
 
@@ -429,12 +456,16 @@ export default function OperationsLoginPage() {
                     <label htmlFor="password" className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                       Workspace Password *
                     </label>
-                    <Link
-                      href="/setup/password"
-                      className="text-xs text-[#ED2618] hover:underline font-medium"
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setResetEmail(email);
+                        setIsResetModalOpen(true);
+                      }}
+                      className="text-xs text-[#ED2618] hover:underline font-medium cursor-pointer"
                     >
-                      Forgot Password?
-                    </Link>
+                      Request Password Change?
+                    </button>
                   </div>
                   <div className="relative">
                     <PasswordInput
@@ -472,11 +503,18 @@ export default function OperationsLoginPage() {
               </form>
 
               {/* Links */}
-              <div className="pt-3 border-t border-slate-200 dark:border-white/10 text-center text-xs text-slate-600 dark:text-slate-400">
-                Need an operations account?{" "}
-                <Link href={registerPath} className="font-bold text-[#ED2618] hover:underline">
-                  Establish Team Profile &rarr;
-                </Link>
+              <div className="pt-3 border-t border-slate-200 dark:border-white/10 text-center text-xs text-slate-500 dark:text-slate-400">
+                Team accounts are created by your IT Administrator.{" "}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResetEmail(email);
+                    setIsResetModalOpen(true);
+                  }}
+                  className="font-bold text-[#ED2618] hover:underline cursor-pointer"
+                >
+                  Request Password Change &rarr;
+                </button>
               </div>
             </div>
           </div>
@@ -575,6 +613,56 @@ export default function OperationsLoginPage() {
             </button>
           </div>
         </div>
+      </Modal>
+
+      {/* Request Password Change Modal (Notifies IT Monitor) */}
+      <Modal
+        isOpen={isResetModalOpen}
+        onClose={() => setIsResetModalOpen(false)}
+        title="Request Password Change"
+      >
+        <form onSubmit={handleRequestPasswordChange} className="space-y-4 p-2 text-slate-900 dark:text-white">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Submit your work email below. Your IT Administrator will be notified immediately to approve and send your new password link.
+          </p>
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold">Work Email *</label>
+            <input
+              type="email"
+              required
+              value={resetEmail}
+              onChange={(e) => setResetEmail(e.target.value)}
+              placeholder="you@dextaafrica.com"
+              className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-black/50 px-3.5 py-2.5 text-xs outline-none focus:border-[#ED2618]"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold">Reason (Optional)</label>
+            <input
+              type="text"
+              value={resetReason}
+              onChange={(e) => setResetReason(e.target.value)}
+              placeholder="e.g. Forgot password or routine update"
+              className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-black/50 px-3.5 py-2.5 text-xs outline-none focus:border-[#ED2618]"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setIsResetModalOpen(false)}
+              className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isSubmittingReset}
+              className="btn-crimson-exec px-4 py-2 rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
+            >
+              {isSubmittingReset ? "Notifying IT..." : "Notify IT & Request Change"}
+            </button>
+          </div>
+        </form>
       </Modal>
 
       {/* Footer */}

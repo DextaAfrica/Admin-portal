@@ -319,6 +319,9 @@ export const backendApi = {
       phone?: string;
       status?: string;
       primaryWorkspace?: string;
+      positionTier?: string;
+      roleBlueprint?: string;
+      permissionsJson?: string;
       assignedModules?: string;
       activationKey?: string | null;
       createdAt?: string | Date;
@@ -537,6 +540,23 @@ export const backendApi = {
       }),
     verify: (code: string) =>
       backendFetch<{ data: any }>(`/certificates/verify/${encodeURIComponent(code)}`, {
+        timeoutMs: 5000,
+      }),
+  },
+
+  it: {
+    syncCredentialRequest: (payload: Record<string, any>, adminEmail?: string) =>
+      backendFetch<{ data: any }>("/admin/it/credentials/sync", {
+        method: "POST",
+        body: JSON.stringify(payload),
+        adminEmail,
+        timeoutMs: 5000,
+      }),
+    syncSecurityAlert: (payload: Record<string, any>, adminEmail?: string) =>
+      backendFetch<{ data: any }>("/admin/it/alerts/sync", {
+        method: "POST",
+        body: JSON.stringify(payload),
+        adminEmail,
         timeoutMs: 5000,
       }),
   },

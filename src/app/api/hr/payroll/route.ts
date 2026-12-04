@@ -15,8 +15,8 @@ export async function GET() {
     await ensureHrSchema();
     const scope = resolveHrScope(user);
 
-    // Strict separation of duties: only HR, Management, and Finance see full payroll runs
-    if (scope.isHr || scope.isManagement || scope.isFinance) {
+    // Strict separation of duties: only HR Manager, Management, and Finance see full payroll runs
+    if (scope.canRunPayroll || scope.isManagement || scope.isFinance) {
       const runs = await prisma.payrollRun.findMany({
         orderBy: { period: "desc" },
         include: {

@@ -11,6 +11,7 @@ import {
   Trash2,
   RefreshCw,
   Sparkles,
+  KeyRound,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -69,6 +70,44 @@ export default function SecurityPage() {
     label: string;
   } | null>(null);
   const [isRevoking, setIsRevoking] = React.useState(false);
+
+  // Password Change Request (Notifies IT Monitor)
+  const [pwReason, setPwReason] = React.useState("");
+  const [isRequestingPw, setIsRequestingPw] = React.useState(false);
+  const [pwRequestTicket, setPwRequestTicket] = React.useState<string | null>(null);
+
+  const handleRequestPasswordChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsRequestingPw(true);
+    try {
+      const meRes = await fetch("/api/auth/me");
+      const meData = await meRes.json();
+      const userEmail = meData?.user?.email;
+      if (!userEmail) throw new Error("Could not resolve your account email");
+
+      const res = await fetch("/api/it/credentials", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          requesterEmail: userEmail,
+          requesterName: meData?.user?.fullName,
+          department: meData?.user?.department,
+          requestType: "PASSWORD_CHANGE",
+          priority: "HIGH",
+          reason: pwReason.trim() || "User requested password change from Security Settings",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not submit password change request");
+      setPwRequestTicket(data.request?.ticketNumber || "SUBMITTED");
+      setPwReason("");
+      toastSuccess("IT Notified", "Your password change request has been sent to IT for approval.");
+    } catch (err: unknown) {
+      toastError("Request Failed", err instanceof Error ? err.message : "Could not notify IT");
+    } finally {
+      setIsRequestingPw(false);
+    }
+  };
 
   const fetchSecurityData = React.useCallback(async () => {
     setIsLoading(true);
@@ -463,6 +502,47 @@ export default function SecurityPage() {
       </Modal>
 
       {/* Sign Out Device Confirmation Modal */}
+      {/* Request Password Change (Notifies IT Monitor) */}
+      <div className="rounded-3xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-6 space-y-4 shadow-xs">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-xl bg-red-50 dark:bg-red-500/10 text-[#ED2618] flex items-center justify-center shrink-0">
+              <KeyRound className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                Request Password Change
+              </h2>
+              <p className="text-xs text-slate-500">
+                Submit a password change request. Your IT Administrator is notified immediately and will send a secure reset link.
+              </p>
+            </div>
+          </div>
+          {pwRequestTicket && (
+            <Badge variant="success">IT Notified ({pwRequestTicket})</Badge>
+          )}
+        </div>
+
+        <form onSubmit={handleRequestPasswordChange} className="flex flex-col sm:flex-row gap-3">
+          <input
+            type="text"
+            value={pwReason}
+            onChange={(e) => setPwReason(e.target.value)}
+            placeholder="Optional reason (e.g. Updating temporary password)"
+            className="flex-1 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-black/40 px-3.5 py-2 text-xs outline-none focus:border-[#ED2618]"
+          />
+          <Button
+            type="submit"
+            size="sm"
+            variant="primary"
+            isLoading={isRequestingPw}
+            leftIcon={<KeyRound className="h-3.5 w-3.5" />}
+          >
+            Notify IT &amp; Request Change
+          </Button>
+        </form>
+      </div>
+
       <Modal
         isOpen={Boolean(revokeConfirm)}
         onClose={() => setRevokeConfirm(null)}

@@ -119,7 +119,7 @@ export default function LoginPage() {
 
       toastSuccess("Welcome Back", "Signed in to Dexta Africa Workspace.");
       setTimeout(() => {
-        window.location.href = "/dashboard";
+        window.location.href = data.redirectUrl || "/dashboard";
       }, 150);
     } catch {
       setErrorMessage("Connection error. Please try again.");
@@ -173,12 +173,12 @@ export default function LoginPage() {
         return;
       }
 
+      setOtpModalOpen(false);
       toastSuccess(
         "Identity Verified",
         `Welcome to the Dexta Africa Workspace, ${data.user?.fullName || "Team Member"}.`
       );
-      setOtpModalOpen(false);
-      window.location.href = "/dashboard";
+      window.location.href = data.redirectUrl || "/dashboard";
     } catch {
       setOtpError("Connection error. Please try again.");
       setIsVerifyingOtp(false);

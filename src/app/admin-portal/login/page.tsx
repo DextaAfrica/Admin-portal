@@ -153,7 +153,7 @@ export default function AdminPortalLoginPage() {
 
       toastSuccess("Welcome Back", "Signed in to Dexta Africa Admin Portal.");
       setTimeout(() => {
-        window.location.href = "/dashboard";
+        window.location.href = data.redirectUrl || "/dashboard";
       }, 150);
     } catch {
       setErrorMessage("Secure gateway connection timeout.");
@@ -197,7 +197,7 @@ export default function AdminPortalLoginPage() {
 
       setOtpModalOpen(false);
       toastSuccess("Access Granted", "Welcome to Dexta Africa Admin Portal.");
-      window.location.href = data.mustChangePassword ? "/setup/password" : "/dashboard";
+      window.location.href = data.mustChangePassword ? "/setup/password" : (data.redirectUrl || "/dashboard");
     } catch {
       setOtpError("Network error during verification.");
       setIsVerifyingOtp(false);

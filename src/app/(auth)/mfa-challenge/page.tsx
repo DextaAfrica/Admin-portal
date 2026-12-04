@@ -59,7 +59,7 @@ function MfaChallengeContent() {
       }
 
       toastSuccess("Verified", "Welcome to Dexta Africa.");
-      router.push("/dashboard");
+      router.push(data.redirectUrl || "/dashboard");
       router.refresh();
     } catch {
       setErrorMessage("Connection error. Please try again.");
