@@ -319,6 +319,9 @@ export const backendApi = {
       phone?: string;
       status?: string;
       primaryWorkspace?: string;
+      positionTier?: string;
+      roleBlueprint?: string;
+      permissionsJson?: string;
       assignedModules?: string;
       activationKey?: string | null;
       createdAt?: string | Date;

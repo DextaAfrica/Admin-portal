@@ -1,8 +1,10 @@
 import { SessionUser } from "@/lib/auth/session";
+import { resolveUserCapabilities } from "@/lib/auth/rbac";
 
 export type HrRoleScope =
   | "SUPER_ADMIN"
   | "HR"
+  | "HR_ASSISTANT"
   | "MANAGEMENT"
   | "FINANCE"
   | "IT"
@@ -13,13 +15,24 @@ export type HrRoleScope =
 export function resolveHrScope(user: SessionUser): {
   isSuperAdmin: boolean;
   isHr: boolean;
+  isHrManager: boolean;
+  isHrAssistant: boolean;
   isManagement: boolean;
   isFinance: boolean;
   isIt: boolean;
   isManager: boolean;
   isAuditor: boolean;
+  canRunPayroll: boolean;
+  canViewSalaries: boolean;
+  canApproveLeaves: boolean;
+  canDisciplinary: boolean;
+  canApproveRecruitment: boolean;
+  positionTier: string;
+  dashboardTitle: string;
+  dashboardSubtitle: string;
   primaryScope: HrRoleScope;
 } {
+  const caps = resolveUserCapabilities(user);
   const role = (user.role || "").toUpperCase();
   const dept = (user.department || "").toUpperCase();
   const seniority = (user.seniorityLevel || "").toUpperCase();
@@ -33,11 +46,13 @@ export function resolveHrScope(user: SessionUser): {
     title.includes("GM") ||
     seniority === "EXECUTIVE";
   const isHr = isSuperAdmin || dept === "HR" || dept === "HUMAN RESOURCES" || title.includes("HR");
+  const isHrAssistant = caps.blueprint.id === "HR_ASSISTANT";
+  const isHrManager = isHr && !isHrAssistant;
   const isFinance = isSuperAdmin || dept === "FINANCE" || dept === "ACCOUNTS" || dept === "ACCOUNTING";
   const isIt = isSuperAdmin || dept === "IT";
   const isManager =
     isManagement ||
-    isHr ||
+    isHrManager ||
     seniority === "LEAD" ||
     seniority === "MANAGER" ||
     title.includes("MANAGER") ||
@@ -47,6 +62,7 @@ export function resolveHrScope(user: SessionUser): {
   let primaryScope: HrRoleScope = "EMPLOYEE";
   if (isAuditor) primaryScope = "AUDITOR";
   else if (isSuperAdmin) primaryScope = "SUPER_ADMIN";
+  else if (isHrAssistant) primaryScope = "HR_ASSISTANT";
   else if (isHr) primaryScope = "HR";
   else if (isManagement) primaryScope = "MANAGEMENT";
   else if (isFinance) primaryScope = "FINANCE";
@@ -56,11 +72,21 @@ export function resolveHrScope(user: SessionUser): {
   return {
     isSuperAdmin,
     isHr,
+    isHrManager,
+    isHrAssistant,
     isManagement,
     isFinance,
     isIt,
     isManager,
     isAuditor,
+    canRunPayroll: isSuperAdmin || isFinance || caps.has("hr.run_payroll"),
+    canViewSalaries: isSuperAdmin || isFinance || caps.has("hr.view_salaries"),
+    canApproveLeaves: isSuperAdmin || isManagement || caps.has("hr.approve_leaves"),
+    canDisciplinary: isSuperAdmin || isManagement || caps.has("hr.disciplinary"),
+    canApproveRecruitment: isSuperAdmin || isManagement || caps.has("hr.recruitment_approve"),
+    positionTier: caps.positionTier,
+    dashboardTitle: caps.dashboardTitle,
+    dashboardSubtitle: caps.dashboardSubtitle,
     primaryScope,
   };
 }

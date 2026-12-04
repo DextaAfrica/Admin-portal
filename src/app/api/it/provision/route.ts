@@ -108,6 +108,7 @@ export async function POST(req: NextRequest) {
       jobTitle,
       phone,
       primaryWorkspace,
+      roleBlueprint,
       assignedModules,
       temporaryPassword,
       sendWelcomeEmail = true,
@@ -137,7 +138,9 @@ export async function POST(req: NextRequest) {
       department,
       jobTitle,
       role,
+      seniorityLevel,
       primaryWorkspace,
+      roleBlueprint,
       assignedModules,
     });
 
@@ -205,6 +208,8 @@ export async function POST(req: NextRequest) {
         phone: newUser.phone || undefined,
         status: newUser.status,
         primaryWorkspace: newUser.primaryWorkspace,
+        positionTier: resolvedWorkspace.positionTier,
+        roleBlueprint: resolvedWorkspace.roleBlueprint,
         assignedModules: newUser.assignedModules,
         activationKey: newUser.activationKey,
         createdAt: newUser.createdAt,

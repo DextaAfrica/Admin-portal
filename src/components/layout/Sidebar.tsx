@@ -93,6 +93,7 @@ const SYSTEMS_NAV: NavSection[] = [
     label: "Main",
     items: [
       { title: "Dashboard", href: "/dashboard?tab=systems", tabId: "systems", icon: LayoutDashboard },
+      { title: "Access & Team Onboarding", href: "/access-keys", icon: KeyRound, badge: "SaaS" },
       { title: "Visitor Management", href: "/visitors", icon: UserCheck, badge: "Live" },
       { title: "Team Members", href: "/users", icon: Users },
       { title: "Document Storage", href: "/storage", icon: HardDrive },

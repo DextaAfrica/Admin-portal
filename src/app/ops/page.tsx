@@ -123,7 +123,7 @@ export default function OperationsLandingPage() {
             )}
 
             <Link
-              href="/login"
+              href="/ops/login"
               className="btn-crimson-exec h-9 sm:h-10 rounded-xl px-3.5 sm:px-5 text-xs sm:text-sm font-bold shadow-md shadow-red-500/20 hover:shadow-red-500/35 transition-all flex items-center gap-1.5 cursor-pointer shrink-0"
             >
               <span>Sign In</span>
@@ -162,7 +162,7 @@ export default function OperationsLandingPage() {
               {/* Action Buttons - Side by Side on Mobile & Desktop to Save Space */}
               <div className="pt-1 flex flex-row items-center gap-4 animate-fade-in delay-200">
                 <Link
-                  href="/login"
+                  href="/ops/login"
                   className="btn-crimson-exec h-11 sm:h-12 rounded-xl px-5 sm:px-7 text-xs sm:text-sm font-bold shadow-lg shadow-red-500/25 hover:shadow-red-500/40 transition-all flex items-center justify-center gap-2 cursor-pointer text-center"
                 >
                   <HardHat className="h-3.5 w-3.5 shrink-0" />

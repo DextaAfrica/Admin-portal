@@ -54,6 +54,7 @@ import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { formatBytes, timeAgo, formatDate, getInitials } from "@/lib/utils";
 import { RequestDashboardAccessModal } from "@/components/dashboard/RequestDashboardAccessModal";
+import { resolveUserCapabilities } from "@/lib/auth/rbac";
 
 export interface DepartmentDashboardViewProps {
   currentUser: {
@@ -170,11 +171,12 @@ export function DepartmentDashboardView({
   // Request Tailored Modules Modal State
   const [isRequestModalOpen, setIsRequestModalOpen] = React.useState(false);
 
-  // Seniority & Clearance Gating Evaluation
+  // Position-Tiered RBAC Evaluation (Manager vs Assistant/Officer)
+  const userCaps = React.useMemo(() => resolveUserCapabilities(currentUser), [currentUser]);
   const userSeniority = (currentUser.seniorityLevel || "SENIOR").toUpperCase();
   const isExec = currentUser.role === "SUPER_ADMIN" || userSeniority === "EXECUTIVE" || currentUser.department?.toUpperCase() === "EXECUTIVE";
-  const isSenior = isExec || userSeniority === "SENIOR" || currentUser.role === "ADMIN";
-  const isMid = !isSenior && (userSeniority === "MID" || currentUser.role === "OPERATIONS");
+  const isSenior = isExec || userCaps.isManagerOrAbove;
+  const isMid = !isSenior && userCaps.positionTier === "OFFICER";
   const isJunior = !isSenior && !isMid;
 
   // IT Dashboard Modules Provisioned Entitlements

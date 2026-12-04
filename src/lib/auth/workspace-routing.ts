@@ -1,128 +1,73 @@
+import {
+  resolveUserCapabilities,
+  ROLE_BLUEPRINTS,
+  RoleBlueprintId,
+} from "./rbac";
+
 export interface WorkspaceRoutingInput {
   role?: string | null;
   department?: string | null;
   jobTitle?: string | null;
+  seniorityLevel?: string | null;
   primaryWorkspace?: string | null;
   assignedModules?: string | null;
 }
 
-const DEFAULT_MODULES_BY_WORKSPACE: Record<string, string[]> = {
-  hr: ["hr", "storage"],
-  crm: ["crm", "forms", "storage"],
-  clan: ["clan", "forms", "campaigns", "storage"],
-  finance: ["finance", "reports", "storage"],
-  systems: ["systems", "users", "forms", "storage"],
-  executive: ["dashboard", "hr", "crm", "finance", "projects", "reports", "storage"],
-  operations: ["operations", "projects", "visitors", "storage"],
-};
-
 /**
- * Infers the primaryWorkspace and default assignedModules from department/jobTitle/role
- * when IT provisions a team profile.
+ * Infers the primaryWorkspace and default assignedModules from roleBlueprint / department / jobTitle
+ * when IT or Super Admin provisions a team profile.
  */
 export function resolveDefaultWorkspaceAndModules(input: {
   department?: string | null;
   jobTitle?: string | null;
   role?: string | null;
+  seniorityLevel?: string | null;
   primaryWorkspace?: string | null;
+  roleBlueprint?: string | null;
   assignedModules?: string[] | null;
-}): { primaryWorkspace: string; assignedModules: string } {
-  const dept = (input.department || "").toUpperCase();
-  const title = (input.jobTitle || "").toUpperCase();
-  const role = (input.role || "").toUpperCase();
-  const explicitWs = (input.primaryWorkspace || "").toLowerCase().trim();
+}): {
+  primaryWorkspace: string;
+  assignedModules: string;
+  positionTier: string;
+  roleBlueprint: string;
+} {
+  const explicitBp =
+    input.roleBlueprint && input.roleBlueprint in ROLE_BLUEPRINTS
+      ? ROLE_BLUEPRINTS[input.roleBlueprint as RoleBlueprintId]
+      : null;
 
-  let workspace = explicitWs;
-  if (!workspace) {
-    if (dept === "HR" || dept === "HUMAN RESOURCES" || role === "HR_MANAGER" || title.includes("HR") || title.includes("HUMAN RESOURCES")) {
-      workspace = "hr";
-    } else if (dept === "COMMERCIAL" || title.includes("SALES") || title.includes("COMMERCIAL") || title.includes("CRM")) {
-      workspace = "crm";
-    } else if (title.includes("CLAN") || title.includes("ACADEMY")) {
-      workspace = "clan";
-    } else if (dept === "FINANCE" || dept === "ACCOUNTS" || title.includes("FINANCE") || title.includes("TREASURY")) {
-      workspace = "finance";
-    } else if (dept === "IT" || role === "IT_ADMIN" || title.includes("SYSTEMS")) {
-      workspace = "systems";
-    } else if (dept === "EXECUTIVE" || role === "SUPER_ADMIN" || title.includes("CEO") || title.includes("MANAGING DIRECTOR") || title.includes("GENERAL MANAGER")) {
-      workspace = "executive";
-    } else {
-      workspace = "operations";
-    }
-  }
+  const caps = explicitBp
+    ? { blueprint: explicitBp }
+    : resolveUserCapabilities({
+        role: input.role,
+        department: input.department,
+        jobTitle: input.jobTitle,
+        seniorityLevel: input.seniorityLevel,
+        primaryWorkspace: input.primaryWorkspace,
+      });
 
+  const workspace = input.primaryWorkspace?.toLowerCase().trim() || caps.blueprint.primaryWorkspace;
   const modules =
     Array.isArray(input.assignedModules) && input.assignedModules.length > 0
       ? input.assignedModules
-      : DEFAULT_MODULES_BY_WORKSPACE[workspace] || DEFAULT_MODULES_BY_WORKSPACE.operations;
+      : caps.blueprint.assignedModules;
 
   return {
     primaryWorkspace: workspace,
     assignedModules: JSON.stringify(modules),
+    positionTier: caps.blueprint.positionTier,
+    roleBlueprint: caps.blueprint.id,
   };
 }
 
 /**
  * Resolves the unique home dashboard route for a signed-in user based on their
- * provisioned workspace, department, role, and job title.
+ * provisioned role blueprint, position tier, department, and job title.
  */
 export function resolveUserHomeDashboard(user: WorkspaceRoutingInput): string {
-  const ws = (user.primaryWorkspace || "").toLowerCase().trim();
-  const dept = (user.department || "").toUpperCase();
-  const role = (user.role || "").toUpperCase();
-  const title = (user.jobTitle || "").toUpperCase();
-
-  // Explicit workspace assignment takes highest priority
-  if (ws === "hr") return "/hr";
-  if (ws === "crm") return "/crm-portal";
-  if (ws === "clan") return "/clan";
-  if (ws === "finance") return "/reports";
-  if (ws === "systems") return "/it";
-  if (ws === "operations") return "/dashboard?tab=operations";
-
-  // Role/Department/Title-based fallback
-  if (title.includes("CEO") || title.includes("MANAGING DIRECTOR") || title === "MD") {
-    return "/dashboard/md";
-  }
-  if (title.includes("GENERAL MANAGER") || title === "GM") {
-    return "/dashboard/gm";
-  }
-  if (dept === "HR" || dept === "HUMAN RESOURCES" || role === "HR_MANAGER" || title.includes("HR") || title.includes("HUMAN RESOURCES")) {
-    return "/hr";
-  }
-  if (dept === "COMMERCIAL" || title.includes("SALES") || title.includes("COMMERCIAL")) {
-    return "/crm-portal";
-  }
-  if (dept === "FINANCE" || dept === "ACCOUNTS") {
-    return "/reports";
-  }
-  if (dept === "IT" || role === "IT_ADMIN") {
-    return "/it";
-  }
-
-  return "/dashboard";
+  return resolveUserCapabilities(user).homeRoute;
 }
 
 export function describeWorkspaceLabel(user: WorkspaceRoutingInput): string {
-  const route = resolveUserHomeDashboard(user);
-  switch (route) {
-    case "/hr":
-      return "People & HR Command Center";
-    case "/crm-portal":
-      return "Dexta CRM Sales Desk";
-    case "/clan":
-      return "Dexta Clan Academy Desk";
-    case "/reports":
-      return "Finance & Treasury Desk";
-    case "/it":
-      return "Systems IT Command";
-    case "/dashboard/md":
-      return "Executive MD Suite";
-    case "/dashboard/gm":
-      return "General Manager Desk";
-    case "/dashboard?tab=operations":
-      return "Operations Fleet Desk";
-    default:
-      return "Executive Operations Workspace";
-  }
+  return resolveUserCapabilities(user).dashboardTitle;
 }
