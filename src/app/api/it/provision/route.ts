@@ -66,11 +66,13 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
 
-    // 1. Authorization: IT Administrator Session or Master IT Key
+    // 1. Authorization: Authenticated IT Administrator / Super Admin / Executive Session
     const { user } = await getCurrentSession();
-    const isMasterKey =
-      req.headers.get("x-it-master-key") === "dexta-it-master-2026" ||
-      body.itMasterKey === "dexta-it-master-2026";
+    const envMasterKey = process.env.IT_MASTER_KEY;
+    const isMasterKey = Boolean(
+      envMasterKey &&
+        (req.headers.get("x-it-master-key") === envMasterKey || body.itMasterKey === envMasterKey)
+    );
 
     const userRole = (user?.role || "").toUpperCase();
     const userDept = (user?.department || "").toUpperCase();

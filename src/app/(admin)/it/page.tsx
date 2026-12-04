@@ -605,18 +605,6 @@ export default function ItGovernancePage() {
   };
 
   // Trigger test policy violation watchdog alert
-  const handleTriggerWatchdogTest = async () => {
-    try {
-      const res = await fetch("/api/it/alerts/test", { method: "POST" });
-      if (res.ok) {
-        toastSuccess("Simulated boundary breach recorded in Policy Watchdog queue");
-        fetchAlerts();
-      }
-    } catch {
-      toastError("Could not trigger watchdog test");
-    }
-  };
-
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text);
     toastSuccess("Authorization key copied to clipboard");
@@ -1616,15 +1604,6 @@ export default function ItGovernancePage() {
             </div>
 
             <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleTriggerWatchdogTest}
-                className="text-xs border-rose-500/30 text-rose-600 hover:bg-rose-500/10"
-              >
-                <Flame className="h-3.5 w-3.5 mr-1" />
-                Simulate Watchdog Breach
-              </Button>
               <select
                 aria-label="Filter alerts by severity"
                 value={alertSeverityFilter}

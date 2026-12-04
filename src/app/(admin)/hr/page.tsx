@@ -430,7 +430,11 @@ export default function HrDashboardPage() {
             </div>
           </div>
           <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
-            100%
+            {employees.length === 0
+              ? "0%"
+              : `${Math.round(
+                  (employees.filter((e) => (e.documents?.length || 0) > 0).length / employees.length) * 100
+                )}%`}
           </p>
           <p className="mt-1 text-[11px] text-slate-400">Internal vault contracts verified</p>
         </div>
