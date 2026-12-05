@@ -152,22 +152,79 @@ export function HrSelfServicePanel({
       {/* Top Self-Service Action Strip */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Profile Summary */}
-        <div className="p-5 rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] space-y-2">
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
-            <User className="h-4 w-4 text-[#ED2618]" />
-            <span>My Employee Profile</span>
+        <div className="p-5 rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
+              <User className="h-4 w-4 text-[#ED2618]" />
+              <span>My Profile</span>
+            </div>
+            {myProfile?.employeeNumber && (
+              <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-white/10 font-mono text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                {myProfile.employeeNumber}
+              </span>
+            )}
           </div>
-          <p className="text-base font-extrabold text-slate-900 dark:text-white">
-            {myProfile?.fullName || "Staff Member"}
-          </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            {myProfile?.jobTitle || "Team Member"} &bull; {myProfile?.department || "Operations"}
-          </p>
-          <div className="pt-2 flex items-center justify-between text-xs border-t border-slate-100 dark:border-white/[0.06]">
-            <span className="text-slate-400">Annual Leave Remaining</span>
-            <span className="font-mono font-bold text-emerald-500">
-              {Math.max(0, (myProfile?.annualLeaveBalance ?? 20) - (myProfile?.usedLeaveDays ?? 0))} days
-            </span>
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-xl bg-red-50 dark:bg-red-500/15 text-[#ED2618] font-extrabold text-sm flex items-center justify-center shrink-0">
+              {(myProfile?.fullName || "S").charAt(0)}
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                {myProfile?.fullName || "Staff Member"}
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                {myProfile?.jobTitle || "Team Member"} &bull; {myProfile?.department || "Operations"}
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100 dark:border-white/[0.06] text-[11px]">
+            <div className="truncate">
+              <span className="text-slate-400 block">Work Email</span>
+              <span className="font-medium text-slate-700 dark:text-slate-200 truncate">
+                {myProfile?.workEmail || "—"}
+              </span>
+            </div>
+            <div className="truncate">
+              <span className="text-slate-400 block">Location</span>
+              <span className="font-medium text-slate-700 dark:text-slate-200 truncate">
+                {myProfile?.location || "Lagos, Nigeria"}
+              </span>
+            </div>
+            <div className="truncate">
+              <span className="text-slate-400 block">Emergency Contact</span>
+              <span className="font-medium text-slate-700 dark:text-slate-200 truncate">
+                {myProfile?.emergencyContact || "Not set"}
+              </span>
+            </div>
+            <div className="truncate">
+              <span className="text-slate-400 block">Bank / Pension</span>
+              <span className="font-medium text-slate-700 dark:text-slate-200 truncate">
+                {myProfile?.bankName ? `${myProfile.bankName}` : "Pending"}
+              </span>
+            </div>
+          </div>
+          <div className="pt-2 space-y-1 border-t border-slate-100 dark:border-white/[0.06]">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-slate-400">Annual Leave Remaining</span>
+              <span className="font-mono font-bold text-emerald-500">
+                {Math.max(0, (myProfile?.annualLeaveBalance ?? 20) - (myProfile?.usedLeaveDays ?? 0))} / {myProfile?.annualLeaveBalance ?? 20} days
+              </span>
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-emerald-500 transition-all"
+                style={{
+                  width: `${Math.min(
+                    100,
+                    Math.round(
+                      (Math.max(0, (myProfile?.annualLeaveBalance ?? 20) - (myProfile?.usedLeaveDays ?? 0)) /
+                        Math.max(1, myProfile?.annualLeaveBalance ?? 20)) *
+                        100
+                    )
+                  )}%`,
+                }}
+              />
+            </div>
           </div>
         </div>
 

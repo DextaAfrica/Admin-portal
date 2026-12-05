@@ -641,14 +641,11 @@ export function Sidebar({
                   <span className="text-[10px] text-slate-400 truncate">
                     {user?.department || "Dexta"}
                   </span>
-                  {user?.seniorityLevel && (
-                    <span className="text-[8px] font-mono font-bold px-1 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 uppercase">
-                      {user.seniorityLevel}
+                  {user?.jobTitle && (
+                    <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-300 truncate">
+                      &bull; {user.jobTitle}
                     </span>
                   )}
-                  <span className="text-[9px] font-mono font-bold px-1 rounded bg-slate-200/60 dark:bg-white/10 text-slate-600 dark:text-slate-300">
-                    {user?.role || "STAFF"}
-                  </span>
                 </div>
               </div>
             </div>

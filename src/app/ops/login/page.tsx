@@ -218,14 +218,19 @@ export default function OperationsLoginPage() {
     if (!resetEmail.trim()) return;
     setIsSubmittingReset(true);
     try {
+      const reasonText = resetReason.trim();
       const res = await fetch("/api/it/credentials", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           requesterEmail: resetEmail.trim().toLowerCase(),
+          requesterName: resetEmail.split("@")[0] || "Staff Member",
           requestType: "PASSWORD_RESET",
           priority: "HIGH",
-          reason: resetReason.trim() || "Staff requested password change from Operations Sign-In",
+          reason:
+            reasonText.length >= 5
+              ? reasonText
+              : "Staff requested password change from Operations Sign-In",
         }),
       });
       const data = await res.json();

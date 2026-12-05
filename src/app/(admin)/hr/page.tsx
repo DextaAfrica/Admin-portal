@@ -31,6 +31,7 @@ import {
   Bell,
   FileSpreadsheet,
   Trash2,
+  Upload,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -143,6 +144,13 @@ export default function HrDashboardPage() {
   const [reviewerDecision, setReviewerDecision] = React.useState<"APPROVED" | "REJECTED">("APPROVED");
   const [reviewerNotes, setReviewerNotes] = React.useState("");
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+
+  // Smart Document Import State
+  const [isSmartImportOpen, setIsSmartImportOpen] = React.useState(false);
+  const [extractingFile, setExtractingFile] = React.useState(false);
+  const [importingRows, setImportingRows] = React.useState(false);
+  const [extractedRows, setExtractedRows] = React.useState<any[]>([]);
+  const [extractedFileName, setExtractedFileName] = React.useState("");
 
   // Onboard Form State
   const [onboardForm, setOnboardForm] = React.useState({
@@ -422,6 +430,21 @@ export default function HrDashboardPage() {
           >
             Refresh
           </Button>
+
+          {(hrScope?.isHr || hrScope?.isManagement) && (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setExtractedRows([]);
+                setExtractedFileName("");
+                setIsSmartImportOpen(true);
+              }}
+              leftIcon={<Upload className="h-3.5 w-3.5" />}
+            >
+              Import PDF / Excel
+            </Button>
+          )}
 
           <Button
             size="sm"
@@ -1563,6 +1586,181 @@ export default function HrDashboardPage() {
             )}
           </div>
         )}
+      </Modal>
+
+      {/* MODAL: SMART DOCUMENT EXTRACTION & BULK ONBOARDING */}
+      <Modal
+        isOpen={isSmartImportOpen}
+        onClose={() => setIsSmartImportOpen(false)}
+        title="Smart Staff Import (PDF / Excel / CSV)"
+        description="Upload a staff roster spreadsheet (.xlsx, .csv) or a CV/offer letter (.pdf) — Dexta extracts employee details automatically so you don't have to type them manually."
+        maxWidth="2xl"
+      >
+        <div className="space-y-4 text-xs">
+          <label className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 dark:border-white/15 bg-slate-50/70 dark:bg-white/[0.02] p-6 cursor-pointer hover:border-[#ED2618] transition-colors">
+            <Upload className="h-7 w-7 text-[#ED2618] mb-2" />
+            <span className="font-bold text-slate-900 dark:text-white">
+              {extractingFile ? "Extracting employee details..." : "Click to choose a PDF, Excel (.xlsx/.xls), or CSV file"}
+            </span>
+            <span className="text-[11px] text-slate-400 mt-1">
+              Supports staff lists, CVs, biodata forms, and offer letters (max 10MB)
+            </span>
+            <input
+              type="file"
+              accept=".pdf,.xlsx,.xls,.csv,.txt"
+              className="hidden"
+              disabled={extractingFile}
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                setExtractingFile(true);
+                try {
+                  const fd = new FormData();
+                  fd.append("file", file);
+                  const res = await fetch("/api/hr/employees/extract-document", {
+                    method: "POST",
+                    body: fd,
+                  });
+                  const data = await res.json();
+                  if (!res.ok) throw new Error(data.error || "Could not extract details");
+                  setExtractedRows(data.extracted || []);
+                  setExtractedFileName(data.fileName || file.name);
+                  toastSuccess("Details Extracted", `Found ${data.count} staff record(s) from ${file.name}.`);
+                } catch (err: any) {
+                  toastError("Extraction Failed", err.message);
+                } finally {
+                  setExtractingFile(false);
+                }
+              }}
+            />
+          </label>
+
+          {extractedRows.length > 0 && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <p className="font-bold text-slate-900 dark:text-white">
+                  Extracted Preview ({extractedRows.length} from {extractedFileName})
+                </p>
+                <span className="text-[11px] text-slate-400">You can edit any field before importing</span>
+              </div>
+              <div className="overflow-x-auto max-h-64 rounded-xl border border-slate-200 dark:border-white/10">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 dark:bg-white/[0.03] text-slate-500 font-bold border-b border-slate-200 dark:border-white/10">
+                    <tr>
+                      <th className="py-2 px-3">Full Name</th>
+                      <th className="py-2 px-3">Work Email</th>
+                      <th className="py-2 px-3">Department</th>
+                      <th className="py-2 px-3">Job Title</th>
+                      <th className="py-2 px-3">Salary (₦)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
+                    {extractedRows.map((row, idx) => (
+                      <tr key={idx}>
+                        <td className="py-1.5 px-2">
+                          <input
+                            value={row.fullName}
+                            onChange={(e) => {
+                              const next = [...extractedRows];
+                              next[idx] = { ...row, fullName: e.target.value };
+                              setExtractedRows(next);
+                            }}
+                            className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] px-2 py-1 text-xs"
+                          />
+                        </td>
+                        <td className="py-1.5 px-2">
+                          <input
+                            value={row.workEmail}
+                            onChange={(e) => {
+                              const next = [...extractedRows];
+                              next[idx] = { ...row, workEmail: e.target.value };
+                              setExtractedRows(next);
+                            }}
+                            className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] px-2 py-1 text-xs"
+                          />
+                        </td>
+                        <td className="py-1.5 px-2">
+                          <input
+                            value={row.department}
+                            onChange={(e) => {
+                              const next = [...extractedRows];
+                              next[idx] = { ...row, department: e.target.value };
+                              setExtractedRows(next);
+                            }}
+                            className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] px-2 py-1 text-xs"
+                          />
+                        </td>
+                        <td className="py-1.5 px-2">
+                          <input
+                            value={row.jobTitle}
+                            onChange={(e) => {
+                              const next = [...extractedRows];
+                              next[idx] = { ...row, jobTitle: e.target.value };
+                              setExtractedRows(next);
+                            }}
+                            className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] px-2 py-1 text-xs"
+                          />
+                        </td>
+                        <td className="py-1.5 px-2">
+                          <input
+                            type="number"
+                            value={row.baseSalary || 0}
+                            onChange={(e) => {
+                              const next = [...extractedRows];
+                              next[idx] = { ...row, baseSalary: Number(e.target.value) || 0 };
+                              setExtractedRows(next);
+                            }}
+                            className="w-24 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] px-2 py-1 text-xs"
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button size="sm" variant="ghost" type="button" onClick={() => setIsSmartImportOpen(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  type="button"
+                  isLoading={importingRows}
+                  onClick={async () => {
+                    setImportingRows(true);
+                    try {
+                      const res = await fetch("/api/hr/employees/bulk-import", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          employees: extractedRows,
+                          sourceFileName: extractedFileName,
+                        }),
+                      });
+                      const data = await res.json();
+                      if (!res.ok) throw new Error(data.error || "Import failed");
+                      toastSuccess(
+                        "Import Complete",
+                        `Onboarded ${data.createdCount} staff member(s)${
+                          data.skippedCount ? ` (${data.skippedCount} duplicate(s) skipped)` : ""
+                        }.`
+                      );
+                      setIsSmartImportOpen(false);
+                      fetchData();
+                    } catch (err: any) {
+                      toastError("Import Failed", err.message);
+                    } finally {
+                      setImportingRows(false);
+                    }
+                  }}
+                >
+                  Import &amp; Onboard ({extractedRows.length})
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
       </Modal>
     </div>
   );

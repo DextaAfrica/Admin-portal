@@ -334,10 +334,14 @@ export function Header({
               </p>
               <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
                 <span className="truncate">{profileData.department}</span>
-                <span>&bull;</span>
-                <span className="font-semibold text-slate-500 dark:text-slate-300 uppercase">
-                  {profileData.seniorityLevel ? `${profileData.seniorityLevel} ` : ""}{profileData.role}
-                </span>
+                {profileData.jobTitle && (
+                  <>
+                    <span>&bull;</span>
+                    <span className="font-semibold text-slate-500 dark:text-slate-300 truncate max-w-[120px]">
+                      {profileData.jobTitle}
+                    </span>
+                  </>
+                )}
               </div>
             </div>
           </button>
@@ -525,7 +529,7 @@ export function Header({
                     {profileData.fullName}
                   </h4>
                   <span className="px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-500/20 text-[#ED2618] text-[10px] font-bold">
-                    {profileData.role}
+                    {profileData.jobTitle || profileData.department}
                   </span>
                 </div>
                 <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">

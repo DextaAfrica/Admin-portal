@@ -66,25 +66,35 @@ export function HrPayrollCompliancePanel({
     loadData();
   }, [loadData]);
 
+  const [preparing, setPreparing] = React.useState(false);
+
   const handlePreparePayroll = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch("/api/hr/payroll", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        period,
-        title: runTitle || `Monthly Payroll ${period}`,
-      }),
-    });
-    const d = await res.json();
-    if (!res.ok) {
-      toastError("Payroll Error", d.error || "Could not prepare payroll.");
-      return;
+    if (preparing) return;
+    setPreparing(true);
+    try {
+      const res = await fetch("/api/hr/payroll", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          period,
+          title: runTitle || `Monthly Payroll ${period}`,
+        }),
+      });
+      const d = await res.json();
+      if (!res.ok) {
+        toastError("Payroll Notice", d.error || "Could not prepare payroll.");
+        return;
+      }
+      toastSuccess("Payroll Prepared", `${d.run.title} generated with PAYE, Pension & NSITF.`);
+      setNewRunOpen(false);
+      loadData();
+      onRefreshOverview();
+    } catch {
+      toastError("Payroll Error", "Network issue while preparing payroll.");
+    } finally {
+      setPreparing(false);
     }
-    toastSuccess("Payroll Prepared", `${d.run.title} generated with PAYE, Pension & NSITF.`);
-    setNewRunOpen(false);
-    loadData();
-    onRefreshOverview();
   };
 
   const handlePayrollAction = async (id: string, action: string) => {

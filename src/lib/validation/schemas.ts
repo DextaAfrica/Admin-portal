@@ -397,7 +397,7 @@ export const ItPriorityEnum = z.enum(["LOW", "MEDIUM", "HIGH", "CRITICAL"]);
 
 export const CreateCredentialRequestSchema = z.object({
   requesterEmail: corporateEmailValidator,
-  requesterName: safeTrimString(2, 150, "Requester Name"),
+  requesterName: optionalTrimString(150, "Requester Name").default("Staff Member"),
   department: safeTrimString(2, 100, "Department").default("OPERATIONS"),
   requestType: ItRequestTypeEnum.default("PASSWORD_RESET"),
   priority: ItPriorityEnum.default("MEDIUM"),
