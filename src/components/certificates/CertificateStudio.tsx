@@ -487,10 +487,11 @@ export function CertificateStudio() {
             >
               {backgroundUrl ? (
                 backgroundType === "PDF" ? (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-100 dark:bg-zinc-900 text-slate-500 gap-2">
-                    <Award className="h-10 w-10 text-[#ED2618]" />
-                    <p className="text-xs font-semibold">PDF Template Loaded — Use Step 3 Preview to inspect exact overlay</p>
-                  </div>
+                  <iframe
+                    src={`${backgroundUrl}#toolbar=0&navpanes=0&scrollbar=0&view=Fit`}
+                    title="PDF Certificate Template"
+                    className="absolute inset-0 w-full h-full border-0 pointer-events-none bg-white"
+                  />
                 ) : (
                   <img
                     src={backgroundUrl}
@@ -547,6 +548,12 @@ export function CertificateStudio() {
                         transform: "translate(-50%, -50%)",
                         color: f.color,
                         fontSize: `${Math.max(10, Math.round(f.fontSize * 0.55))}px`,
+                        fontFamily:
+                          (f.fontFamily || (f.key === "participant_name" ? "serif" : "sans")) === "serif"
+                            ? "Georgia, Times New Roman, serif"
+                            : f.fontFamily === "mono"
+                              ? "ui-monospace, monospace"
+                              : "inherit",
                       }}
                       className={`absolute cursor-move px-2 py-1 rounded-lg transition-shadow whitespace-nowrap ${
                         isSelected
@@ -617,6 +624,26 @@ export function CertificateStudio() {
                     Style: {activeField.label}
                   </p>
                   <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[11px] text-slate-500 block mb-1">Font Style</label>
+                      <select
+                        value={activeField.fontFamily || (activeField.key === "participant_name" ? "serif" : "sans")}
+                        onChange={(e) =>
+                          setFields((prev) =>
+                            prev.map((f) =>
+                              f.id === activeField.id
+                                ? { ...f, fontFamily: e.target.value as "serif" | "sans" | "mono" }
+                                : f
+                            )
+                          )
+                        }
+                        className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900 px-2.5 py-1.5 text-xs"
+                      >
+                        <option value="serif">Formal Serif</option>
+                        <option value="sans">Modern Sans</option>
+                        <option value="mono">Monospace</option>
+                      </select>
+                    </div>
                     <div>
                       <label className="text-[11px] text-slate-500 block mb-1">Font Size</label>
                       <input

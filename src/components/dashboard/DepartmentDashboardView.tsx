@@ -7,6 +7,7 @@ import {
   Briefcase,
   Building2,
   DollarSign,
+  Banknote,
   ShieldCheck,
   ShieldAlert,
   Users,
@@ -453,10 +454,11 @@ export function DepartmentDashboardView({
     }
   }, []);
 
-  const formatCurrency = (val: number, currency = "USD") => {
-    return new Intl.NumberFormat("en-US", {
+  const formatCurrency = (val: number, currency = "NGN") => {
+    const upper = currency.toUpperCase();
+    return new Intl.NumberFormat(upper === "USD" ? "en-US" : "en-NG", {
       style: "currency",
-      currency,
+      currency: upper === "USD" ? "USD" : "NGN",
       maximumFractionDigits: 0,
     }).format(val);
   };
@@ -980,7 +982,7 @@ export function DepartmentDashboardView({
                   : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
               }`}
             >
-              <DollarSign className="h-3.5 w-3.5" />
+              <Banknote className="h-3.5 w-3.5" />
               <span>Treasury &amp; Ledger</span>
             </button>
           )}
@@ -1174,7 +1176,7 @@ export function DepartmentDashboardView({
                   Net Treasury Liquidity
                 </span>
                 <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                  <DollarSign className="h-4 w-4" />
+                  <Banknote className="h-4 w-4" />
                 </div>
               </div>
               <div>
@@ -2262,7 +2264,7 @@ export function DepartmentDashboardView({
                   size="sm"
                   variant="primary"
                   onClick={() => setNewTxnModalOpen(true)}
-                  leftIcon={<DollarSign className="h-4 w-4" />}
+                  leftIcon={<Banknote className="h-4 w-4" />}
                 >
                   Record Transaction
                 </Button>
