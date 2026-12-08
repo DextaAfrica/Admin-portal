@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { SESSION_COOKIE_NAME } from "./lib/auth/constants";
+import { getSessionCookieName } from "./lib/auth/constants";
 
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
-  const token = req.cookies.get(SESSION_COOKIE_NAME)?.value;
   const host = req.headers.get("host") || "";
+  const token = req.cookies.get(getSessionCookieName(host))?.value;
   const protocol = req.nextUrl.protocol || "http:";
 
   // 1. Subdomain Host Detection

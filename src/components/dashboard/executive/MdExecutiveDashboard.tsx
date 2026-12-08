@@ -191,10 +191,10 @@ export function MdExecutiveDashboard({
   const formatCurrency = (val: number) => {
     const abs = Math.abs(val);
     const sign = val < 0 ? "-" : "";
-    if (abs >= 1_000_000_000) return `${sign}$${(abs / 1_000_000_000).toFixed(2)}B`;
-    if (abs >= 1_000_000) return `${sign}$${(abs / 1_000_000).toFixed(2)}M`;
-    if (abs >= 1_000) return `${sign}$${(abs / 1_000).toFixed(1)}K`;
-    return `${sign}$${abs.toLocaleString()}`;
+    if (abs >= 1_000_000_000) return `${sign}₦${(abs / 1_000_000_000).toFixed(2)}B`;
+    if (abs >= 1_000_000) return `${sign}₦${(abs / 1_000_000).toFixed(2)}M`;
+    if (abs >= 1_000) return `${sign}₦${(abs / 1_000).toFixed(1)}K`;
+    return `${sign}₦${abs.toLocaleString()}`;
   };
 
   const handleRefresh = () => {
@@ -673,7 +673,7 @@ export function MdExecutiveDashboard({
                     </span>
                   </div>
                   <p className="text-xs text-slate-500">
-                    {clr.fromDepartment} &rarr; {clr.toDepartment} &bull; {clr.amount ? `$${clr.amount.toLocaleString()}` : "Operational"}
+                    {clr.fromDepartment} &rarr; {clr.toDepartment} &bull; {clr.amount ? `₦${clr.amount.toLocaleString()}` : "Operational"}
                   </p>
                   <div className="text-[11px] text-slate-400 font-mono">
                     By {clr.requesterName}

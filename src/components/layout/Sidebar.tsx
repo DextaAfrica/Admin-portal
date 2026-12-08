@@ -140,7 +140,7 @@ const EXECUTIVE_NAV: NavSection[] = [
   {
     label: "Executive Strategic Cockpits",
     items: [
-      { title: "MD / CEO Strategic Cockpit", href: "/dashboard/md", icon: Crown, badge: "Fortune 500" },
+      { title: "MD / CEO Strategic Cockpit", href: "/dashboard/executive", icon: Crown, badge: "Fortune 500" },
       { title: "GM Operational Command", href: "/dashboard/gm", icon: Compass, badge: "GM Suite" },
       { title: "MD / CEO Command Suite", href: "/dashboard?tab=overview", tabId: "overview", icon: LayoutDashboard, badge: "CEO" },
       { title: "Internal Messages", href: "/messages", icon: MessageSquare, badge: "Comms" },
@@ -547,7 +547,7 @@ export function Sidebar({
               {section.items
                 .filter((item) => {
                   if (role === "SUPER_ADMIN") return true;
-                  if (item.href === "/dashboard/gm" || item.href === "/dashboard/md") {
+                  if (item.href === "/dashboard/gm" || item.href === "/dashboard/executive") {
                     return userCaps.positionTier === "EXECUTIVE";
                   }
                   if (item.href === "/legal") {

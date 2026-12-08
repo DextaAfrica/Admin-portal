@@ -267,7 +267,7 @@ export async function PATCH(req: NextRequest) {
             title: `[Directive ${nextStatus}] ${existing.reference}`,
             message: `${user.fullName || userDept} marked "${existing.title}" as ${nextStatus}.`,
             type: "EXECUTIVE_DIRECTIVE_UPDATE",
-            link: "/dashboard/md",
+            link: "/dashboard/executive",
             isRead: false,
           },
         });

@@ -32,7 +32,9 @@ export const DEFAULT_CERTIFICATE_FIELDS: CertificateFieldConfig[] = [
     id: "field-program",
     key: "program_title",
     label: "Program / Cohort Title",
-    enabled: true,
+    // Uploaded artwork often already contains the program name. Keep this
+    // optional until the operator confirms where a variable title belongs.
+    enabled: false,
     xPercent: 50,
     yPercent: 60,
     fontSize: 18,

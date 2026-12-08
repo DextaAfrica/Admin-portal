@@ -6,9 +6,9 @@ import {
 } from "@/lib/auth/mfa";
 import {
   createSession,
-  SESSION_COOKIE_NAME,
   SESSION_DURATION_DAYS,
   getCookieDomain,
+  getSessionCookieName,
 } from "@/lib/auth/session";
 import { getSubdomainUrl } from "@/lib/routing";
 import { logAuditEvent } from "@/lib/auth/audit";
@@ -182,7 +182,7 @@ export async function POST(req: NextRequest) {
 
     const cookieDomain = getCookieDomain(req.headers.get("host"));
 
-    res.cookies.set(SESSION_COOKIE_NAME, session.sessionToken, {
+    res.cookies.set(getSessionCookieName(req.headers.get("host")), session.sessionToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",

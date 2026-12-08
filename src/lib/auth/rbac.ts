@@ -124,7 +124,7 @@ export const ROLE_BLUEPRINTS: Record<RoleBlueprintId, RoleBlueprint> = {
     department: "EXECUTIVE",
     positionTier: "EXECUTIVE",
     primaryWorkspace: "executive",
-    homeRoute: "/dashboard/md",
+    homeRoute: "/dashboard/executive",
     dashboardTitle: "Executive MD / CEO Suite",
     dashboardSubtitle: "Organization-wide strategic oversight, final approvals, and board intelligence.",
     assignedModules: ["dashboard", "hr", "crm", "finance", "projects", "reports", "visitors", "certificates", "legal", "users", "storage"],

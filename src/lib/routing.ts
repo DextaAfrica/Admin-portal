@@ -91,22 +91,10 @@ export function navigateToSubdomain(subdomain: PortalSubdomain, path = "/"): voi
   window.location.href = targetUrl;
 }
 
-/**
- * Enterprise Single Sign-On (SSO) Cross-Subdomain Transition
- * Securely transfers authentication tickets across ops, admin, and root hosts.
- */
+/** Cross-portal navigation always lands on the destination portal's login. */
 export function navigateToSubdomainWithSso(subdomain: PortalSubdomain, next = "/dashboard"): void {
   if (typeof window === "undefined") return;
-  const targetSubdomainBase = getSubdomainUrl(subdomain, next);
-  try {
-    const targetParsed = new URL(targetSubdomainBase);
-    if (window.location.hostname.toLowerCase() === targetParsed.hostname.toLowerCase()) {
-      window.location.href = next;
-      return;
-    }
-    const targetSsoLanding = getSubdomainUrl(subdomain, "/api/auth/sso");
-    window.location.href = `/api/auth/sso?target=${encodeURIComponent(targetSsoLanding)}&next=${encodeURIComponent(next)}`;
-  } catch {
-    navigateToSubdomain(subdomain, next);
-  }
+  const target = new URL(getSubdomainUrl(subdomain, "/login"));
+  if (next !== "/dashboard") target.searchParams.set("next", next);
+  window.location.href = target.toString();
 }
