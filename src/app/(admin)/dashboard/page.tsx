@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { getCurrentSession, createSsoTicket } from "@/lib/auth/session";
+import { getCurrentSession } from "@/lib/auth/session";
 import { getSubdomainUrl } from "@/lib/routing";
 import { backendApi } from "@/lib/backend-api";
 import { DepartmentDashboardView } from "@/components/dashboard/DepartmentDashboardView";
@@ -23,7 +23,7 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 export default async function DashboardPage() {
-  const { user, sessionToken } = await getCurrentSession();
+  const { user } = await getCurrentSession();
 
   if (!user) {
     redirect("/api/auth/logout?next=/login");
@@ -74,28 +74,13 @@ export default async function DashboardPage() {
   // Non-IT, non-executive users (Operations, Finance, HR) accessing admin.* must be routed to ops.* via SSO ticket
   if (isAdminHost && !isSuperAdmin && userDept !== "IT") {
     const opsBase = getSubdomainUrl("ops", "", host);
-    if (sessionToken) {
-      const ticket = await createSsoTicket(sessionToken);
-      const isHrTarget =
-        primaryWorkspace === "hr" ||
-        userDept === "HR" ||
-        userDept === "PEOPLE" ||
-        userRole.startsWith("HR");
-      redirect(`${opsBase}/api/auth/sso?ticket=${ticket}&next=${isHrTarget ? "/hr" : "/dashboard"}`);
-    } else {
-      redirect(`${opsBase}/login`);
-    }
+    redirect(`${opsBase}/login`);
   }
 
   // IT personnel accessing ops.* must be routed to admin.* via SSO ticket
   if (isOpsHost && !isSuperAdmin && userDept === "IT") {
     const adminBase = getSubdomainUrl("admin", "", host);
-    if (sessionToken) {
-      const ticket = await createSsoTicket(sessionToken);
-      redirect(`${adminBase}/api/auth/sso?ticket=${ticket}&next=/dashboard`);
-    } else {
-      redirect(`${adminBase}/login`);
-    }
+    redirect(`${adminBase}/login`);
   }
 
   let initialPlatform: "systems" | "operations" | "executive" | "finance" | "hr" = "operations";

@@ -66,6 +66,8 @@ export interface CustomEmailBlock {
   rightBody?: string;
   imageUrl?: string;
   imageCaption?: string;
+  imageFit?: "cover" | "contain";
+  imageHeight?: "compact" | "standard" | "large";
 }
 
 export interface EmailStudioState {
@@ -588,8 +590,9 @@ export function compileStudioEmailHtml(
         </div>`;
       }
       if (block.type === "image" && block.imageUrl) {
+        const imageMaxHeight = block.imageHeight === "compact" ? 180 : block.imageHeight === "large" ? 520 : 320;
         return `<div style="margin:22px 0;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0;background:#f8fafc;">
-          <img src="${toEmailSafeUrl(block.imageUrl)}" alt="${block.imageCaption || "Email visual"}" style="width:100%;max-height:320px;object-fit:cover;display:block;" />
+          <img src="${toEmailSafeUrl(block.imageUrl)}" alt="${block.imageCaption || "Email visual"}" style="width:100%;max-height:${imageMaxHeight}px;object-fit:${block.imageFit || "cover"};display:block;" />
           ${
             block.imageCaption
               ? `<div style="padding:10px 14px;font-size:12px;color:#64748b;border-top:1px solid #e2e8f0;text-align:${textAlign};">${replaceVars(
@@ -1466,6 +1469,8 @@ async function optimizeImageBeforeUpload(file: File): Promise<File> {
       rightBody: type === "two_column" ? "Victoria Island, Lagos" : undefined,
       imageUrl: type === "image" ? "/images/team-dexta.jpg" : undefined,
       imageCaption: type === "image" ? "Dexta Africa Project Highlight" : undefined,
+      imageFit: type === "image" ? "cover" : undefined,
+      imageHeight: type === "image" ? "standard" : undefined,
     };
     updateField("customBlocks", [...state.customBlocks, newBlock]);
   };
@@ -2006,7 +2011,7 @@ async function optimizeImageBeforeUpload(file: File): Promise<File> {
                       onClick={() => addCustomBlock("image")}
                       leftIcon={<Plus className="h-3 w-3" />}
                     >
-                      Image Card
+                      Add Image
                     </Button>
                     <Button
                       type="button"
@@ -2143,6 +2148,31 @@ async function optimizeImageBeforeUpload(file: File): Promise<File> {
                               placeholder="Optional image caption..."
                               className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#121318] px-3 py-1.5 text-xs"
                             />
+                            <div className="grid grid-cols-2 gap-2">
+                              <label className="space-y-1 text-[10px] font-semibold text-slate-500">
+                                Image fit
+                                <select
+                                  value={block.imageFit || "cover"}
+                                  onChange={(e) => updateCustomBlock(block.id, { imageFit: e.target.value as "cover" | "contain" })}
+                                  className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#121318] px-2.5 py-2 text-xs text-slate-700 dark:text-slate-200"
+                                >
+                                  <option value="cover">Fill frame</option>
+                                  <option value="contain">Show full image</option>
+                                </select>
+                              </label>
+                              <label className="space-y-1 text-[10px] font-semibold text-slate-500">
+                                Image height
+                                <select
+                                  value={block.imageHeight || "standard"}
+                                  onChange={(e) => updateCustomBlock(block.id, { imageHeight: e.target.value as "compact" | "standard" | "large" })}
+                                  className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#121318] px-2.5 py-2 text-xs text-slate-700 dark:text-slate-200"
+                                >
+                                  <option value="compact">Compact</option>
+                                  <option value="standard">Standard</option>
+                                  <option value="large">Large</option>
+                                </select>
+                              </label>
+                            </div>
                           </div>
                         )}
 
@@ -3859,7 +3889,12 @@ async function optimizeImageBeforeUpload(file: File): Promise<File> {
                           <img
                             src={block.imageUrl}
                             alt={block.imageCaption || "Visual"}
-                            className="w-full max-h-[280px] object-cover block"
+                            style={{
+                              width: "100%",
+                              maxHeight: block.imageHeight === "compact" ? 180 : block.imageHeight === "large" ? 520 : 280,
+                              objectFit: block.imageFit || "cover",
+                            }}
+                            className="block"
                           />
                           {block.imageCaption && (
                             <div className="px-3.5 py-2 text-xs text-slate-500 border-t border-slate-200">

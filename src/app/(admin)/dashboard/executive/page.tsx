@@ -306,7 +306,7 @@ export default async function MdExecutiveDashboardPage() {
     status: p.status || "In Execution",
     progressPct: p.progressPct || 0,
     budget: p.budget || null,
-    currency: p.currency || "USD",
+    currency: p.currency || "NGN",
     leadEngineer: p.leadEngineer || "Project Director",
   }));
 

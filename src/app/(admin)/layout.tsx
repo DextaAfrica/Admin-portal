@@ -1,4 +1,4 @@
-import { getCurrentSession, createSsoTicket } from "@/lib/auth/session";
+import { getCurrentSession } from "@/lib/auth/session";
 import { getSubdomainUrl } from "@/lib/routing";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
@@ -14,7 +14,7 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { user, sessionToken } = await getCurrentSession();
+  const { user } = await getCurrentSession();
 
   if (!user) {
     redirect("/login");
@@ -33,24 +33,14 @@ export default async function AdminLayout({
   if (isAdminHost && !isSuperAdmin && dept !== "IT") {
     const opsBase = getSubdomainUrl("ops", "", host);
 
-    if (sessionToken) {
-      const ticket = await createSsoTicket(sessionToken);
-      redirect(`${opsBase}/api/auth/sso?ticket=${ticket}&next=/dashboard`);
-    } else {
-      redirect(`${opsBase}/login`);
-    }
+    redirect(`${opsBase}/login`);
   }
 
   // 2. Systems IT account on Operations subdomain -> automatically redirect to Systems IT Console
   if (isOpsHost && !isSuperAdmin && dept === "IT") {
     const adminBase = getSubdomainUrl("admin", "", host);
 
-    if (sessionToken) {
-      const ticket = await createSsoTicket(sessionToken);
-      redirect(`${adminBase}/api/auth/sso?ticket=${ticket}&next=/dashboard`);
-    } else {
-      redirect(`${adminBase}/login`);
-    }
+    redirect(`${adminBase}/login`);
   }
 
   return (

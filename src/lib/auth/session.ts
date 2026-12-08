@@ -1,7 +1,9 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { prisma } from "../prisma";
 import { ensureUserWorkspaceSchema } from "@/lib/auth/user-schema";
 import crypto from "crypto";
+import { getSessionCookieName } from "./constants";
+export { getSessionCookieName } from "./constants";
 
 export const SESSION_COOKIE_NAME = "dexta_session_token";
 export const SESSION_DURATION_DAYS = 7;
@@ -15,31 +17,8 @@ export const INACTIVITY_SETTING_KEY = "SESSION_INACTIVITY_TIMEOUT_MINUTES";
  * because RFC 6265 forbids setting Domain=localhost on subdomains in browsers.
  */
 export function getCookieDomain(host?: string | null): string | undefined {
-  if (process.env.COOKIE_DOMAIN) {
-    const cd = process.env.COOKIE_DOMAIN.trim();
-    return cd.startsWith(".") ? cd : `.${cd}`;
-  }
-
-  if (!host) return undefined;
-  const hostname = host.split(":")[0].toLowerCase();
-
-  // Localhost and *.localhost cannot use a Domain attribute in browsers (RFC 6265)
-  // Omitting domain allows the host cookie to be accepted without rejection.
-  if (
-    hostname === "localhost" ||
-    hostname.endsWith(".localhost") ||
-    hostname === "127.0.0.1" ||
-    hostname.endsWith(".127.0.0.1")
-  ) {
-    return undefined;
-  }
-
-  // Extract root domain for multi-subdomain cookie sharing
-  const parts = hostname.split(".");
-  if (parts.length >= 2) {
-    return `.${parts.slice(-2).join(".")}`;
-  }
-
+  // Authentication stays isolated to the portal host. Cross-portal SSO is
+  // intentionally disabled so each workspace requires its own login.
   return undefined;
 }
 
@@ -202,7 +181,8 @@ export async function getCurrentSession(): Promise<{
 }> {
   try {
     const cookieStore = await cookies();
-    const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+    const requestHeaders = await headers();
+    const token = cookieStore.get(getSessionCookieName(requestHeaders.get("host")))?.value;
 
     if (!token) {
       return { user: null, sessionToken: null, sessionId: null };

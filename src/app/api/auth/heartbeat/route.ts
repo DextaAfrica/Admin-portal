@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
-import { SESSION_COOKIE_NAME, getInactivityTimeoutMinutes } from "@/lib/auth/session";
+import { getSessionCookieName, getInactivityTimeoutMinutes } from "@/lib/auth/session";
 import { recordHeartbeatTelemetry } from "@/lib/telemetry/work-monitor";
 
 export const dynamic = "force-dynamic";
@@ -9,8 +9,8 @@ export const dynamic = "force-dynamic";
 // POST /api/auth/heartbeat -> Extends session activity & records remote work telemetry
 export async function POST(req: NextRequest) {
   try {
-    const cookieStore = cookies();
-    const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+    const cookieStore = await cookies();
+    const token = cookieStore.get(getSessionCookieName(req.headers.get("host")))?.value;
 
     if (!token) {
       return NextResponse.json({ error: "No active session token" }, { status: 401 });
