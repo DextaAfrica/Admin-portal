@@ -6,12 +6,15 @@ export const BACKEND_API_URL =
 const BACKEND_JWT_SECRET =
   process.env.BACKEND_JWT_SECRET ||
   process.env.JWT_SECRET ||
-  "dexta-africa-enterprise-secret-key-at-least-32-chars-long";
+  "";
 
 export async function generateBackendAdminToken(
   adminId: string = "admin-system",
-  email: string = "admin@dexta.africa"
+  email: string = process.env.BACKEND_ADMIN_EMAIL || process.env.INITIAL_ADMIN_EMAIL || ""
 ): Promise<string> {
+  if (BACKEND_JWT_SECRET.length < 32 || !email) {
+    throw new Error("A portal-specific BACKEND_JWT_SECRET (32+ chars) and BACKEND_ADMIN_EMAIL are required.");
+  }
   const secret = new TextEncoder().encode(BACKEND_JWT_SECRET);
   return new SignJWT({
     admin_id: adminId,

@@ -11,7 +11,6 @@ import {
   getCookieDomain,
   getSessionCookieName,
 } from "@/lib/auth/session";
-import { getSubdomainUrl } from "@/lib/routing";
 import { resolveUserHomeDashboard } from "@/lib/auth/workspace-routing";
 
 export async function POST(req: NextRequest) {
@@ -90,12 +89,9 @@ export async function POST(req: NextRequest) {
     const isOpsHost = host.startsWith("ops.") || host.includes("ops.dextaafrica") || host.includes("ops.localhost");
 
     const dept = ((user as any).department || "").toUpperCase();
-    const isSuperAdmin = user.role === "SUPER_ADMIN";
-    const isLocal = host.includes("localhost") || host.includes("127.0.0.1");
-    const port = host.split(":")[1] ? `:${host.split(":")[1]}` : "";
 
     // 1. Operations account trying to log into Systems IT portal
-    if (isAdminHost && !isSuperAdmin && dept !== "IT") {
+    if (isAdminHost && dept !== "IT") {
       await logAuditEvent({
         actorEmail: email,
         action: "AUTH_PLATFORM_GATE_REJECTED",
@@ -110,22 +106,16 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      const targetUrl = getSubdomainUrl("ops", "/login", host);
-
       return NextResponse.json(
         {
-          error: "This account belongs to the Operations workspace. Please sign in through the Operations Desk.",
-          code: "WRONG_WORKSPACE",
-          targetWorkspace: "Operations",
-          targetUrl,
-          buttonText: "Open Operations Desk",
+          error: "This account is not authorized to sign in to this portal.",
         },
         { status: 403 }
       );
     }
 
     // 2. Systems IT account trying to log into Operations portal
-    if (isOpsHost && !isSuperAdmin && dept === "IT") {
+    if (isOpsHost && dept === "IT") {
       await logAuditEvent({
         actorEmail: email,
         action: "AUTH_PLATFORM_GATE_REJECTED",
@@ -140,15 +130,9 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      const targetUrl = getSubdomainUrl("admin", "/login", host);
-
       return NextResponse.json(
         {
-          error: "This account belongs to the Systems IT workspace. Please sign in through the Systems Portal.",
-          code: "WRONG_WORKSPACE",
-          targetWorkspace: "Systems IT",
-          targetUrl,
-          buttonText: "Open Systems Portal",
+          error: "This account is not authorized to sign in to this portal.",
         },
         { status: 403 }
       );

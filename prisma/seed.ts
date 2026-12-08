@@ -6,13 +6,17 @@ const prisma = new PrismaClient();
 async function main() {
   console.log("🌱 Seeding real database records...");
 
-  const adminEmail = process.env.INITIAL_ADMIN_EMAIL || "admin@dextaafrica.com";
-  const adminPassword = process.env.INITIAL_ADMIN_PASSWORD || "AdminPassword2026!";
-  const adminName = process.env.INITIAL_ADMIN_NAME || "Dexta Super Admin";
+  const portalMode = (process.env.PORTAL_MODE || "").toLowerCase();
+  const adminEmail = (process.env.INITIAL_ADMIN_EMAIL || "").trim().toLowerCase();
+  const adminPassword = process.env.INITIAL_ADMIN_PASSWORD || "";
+  const adminName = (process.env.INITIAL_ADMIN_NAME || "").trim();
+  if (!["ops", "admin"].includes(portalMode) || !adminEmail || !adminName || adminPassword.length < 14) {
+    throw new Error("Set PORTAL_MODE and unique initial administrator credentials (password must be at least 14 characters).");
+  }
 
   const passwordHash = await bcrypt.hash(adminPassword, 10);
 
-  // 1. Seed or Upsert Super Admin
+  // 1. Seed or upsert an administrator confined to this portal database.
   const admin = await prisma.user.upsert({
     where: { email: adminEmail },
     update: {},
@@ -20,9 +24,12 @@ async function main() {
       email: adminEmail,
       fullName: adminName,
       passwordHash,
-      role: "SUPER_ADMIN",
+      role: "ADMIN",
+      department: portalMode === "ops" ? "OPERATIONS" : "IT",
+      primaryWorkspace: portalMode === "ops" ? "operations" : "systems",
+      assignedModules: JSON.stringify(portalMode === "ops" ? ["operations", "projects", "storage"] : ["systems", "users", "forms", "storage"]),
       status: "ACTIVE",
-      twoFactorEnabled: false,
+      twoFactorEnabled: true,
     },
   });
   console.log(`✅ Super Admin ready: ${admin.email}`);

@@ -89,6 +89,10 @@ export async function POST(req: NextRequest) {
     if (!user || (user.role !== "SUPER_ADMIN" && user.role !== "ADMIN")) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
+    const host = (req.headers.get("host") || "").toLowerCase();
+    if (host.startsWith("ops.")) {
+      return NextResponse.json({ error: "Account provisioning is isolated to its own portal." }, { status: 403 });
+    }
 
     await ensureUserWorkspaceSchema();
     const {
@@ -144,16 +148,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const workspaceKey = String(primaryWorkspace || "operations").toLowerCase();
-    let resolvedDepartment = (department || "OPERATIONS").toUpperCase();
-    if (workspaceKey === "crm" || workspaceKey === "clan" || workspaceKey === "operations") {
-      if (resolvedDepartment === "IT") resolvedDepartment = "OPERATIONS";
-    } else if (workspaceKey === "finance") {
-      resolvedDepartment = "FINANCE";
-    } else if (workspaceKey === "hr") {
-      resolvedDepartment = "HR";
-    } else if (workspaceKey === "systems") {
-      resolvedDepartment = "IT";
+    const workspaceKey = String(primaryWorkspace || "systems").toLowerCase();
+    const resolvedDepartment = String(department || "IT").toUpperCase();
+    if (resolvedDepartment !== "IT" || workspaceKey !== "systems") {
+      return NextResponse.json(
+        { error: "The Systems IT directory can only provision IT accounts in the Systems workspace." },
+        { status: 403 }
+      );
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
@@ -182,9 +183,7 @@ export async function POST(req: NextRequest) {
     const createdUser = newUser as any;
 
     if (sendWelcomeEmail) {
-      const portalUrl = resolvedDepartment === "IT" || role === "SUPER_ADMIN"
-        ? "https://admin.dextaafrica.com/login"
-        : "https://ops.dextaafrica.com/login";
+      const portalUrl = `${(process.env.NEXT_PUBLIC_APP_URL || "https://admin.dextaafrica.com").replace(/\/$/, "")}/login`;
       try {
         await sendEmail({
           to: createdUser.email,

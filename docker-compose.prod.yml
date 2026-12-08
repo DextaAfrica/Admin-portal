@@ -1,69 +1,119 @@
 name: dexta-africa-prod
 
+x-portal-common: &portal-common
+  image: ${DOCKER_IMAGE:-ghcr.io/dextaafrica/admin-portal:latest}
+  build:
+    context: .
+    dockerfile: Dockerfile
+  restart: always
+  expose:
+    - "3000"
+  environment: &portal-environment
+    NODE_ENV: production
+    PORT: "3000"
+    HOSTNAME: 0.0.0.0
+    AUTO_MIGRATE: ${AUTO_MIGRATE:-true}
+    AUTO_SEED: ${AUTO_SEED:-false}
+  deploy:
+    resources:
+      limits:
+        cpus: "2.0"
+        memory: 2048M
+      reservations:
+        cpus: "0.25"
+        memory: 256M
+  logging:
+    driver: json-file
+    options:
+      max-size: 20m
+      max-file: "5"
+  healthcheck:
+    test: ["CMD", "curl", "-f", "http://localhost:3000/api/health"]
+    interval: 30s
+    timeout: 5s
+    retries: 3
+    start_period: 25s
+  networks:
+    - dexta-prod-net
+
 services:
-  app:
-    image: ${DOCKER_IMAGE:-ghcr.io/dextaafrica/admin-portal:latest}
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: dexta-admin-portal-prod
-    restart: always
+  ops:
+    <<: *portal-common
+    container_name: dexta-ops-portal-prod
     ports:
-      - "${PORT:-3000}:3000"
+      - "${OPS_PORT:-3001}:3000"
     environment:
-      - NODE_ENV=production
-      - PORT=3000
-      - HOSTNAME=0.0.0.0
-      - DATABASE_URL=${DATABASE_URL:-file:/app/prisma/admin_portal.db}
-      - APP_SECRET=${APP_SECRET:?APP_SECRET must be set in production}
-      - PORTAL_NAME=${PORTAL_NAME:-Dexta Africa Operations Portal}
-      - AUTO_MIGRATE=${AUTO_MIGRATE:-true}
-      - AUTO_SEED=${AUTO_SEED:-false}
-      # Production Cloud S3 Credentials
-      - AWS_REGION=${AWS_REGION:-us-east-1}
-      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
-      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
-      - AWS_S3_BUCKET_NAME=${AWS_S3_BUCKET_NAME}
-      # Production SMTP Engine
-      - EMAIL_FROM=${EMAIL_FROM:-Dexta Operations <operations@dextaafrica.com>}
-      - SMTP_HOST=${SMTP_HOST}
-      - SMTP_PORT=${SMTP_PORT:-587}
-      - SMTP_USER=${SMTP_USER}
-      - SMTP_PASS=${SMTP_PASS}
-      - RESEND_API_KEY=${RESEND_API_KEY}
+      <<: *portal-environment
+      PORTAL_MODE: ops
+      PORTAL_NAME: Dexta Africa Operations Portal
+      NEXT_PUBLIC_APP_URL: ${OPS_APP_URL:?OPS_APP_URL must be set}
+      DATABASE_URL: ${OPS_DATABASE_URL:-file:/app/prisma/admin_portal.db}
+      APP_SECRET: ${OPS_APP_SECRET:?OPS_APP_SECRET must be set}
+      INITIAL_ADMIN_EMAIL: ${OPS_INITIAL_ADMIN_EMAIL:?OPS_INITIAL_ADMIN_EMAIL must be set}
+      INITIAL_ADMIN_NAME: ${OPS_INITIAL_ADMIN_NAME:?OPS_INITIAL_ADMIN_NAME must be set}
+      INITIAL_ADMIN_PASSWORD: ${OPS_INITIAL_ADMIN_PASSWORD:?OPS_INITIAL_ADMIN_PASSWORD must be set}
+      BACKEND_API_URL: ${OPS_BACKEND_API_URL:?OPS_BACKEND_API_URL must be set}
+      BACKEND_JWT_SECRET: ${OPS_BACKEND_JWT_SECRET:?OPS_BACKEND_JWT_SECRET must be set}
+      EMAIL_FROM: ${OPS_EMAIL_FROM:?OPS_EMAIL_FROM must be set}
+      SMTP_HOST: ${OPS_SMTP_HOST:?OPS_SMTP_HOST must be set}
+      SMTP_PORT: ${OPS_SMTP_PORT:-587}
+      SMTP_USER: ${OPS_SMTP_USER}
+      SMTP_PASS: ${OPS_SMTP_PASS}
+      AWS_REGION: ${OPS_AWS_REGION:-us-east-1}
+      AWS_ACCESS_KEY_ID: ${OPS_AWS_ACCESS_KEY_ID:?OPS_AWS_ACCESS_KEY_ID must be set}
+      AWS_SECRET_ACCESS_KEY: ${OPS_AWS_SECRET_ACCESS_KEY:?OPS_AWS_SECRET_ACCESS_KEY must be set}
+      AWS_S3_BUCKET_NAME: ${OPS_AWS_S3_BUCKET_NAME:?OPS_AWS_S3_BUCKET_NAME must be set}
     volumes:
-      - dexta-prod-sqlite:/app/prisma
-      - dexta-prod-data:/app/data
-    deploy:
-      resources:
-        limits:
-          cpus: "2.0"
-          memory: 2048M
-        reservations:
-          cpus: "0.25"
-          memory: 256M
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "20m"
-        max-file: "5"
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3000/api/health"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 25s
-    networks:
-      - dexta-prod-net
+      - dexta-ops-sqlite:/app/prisma
+      - dexta-ops-data:/app/data
+      - dexta-ops-uploads:/app/public/uploads
+
+  admin:
+    <<: *portal-common
+    container_name: dexta-admin-portal-prod
+    ports:
+      - "${ADMIN_PORT:-3002}:3000"
+    environment:
+      <<: *portal-environment
+      PORTAL_MODE: admin
+      PORTAL_NAME: Dexta Africa Systems Administration
+      NEXT_PUBLIC_APP_URL: ${ADMIN_APP_URL:?ADMIN_APP_URL must be set}
+      DATABASE_URL: ${ADMIN_DATABASE_URL:-file:/app/prisma/admin_portal.db}
+      APP_SECRET: ${ADMIN_APP_SECRET:?ADMIN_APP_SECRET must be set}
+      INITIAL_ADMIN_EMAIL: ${ADMIN_INITIAL_ADMIN_EMAIL:?ADMIN_INITIAL_ADMIN_EMAIL must be set}
+      INITIAL_ADMIN_NAME: ${ADMIN_INITIAL_ADMIN_NAME:?ADMIN_INITIAL_ADMIN_NAME must be set}
+      INITIAL_ADMIN_PASSWORD: ${ADMIN_INITIAL_ADMIN_PASSWORD:?ADMIN_INITIAL_ADMIN_PASSWORD must be set}
+      BACKEND_API_URL: ${ADMIN_BACKEND_API_URL:?ADMIN_BACKEND_API_URL must be set}
+      BACKEND_JWT_SECRET: ${ADMIN_BACKEND_JWT_SECRET:?ADMIN_BACKEND_JWT_SECRET must be set}
+      EMAIL_FROM: ${ADMIN_EMAIL_FROM:?ADMIN_EMAIL_FROM must be set}
+      SMTP_HOST: ${ADMIN_SMTP_HOST:?ADMIN_SMTP_HOST must be set}
+      SMTP_PORT: ${ADMIN_SMTP_PORT:-587}
+      SMTP_USER: ${ADMIN_SMTP_USER}
+      SMTP_PASS: ${ADMIN_SMTP_PASS}
+      AWS_REGION: ${ADMIN_AWS_REGION:-us-east-1}
+      AWS_ACCESS_KEY_ID: ${ADMIN_AWS_ACCESS_KEY_ID:?ADMIN_AWS_ACCESS_KEY_ID must be set}
+      AWS_SECRET_ACCESS_KEY: ${ADMIN_AWS_SECRET_ACCESS_KEY:?ADMIN_AWS_SECRET_ACCESS_KEY must be set}
+      AWS_S3_BUCKET_NAME: ${ADMIN_AWS_S3_BUCKET_NAME:?ADMIN_AWS_S3_BUCKET_NAME must be set}
+    volumes:
+      - dexta-admin-sqlite:/app/prisma
+      - dexta-admin-data:/app/data
+      - dexta-admin-uploads:/app/public/uploads
 
 volumes:
-  dexta-prod-sqlite:
-    name: dexta-prod-sqlite
-  dexta-prod-data:
-    name: dexta-prod-data
+  dexta-ops-sqlite:
+    name: dexta-ops-sqlite
+  dexta-ops-data:
+    name: dexta-ops-data
+  dexta-ops-uploads:
+    name: dexta-ops-uploads
+  dexta-admin-sqlite:
+    name: dexta-admin-sqlite
+  dexta-admin-data:
+    name: dexta-admin-data
+  dexta-admin-uploads:
+    name: dexta-admin-uploads
 
 networks:
   dexta-prod-net:
     name: dexta-prod-net
     driver: bridge
-

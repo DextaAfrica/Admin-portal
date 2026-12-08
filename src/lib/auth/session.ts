@@ -10,67 +10,9 @@ export const SESSION_DURATION_DAYS = 7;
 export const DEFAULT_INACTIVITY_TIMEOUT_MINUTES = 15;
 export const INACTIVITY_SETTING_KEY = "SESSION_INACTIVITY_TIMEOUT_MINUTES";
 
-/**
- * Returns the appropriate cookie domain for unified cross-subdomain SSO.
- * For production (*.dextaafrica.com / *.dextaafrica.org), returns ".domain".
- * For local development (localhost / *.localhost), returns undefined
- * because RFC 6265 forbids setting Domain=localhost on subdomains in browsers.
- */
+/** Portal session cookies are host-only; they are never shared with subdomains. */
 export function getCookieDomain(host?: string | null): string | undefined {
-  // Authentication stays isolated to the portal host. Cross-portal SSO is
-  // intentionally disabled so each workspace requires its own login.
   return undefined;
-}
-
-/**
- * Creates a short-lived (60s), single-use SSO transfer ticket in SQLite
- * to allow seamless authentication handoff across subdomains without cookie rejection.
- */
-export async function createSsoTicket(sessionToken: string): Promise<string> {
-  const ticket = crypto.randomBytes(32).toString("hex");
-  const expiresAt = Date.now() + 60 * 1000; // 60 seconds
-
-  await prisma.systemSetting.create({
-    data: {
-      key: `SSO_TICKET_${ticket}`,
-      value: `${sessionToken}:${expiresAt}`,
-      description: "One-time SSO transfer ticket",
-    },
-  });
-
-  return ticket;
-}
-
-/**
- * Validates and atomically consumes a single-use SSO transfer ticket.
- * Returns the verified sessionToken if valid, or null if expired/invalid.
- */
-export async function consumeSsoTicket(ticket: string): Promise<string | null> {
-  if (!ticket || typeof ticket !== "string") return null;
-
-  try {
-    const record = await prisma.systemSetting.findUnique({
-      where: { key: `SSO_TICKET_${ticket}` },
-    });
-
-    if (!record || !record.value) return null;
-
-    // Atomic burn - ticket can only ever be consumed once
-    await prisma.systemSetting.delete({
-      where: { id: record.id },
-    }).catch(() => {});
-
-    const [token, expStr] = record.value.split(":");
-    const expiresAt = Number(expStr);
-
-    if (Date.now() > expiresAt) {
-      return null;
-    }
-
-    return token;
-  } catch {
-    return null;
-  }
 }
 
 // In-memory cache for inactivity timeout to prevent excessive DB queries

@@ -439,27 +439,41 @@ export const CreateMarketingTemplateSchema = z.object({
 });
 
 // =============================================================================
-// IT GOVERNANCE & OPERATIONS USER PROVISIONING SCHEMA
+// Systems IT account provisioning schema
 // =============================================================================
 
 export const ItProvisionUserSchema = z.object({
   fullName: safeTrimString(2, 80, "Full Legal Name"),
   email: corporateEmailValidator,
   targetDomain: z
-    .enum(["ops.dextaafrica.org", "admin.dextafrica.org", "dextafrica.org"])
-    .default("ops.dextaafrica.org"),
-  department: z.string().default("OPERATIONS"),
-  role: z
-    .enum(["STAFF", "ADMIN", "SUPER_ADMIN", "OPERATIONS", "HR_MANAGER", "IT_ADMIN"])
-    .default("ADMIN"),
+    .enum(["admin.dextafrica.org"])
+    .default("admin.dextafrica.org"),
+  department: z.literal("IT").default("IT"),
+  role: z.enum(["STAFF", "ADMIN", "IT_ADMIN"]).default("ADMIN"),
   seniorityLevel: z
     .enum(["JUNIOR", "MID", "SENIOR", "EXECUTIVE"])
     .default("SENIOR"),
   jobTitle: safeTrimString(2, 80, "Official Job Title"),
   phone: phoneValidator,
   primaryWorkspace: z
-    .enum(["operations", "hr", "crm", "clan", "finance", "systems", "executive", "support", "reception", "marketing", "legal", "projects", "content"])
+    .enum(["systems"])
     .optional(),
+  roleBlueprint: z.string().optional(),
+  assignedModules: z.array(z.string()).optional(),
+  temporaryPassword: z.string().min(6, "Temporary Key must be at least 6 characters").optional(),
+  sendWelcomeEmail: z.boolean().default(true),
+});
+
+export const OpsProvisionUserSchema = z.object({
+  fullName: safeTrimString(2, 80, "Full Legal Name"),
+  email: corporateEmailValidator,
+  targetDomain: z.literal("ops.dextaafrica.org").default("ops.dextaafrica.org"),
+  department: z.string().min(2).refine((value) => value.toUpperCase() !== "IT", "IT accounts belong to a different portal."),
+  role: z.enum(["STAFF", "ADMIN", "OPERATIONS", "HR_MANAGER"]).default("ADMIN"),
+  seniorityLevel: z.enum(["JUNIOR", "MID", "SENIOR", "EXECUTIVE"]).default("SENIOR"),
+  jobTitle: safeTrimString(2, 80, "Official Job Title"),
+  phone: phoneValidator,
+  primaryWorkspace: z.enum(["operations", "hr", "crm", "clan", "finance", "executive", "support", "reception", "marketing", "legal", "projects", "content"]).optional(),
   roleBlueprint: z.string().optional(),
   assignedModules: z.array(z.string()).optional(),
   temporaryPassword: z.string().min(6, "Temporary Key must be at least 6 characters").optional(),

@@ -15,7 +15,6 @@ import {
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { getCurrentSession } from "@/lib/auth/session";
-import { getSubdomainUrl } from "@/lib/routing";
 import { backendApi } from "@/lib/backend-api";
 import { DepartmentDashboardView } from "@/components/dashboard/DepartmentDashboardView";
 
@@ -70,17 +69,14 @@ export default async function DashboardPage() {
     }
   }
 
-  // STRICT DOMAIN ISOLATION ARCHITECTURE:
-  // Non-IT, non-executive users (Operations, Finance, HR) accessing admin.* must be routed to ops.* via SSO ticket
-  if (isAdminHost && !isSuperAdmin && userDept !== "IT") {
-    const opsBase = getSubdomainUrl("ops", "", host);
-    redirect(`${opsBase}/login`);
+  // Portal identities stay inside the portal where they authenticated.
+  if (isAdminHost && userDept !== "IT") {
+    redirect("/login");
   }
 
-  // IT personnel accessing ops.* must be routed to admin.* via SSO ticket
-  if (isOpsHost && !isSuperAdmin && userDept === "IT") {
-    const adminBase = getSubdomainUrl("admin", "", host);
-    redirect(`${adminBase}/login`);
+  // Reject any identity that does not belong to this portal.
+  if (isOpsHost && userDept === "IT") {
+    redirect("/login");
   }
 
   let initialPlatform: "systems" | "operations" | "executive" | "finance" | "hr" = "operations";

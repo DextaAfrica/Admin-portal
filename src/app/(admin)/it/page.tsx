@@ -203,12 +203,12 @@ export default function ItGovernancePage() {
   const [provisionForm, setProvisionForm] = React.useState({
     fullName: "",
     email: "",
-    targetDomain: "ops.dextaafrica.org",
-    department: "OPERATIONS",
-    primaryWorkspace: "operations",
+    targetDomain: "admin.dextafrica.org",
+    department: "IT",
+    primaryWorkspace: "systems",
     role: "ADMIN",
     seniorityLevel: "SENIOR",
-    jobTitle: "Operations Manager",
+    jobTitle: "Systems IT Administrator",
     phone: "+234 800 000 0000",
     temporaryPassword: "",
     sendWelcomeEmail: true,
@@ -517,12 +517,12 @@ export default function ItGovernancePage() {
       setProvisionForm({
         fullName: "",
         email: "",
-        targetDomain: "ops.dextaafrica.org",
-        department: "OPERATIONS",
-        primaryWorkspace: "operations",
+        targetDomain: "admin.dextafrica.org",
+        department: "IT",
+        primaryWorkspace: "systems",
         role: "ADMIN",
         seniorityLevel: "SENIOR",
-        jobTitle: "Operations Manager",
+        jobTitle: "Systems IT Administrator",
         phone: "+234 800 000 0000",
         temporaryPassword: "",
         sendWelcomeEmail: true,
@@ -1144,7 +1144,7 @@ export default function ItGovernancePage() {
                   </span>
                   <div className="flex items-center justify-between">
                     <span className="font-mono text-xs text-slate-600 dark:text-slate-300 truncate max-w-[220px]">
-                      {provisionSuccessData.activationUrl || "ops.dextaafrica.org/register"}
+                      {provisionSuccessData.activationUrl || "admin.dextafrica.org/register"}
                     </span>
                     <div className="flex items-center gap-1">
                       {provisionSuccessData.activationUrl && (
@@ -1200,16 +1200,8 @@ export default function ItGovernancePage() {
               <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
                 Target Workspace Domain *
               </label>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 gap-3">
                 {[
-                  {
-                    id: "ops.dextaafrica.org",
-                    title: "Operations Workspace",
-                    sub: "ops.dextaafrica.org",
-                    dept: "OPERATIONS",
-                    defaultRole: "Operations Manager",
-                    icon: HardHat,
-                  },
                   {
                     id: "admin.dextafrica.org",
                     title: "Systems IT Command",
@@ -1217,14 +1209,6 @@ export default function ItGovernancePage() {
                     dept: "IT",
                     defaultRole: "Systems Security Architect",
                     icon: Cpu,
-                  },
-                  {
-                    id: "dextafrica.org",
-                    title: "Corporate Executive",
-                    sub: "dextafrica.org",
-                    dept: "EXECUTIVE",
-                    defaultRole: "General Manager",
-                    icon: Landmark,
                   },
                 ].map((item) => {
                   const Icon = item.icon;
@@ -1310,27 +1294,6 @@ export default function ItGovernancePage() {
                   onChange={(e) => setProvisionForm({ ...provisionForm, jobTitle: e.target.value })}
                   className="w-full h-10 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900 px-3 text-xs font-medium text-slate-900 dark:text-white"
                 >
-                  <optgroup label="Operations Leadership & Management">
-                    <option value="Operations Manager">Operations Manager</option>
-                    <option value="General Manager">General Manager</option>
-                    <option value="Chief Executive Officer (CEO)">Chief Executive Officer (CEO)</option>
-                    <option value="Director of Operations">Director of Operations</option>
-                    <option value="Site Operations Lead">Site Operations Lead</option>
-                  </optgroup>
-                  <optgroup label="Site Engineering & Field Execution">
-                    <option value="Lead Supervising Engineer">Lead Supervising Engineer</option>
-                    <option value="Project Civil Engineer">Project Civil Engineer</option>
-                    <option value="Site Operations Officer">Site Operations Officer</option>
-                    <option value="Logistics & Fleet Coordinator">Logistics & Fleet Coordinator</option>
-                    <option value="Health, Safety & Environment (HSE) Officer">HSE Officer</option>
-                    <option value="Materials & Procurement Lead">Materials & Procurement Lead</option>
-                  </optgroup>
-                  <optgroup label="Corporate, Commercial & Admin">
-                    <option value="Administrative Officer">Administrative Officer</option>
-                    <option value="Sales & Commercial Lead">Sales & Commercial Lead</option>
-                    <option value="Human Resources (HR) Lead">Human Resources (HR) Lead</option>
-                    <option value="Finance & Site Budget Controller">Finance Controller</option>
-                  </optgroup>
                   <optgroup label="Systems & Technology">
                     <option value="Systems Security Architect">Systems Security Architect</option>
                     <option value="Systems Administrator">Systems Administrator</option>
@@ -1343,33 +1306,7 @@ export default function ItGovernancePage() {
                 <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
                   Directorate / Department *
                 </label>
-                <select
-                  value={provisionForm.department}
-                  onChange={(e) => {
-                    const dept = e.target.value;
-                    const wsMap: Record<string, string> = {
-                      HR: "hr",
-                      FINANCE: "finance",
-                      IT: "systems",
-                      COMMERCIAL: "crm",
-                      EXECUTIVE: "executive",
-                      OPERATIONS: "operations",
-                    };
-                    setProvisionForm({
-                      ...provisionForm,
-                      department: dept,
-                      primaryWorkspace: wsMap[dept] || "operations",
-                    });
-                  }}
-                  className="w-full h-10 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900 px-3 text-xs font-medium text-slate-900 dark:text-white"
-                >
-                  <option value="OPERATIONS">OPERATIONS</option>
-                  <option value="EXECUTIVE">EXECUTIVE</option>
-                  <option value="IT">IT &amp; SECURITY</option>
-                  <option value="HR">HR DEPARTMENT</option>
-                  <option value="FINANCE">FINANCE</option>
-                  <option value="COMMERCIAL">COMMERCIAL / SALES</option>
-                </select>
+                <Input value="IT & SECURITY" readOnly aria-label="Department" />
               </div>
 
               <div className="space-y-1.5">
@@ -1394,19 +1331,7 @@ export default function ItGovernancePage() {
               <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
                 Role Dashboard Access *
               </label>
-              <select
-                value={provisionForm.primaryWorkspace}
-                onChange={(e) => setProvisionForm({ ...provisionForm, primaryWorkspace: e.target.value })}
-                className="w-full h-10 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900 px-3 text-xs font-semibold text-slate-900 dark:text-white"
-              >
-                <option value="operations">Operations &amp; Projects Desk</option>
-                <option value="hr">People &amp; HR Command Center</option>
-                <option value="crm">Sales &amp; CRM Pipeline Desk</option>
-                <option value="clan">Dexta Clan Academy Desk</option>
-                <option value="finance">Finance &amp; Treasury Desk</option>
-                <option value="executive">Executive Leadership Suite</option>
-                <option value="systems">IT Administration Desk</option>
-              </select>
+              <Input value="Systems IT Administration" readOnly aria-label="Workspace" />
             </div>
 
             {/* 4. Phone & Activation Key */}
@@ -1851,7 +1776,7 @@ export default function ItGovernancePage() {
                     Live Active User Sessions &amp; Idle Watchdog
                   </h4>
                   <p className="text-xs text-slate-500">
-                    {liveSessions.length} active sessions tracked across ops.dextaafrica.org and admin.dextafrica.org
+                    {liveSessions.length} active sessions tracked for the Systems IT portal
                   </p>
                 </div>
               </div>

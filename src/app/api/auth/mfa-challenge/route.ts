@@ -10,7 +10,6 @@ import {
   getCookieDomain,
   getSessionCookieName,
 } from "@/lib/auth/session";
-import { getSubdomainUrl } from "@/lib/routing";
 import { logAuditEvent } from "@/lib/auth/audit";
 import { resolveUserHomeDashboard } from "@/lib/auth/workspace-routing";
 
@@ -109,33 +108,19 @@ export async function POST(req: NextRequest) {
     const isOpsHost = host.startsWith("ops.") || host.includes("ops.dextaafrica") || host.includes("ops.localhost");
 
     const dept = ((user as any).department || "").toUpperCase();
-    const isSuperAdmin = user.role === "SUPER_ADMIN";
-    const isLocal = host.includes("localhost") || host.includes("127.0.0.1");
-    const port = host.split(":")[1] ? `:${host.split(":")[1]}` : "";
-
-    if (isAdminHost && !isSuperAdmin && dept !== "IT") {
-      const targetUrl = getSubdomainUrl("ops", "/login", host);
+    if (isAdminHost && dept !== "IT") {
       return NextResponse.json(
         {
-          error: "This account belongs to the Operations workspace. Please sign in through the Operations Desk.",
-          code: "WRONG_WORKSPACE",
-          targetWorkspace: "Operations",
-          targetUrl,
-          buttonText: "Open Operations Desk",
+          error: "This account is not authorized to sign in to this portal.",
         },
         { status: 403 }
       );
     }
 
-    if (isOpsHost && !isSuperAdmin && dept === "IT") {
-      const targetUrl = getSubdomainUrl("admin", "/login", host);
+    if (isOpsHost && dept === "IT") {
       return NextResponse.json(
         {
-          error: "This account belongs to the Systems IT workspace. Please sign in through the Systems Portal.",
-          code: "WRONG_WORKSPACE",
-          targetWorkspace: "Systems IT",
-          targetUrl,
-          buttonText: "Open Systems Portal",
+          error: "This account is not authorized to sign in to this portal.",
         },
         { status: 403 }
       );

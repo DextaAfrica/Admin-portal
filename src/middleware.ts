@@ -12,6 +12,14 @@ export function middleware(req: NextRequest) {
   const hostname = host.split(":")[0].toLowerCase();
   const isOpsHost = hostname.startsWith("ops.");
   const isAdminHost = hostname.startsWith("admin.");
+  const portalMode = (process.env.PORTAL_MODE || "").toLowerCase();
+
+  // Production Ops and Admin deployments use separate app processes and
+  // databases. Reject a host routed to the wrong deployment at the edge.
+  const localHealthProbe = pathname === "/api/health" && (hostname === "localhost" || hostname === "127.0.0.1");
+  if (!localHealthProbe && ((portalMode === "ops" && !isOpsHost) || (portalMode === "admin" && !isAdminHost))) {
+    return new NextResponse("Misdirected portal host", { status: 421 });
+  }
 
   const buildSubdomainRedirect = (subdomain: "ops" | "admin", subPath = "/") => {
     const isLocal = hostname.includes("localhost") || hostname === "127.0.0.1";
@@ -52,18 +60,12 @@ export function middleware(req: NextRequest) {
       return NextResponse.redirect(new URL(sub, req.url));
     }
 
-    // Admin Control Plane & Email campaigns are exclusive to admin.dextaafrica.com - redirect if requested on ops
+    // Admin security administration is not exposed from the Ops service.
     if (
-      pathname === "/marketing" ||
-      pathname.startsWith("/marketing/") ||
-      pathname === "/access-keys" ||
-      pathname.startsWith("/access-keys/") ||
-      pathname === "/it" ||
-      pathname.startsWith("/it/") ||
-      pathname === "/users" ||
-      pathname.startsWith("/users/")
+      pathname === "/it" || pathname.startsWith("/it/") ||
+      pathname === "/users" || pathname.startsWith("/users/")
     ) {
-      return NextResponse.redirect(buildSubdomainRedirect("admin", pathname));
+      return new NextResponse("Not found", { status: 404 });
     }
 
     // If already authenticated and hitting root, route to Operations Command dashboard

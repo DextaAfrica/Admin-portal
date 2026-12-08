@@ -42,6 +42,18 @@ export async function POST(req: NextRequest) {
       verificationToken,
     } = validationResult.data;
 
+    const portalMode = (process.env.PORTAL_MODE || "").toLowerCase();
+    const requestedDepartment = String(department || "Operations").toUpperCase();
+    if (
+      (portalMode === "admin" && requestedDepartment !== "IT") ||
+      (portalMode === "ops" && requestedDepartment === "IT")
+    ) {
+      return NextResponse.json(
+        { error: "This registration belongs to a different portal. Use the sign-in page for the correct organization workspace." },
+        { status: 403 }
+      );
+    }
+
     // 2. Email Uniqueness Check
     const normalizedEmail = email.toLowerCase().trim();
     const existingUser = await db.user.findUnique({
@@ -225,7 +237,7 @@ export async function POST(req: NextRequest) {
       recoveryCodes,
     });
 
-    // Set HTTP-Only Session Cookie with Cross-Subdomain SSO
+    // Set a host-only session cookie for this portal.
     const cookieDomain = getCookieDomain(req.headers.get("host"));
     res.cookies.set(getSessionCookieName(req.headers.get("host")), session.sessionToken, {
       httpOnly: true,
