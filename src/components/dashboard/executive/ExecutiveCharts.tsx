@@ -17,9 +17,9 @@ export function CashflowTrendChart({ data }: { data: CashflowPoint[] }) {
   const [hoveredIdx, setHoveredIdx] = React.useState<number | null>(null);
 
   const formatCompact = (val: number) => {
-    if (val >= 1_000_000) return `$${(val / 1_000_000).toFixed(1)}M`;
-    if (val >= 1_000) return `$${(val / 1_000).toFixed(0)}K`;
-    return `$${val.toLocaleString()}`;
+    if (val >= 1_000_000) return `₦${(val / 1_000_000).toFixed(1)}M`;
+    if (val >= 1_000) return `₦${(val / 1_000).toFixed(0)}K`;
+    return `₦${val.toLocaleString()}`;
   };
 
   if (!data || data.length === 0) {

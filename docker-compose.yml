@@ -14,16 +14,17 @@ services:
       - "${PORT:-3000}:3000"
     environment:
       - NODE_ENV=production
+      - PORTAL_MODE=${PORTAL_MODE:-admin}
       - PORT=3000
       - HOSTNAME=0.0.0.0
       - DATABASE_URL=${DATABASE_URL:-file:/app/prisma/admin_portal.db}
-      - APP_SECRET=${APP_SECRET:-dexta_africa_portal_super_secure_enterprise_secret_key_2026_xyz}
+      - APP_SECRET=${APP_SECRET:?APP_SECRET must be set}
       - PORTAL_NAME=${PORTAL_NAME:-Dexta Africa Operations Portal}
       - AUTO_MIGRATE=true
-      - AUTO_SEED=${AUTO_SEED:-true}
-      - INITIAL_ADMIN_EMAIL=${INITIAL_ADMIN_EMAIL:-admin@dextaafrica.com}
-      - INITIAL_ADMIN_PASSWORD=${INITIAL_ADMIN_PASSWORD:-AdminPassword2026!}
-      - INITIAL_ADMIN_NAME=${INITIAL_ADMIN_NAME:-Dexta Super Admin}
+      - AUTO_SEED=${AUTO_SEED:-false}
+      - INITIAL_ADMIN_EMAIL=${INITIAL_ADMIN_EMAIL:?INITIAL_ADMIN_EMAIL must be set}
+      - INITIAL_ADMIN_PASSWORD=${INITIAL_ADMIN_PASSWORD:?INITIAL_ADMIN_PASSWORD must be set}
+      - INITIAL_ADMIN_NAME=${INITIAL_ADMIN_NAME:?INITIAL_ADMIN_NAME must be set}
       # Local Email Service (Mailpit)
       - EMAIL_FROM=${EMAIL_FROM:-Dexta Operations <operations@dextaafrica.com>}
       - SMTP_HOST=${SMTP_HOST:-mailpit}
@@ -32,6 +33,9 @@ services:
       - SMTP_PASS=${SMTP_PASS:-}
       # Core Go Backend Proxy target
       - BACKEND_API_URL=${BACKEND_API_URL:-http://host.docker.internal:8080}
+      - BACKEND_JWT_SECRET=${BACKEND_JWT_SECRET:?BACKEND_JWT_SECRET must be set}
+      - BACKEND_SERVICE_MODULES=${BACKEND_SERVICE_MODULES:?BACKEND_SERVICE_MODULES must be set}
+      - BACKEND_ADMIN_EMAIL=${BACKEND_ADMIN_EMAIL:-}
     volumes:
       - dexta-sqlite-data:/app/prisma
       - dexta-uploads-data:/app/public/uploads

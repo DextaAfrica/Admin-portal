@@ -3198,7 +3198,7 @@ async function optimizeImageBeforeUpload(file: File): Promise<File> {
                     type="email"
                     value={testEmailAddress}
                     onChange={(e) => setTestEmailAddress(e.target.value)}
-                    placeholder="e.g. it.admin@dextaafrica.com"
+                    placeholder="e.g. systems-admin@dextaafrica.com"
                     className="flex-1 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1a1c24] px-3.5 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-red-500 focus:outline-none"
                   />
                   <Button

@@ -1,4 +1,5 @@
 const { PrismaClient } = require("@prisma/client");
+const bcrypt = require("bcryptjs");
 const prisma = new PrismaClient();
 
 async function run() {
@@ -21,20 +22,37 @@ async function run() {
     }
     console.log("✔ Created / verified " + count + " tables and indexes!");
 
-    // Verify IT Admin & Super Admin accounts
-    const hash = "$2a$10$tmASOhlWEzRPF55G2msYQ.b2zIacNFO3D9A/Su4pqgks5/rrxHZ7q";
+    // Bootstrap one account only, with portal-scoped credentials.
+    const portalMode = (process.env.PORTAL_MODE || "").toLowerCase();
+    const email = (process.env.INITIAL_ADMIN_EMAIL || "").trim().toLowerCase();
+    const password = process.env.INITIAL_ADMIN_PASSWORD || "";
+    const fullName = (process.env.INITIAL_ADMIN_NAME || "").trim();
+    if (!["ops", "admin"].includes(portalMode) || !email || !fullName || password.length < 14) {
+      throw new Error("Set PORTAL_MODE and unique initial administrator credentials (password must be at least 14 characters).");
+    }
+    const hash = await bcrypt.hash(password, 12);
+    const isOps = portalMode === "ops";
     await prisma.user.upsert({
-      where: { email: "it.admin@dextaafrica.com" },
-      update: { passwordHash: hash, twoFactorEnabled: false, status: "ACTIVE" },
+      where: { email },
+      update: {
+        role: "ADMIN",
+        department: isOps ? "OPERATIONS" : "IT",
+        primaryWorkspace: isOps ? "operations" : "systems",
+        assignedModules: JSON.stringify(isOps ? ["operations", "projects", "storage"] : ["systems", "users", "forms", "storage"]),
+        twoFactorEnabled: true,
+        status: "ACTIVE",
+      },
       create: {
-        id: "0946a672-28af-421a-aa97-925c6b8ff5e6",
-        email: "it.admin@dextaafrica.com",
-        fullName: "Systems IT Administrator",
+        id: require("crypto").randomUUID(),
+        email,
+        fullName,
         passwordHash: hash,
         role: "ADMIN",
-        department: "IT",
+        department: isOps ? "OPERATIONS" : "IT",
+        primaryWorkspace: isOps ? "operations" : "systems",
+        assignedModules: JSON.stringify(isOps ? ["operations", "projects", "storage"] : ["systems", "users", "forms", "storage"]),
         status: "ACTIVE",
-        twoFactorEnabled: false
+        twoFactorEnabled: true,
       }
     });
 

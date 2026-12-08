@@ -92,7 +92,7 @@ export function navigateToSubdomain(subdomain: PortalSubdomain, path = "/"): voi
 }
 
 /** Cross-portal navigation always lands on the destination portal's login. */
-export function navigateToSubdomainWithSso(subdomain: PortalSubdomain, next = "/dashboard"): void {
+export function navigateToPortalLogin(subdomain: PortalSubdomain, next = "/dashboard"): void {
   if (typeof window === "undefined") return;
   const target = new URL(getSubdomainUrl(subdomain, "/login"));
   if (next !== "/dashboard") target.searchParams.set("next", next);

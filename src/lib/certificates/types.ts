@@ -11,6 +11,7 @@ export interface CertificateFieldConfig {
   align: "left" | "center" | "right";
   bold?: boolean;
   uppercase?: boolean;
+  fontFamily?: "serif" | "sans" | "mono";
   qrSize?: number;
 }
 
@@ -46,7 +47,7 @@ export const DEFAULT_CERTIFICATE_FIELDS: CertificateFieldConfig[] = [
     id: "field-date",
     key: "issue_date",
     label: "Issue Date",
-    enabled: true,
+    enabled: false,
     xPercent: 25,
     yPercent: 80,
     fontSize: 14,
@@ -58,7 +59,7 @@ export const DEFAULT_CERTIFICATE_FIELDS: CertificateFieldConfig[] = [
     id: "field-code",
     key: "certificate_id",
     label: "Certificate ID",
-    enabled: true,
+    enabled: false,
     xPercent: 75,
     yPercent: 80,
     fontSize: 12,
@@ -70,7 +71,7 @@ export const DEFAULT_CERTIFICATE_FIELDS: CertificateFieldConfig[] = [
     id: "field-qr",
     key: "qr_code",
     label: "QR Verification Badge",
-    enabled: true,
+    enabled: false,
     xPercent: 88,
     yPercent: 82,
     fontSize: 12,

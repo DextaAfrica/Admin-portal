@@ -34,7 +34,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
-import { navigateToSubdomainWithSso } from "@/lib/routing";
+import { navigateToPortalLogin } from "@/lib/routing";
 import { DextaLogo } from "@/components/ui/DextaLogo";
 import { evaluatePasswordStrength } from "@/lib/auth/validation";
 import {
@@ -633,11 +633,11 @@ export function EnterpriseProfileWizard({
     const targetRoute = createdUser?.redirectUrl;
     if (targetRoute && typeof targetRoute === "string") {
       if (portalType === "operations" || (createdUser?.department || department) !== "IT") {
-        navigateToSubdomainWithSso("ops", targetRoute);
+        navigateToPortalLogin("ops", targetRoute);
         return;
       }
       if (portalType === "systems" || (createdUser?.department || department) === "IT") {
-        navigateToSubdomainWithSso("admin", targetRoute);
+        navigateToPortalLogin("admin", targetRoute);
         return;
       }
       router.push(targetRoute);
@@ -646,10 +646,10 @@ export function EnterpriseProfileWizard({
     }
 
     if (portalType === "operations" || department === "OPERATIONS") {
-      navigateToSubdomainWithSso("ops", "/dashboard?tab=operations");
+      navigateToPortalLogin("ops", "/dashboard?tab=operations");
       return;
     } else if (portalType === "systems" || department === "IT") {
-      navigateToSubdomainWithSso("admin", "/dashboard?tab=systems");
+      navigateToPortalLogin("admin", "/dashboard?tab=systems");
       return;
     }
 

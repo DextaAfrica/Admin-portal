@@ -30,11 +30,24 @@ export function resolveDefaultWorkspaceAndModules(input: {
   assignedModules: string;
   positionTier: string;
   roleBlueprint: string;
+  permissionsJSON: string;
 } {
-  const explicitBp =
+  const explicitBpCandidate =
     input.roleBlueprint && input.roleBlueprint in ROLE_BLUEPRINTS
       ? ROLE_BLUEPRINTS[input.roleBlueprint as RoleBlueprintId]
       : null;
+  const normDept = (value?: string | null) => {
+    const v = (value || "").toUpperCase().replace(/[ _-]+/g, " ").trim();
+    if (["HR", "HUMAN RESOURCES", "PEOPLE"].includes(v)) return "HR";
+    if (["FINANCE", "ACCOUNTS", "ACCOUNTING"].includes(v)) return "FINANCE";
+    if (["IT", "IT GOVERNANCE", "TECHNOLOGY"].includes(v)) return "IT";
+    if (["ENGINEERING", "ARCHITECTURE", "PROJECTS"].includes(v)) return "PROJECTS";
+    if (["SALES", "COMMERCIAL"].includes(v)) return "COMMERCIAL";
+    return v;
+  };
+  const explicitBp = explicitBpCandidate && normDept(explicitBpCandidate.department) === normDept(input.department)
+    ? explicitBpCandidate
+    : null;
 
   const caps = explicitBp
     ? { blueprint: explicitBp }
@@ -46,7 +59,7 @@ export function resolveDefaultWorkspaceAndModules(input: {
         primaryWorkspace: input.primaryWorkspace,
       });
 
-  const workspace = input.primaryWorkspace?.toLowerCase().trim() || caps.blueprint.primaryWorkspace;
+  const workspace = caps.blueprint.primaryWorkspace;
   const modules =
     Array.isArray(input.assignedModules) && input.assignedModules.length > 0
       ? input.assignedModules
@@ -57,6 +70,7 @@ export function resolveDefaultWorkspaceAndModules(input: {
     assignedModules: JSON.stringify(modules),
     positionTier: caps.blueprint.positionTier,
     roleBlueprint: caps.blueprint.id,
+    permissionsJSON: JSON.stringify(caps.blueprint.permissions),
   };
 }
 

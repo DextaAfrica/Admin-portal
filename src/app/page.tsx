@@ -18,7 +18,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { DextaLogo } from "@/components/ui/DextaLogo";
-import { navigateToSubdomainWithSso } from "@/lib/routing";
+import { navigateToPortalLogin } from "@/lib/routing";
 import { cn } from "@/lib/utils";
 
 interface ShowcaseSlide {
@@ -152,7 +152,7 @@ export default function LandingPage() {
             {/* Single Primary Action: Sign In */}
             <button
               type="button"
-              onClick={() => navigateToSubdomainWithSso("ops", "/dashboard")}
+              onClick={() => navigateToPortalLogin("ops", "/dashboard")}
               className="h-10 rounded-xl px-5 sm:px-6 text-xs sm:text-sm font-bold flex items-center gap-2 cursor-pointer bg-gradient-to-r from-[#ED2618] to-[#d01f12] text-white shadow-md shadow-red-500/20 hover:shadow-lg hover:shadow-red-500/35 hover:scale-[1.02] active:scale-[0.98] transition-all"
             >
               <span>Sign In</span>
@@ -188,7 +188,7 @@ export default function LandingPage() {
             <div className="pt-2 flex flex-col sm:flex-row items-start sm:items-center gap-4">
               <button
                 type="button"
-                onClick={() => navigateToSubdomainWithSso("ops", "/dashboard")}
+                onClick={() => navigateToPortalLogin("ops", "/dashboard")}
                 className="btn-crimson-exec h-12 px-7 rounded-xl text-sm font-bold flex items-center gap-2.5 shadow-lg shadow-red-500/25 hover:shadow-red-500/40 hover:scale-[1.01] cursor-pointer transition-all active:scale-[0.98]"
               >
                 <Building2 className="h-4 w-4" />
@@ -198,7 +198,7 @@ export default function LandingPage() {
 
               <button
                 type="button"
-                onClick={() => navigateToSubdomainWithSso("admin", "/dashboard")}
+                onClick={() => navigateToPortalLogin("admin", "/dashboard")}
                 className="group h-12 px-5 sm:px-6 rounded-xl text-sm font-semibold flex items-center gap-2 border border-slate-300/80 dark:border-white/15 bg-white/70 dark:bg-white/[0.04] backdrop-blur-md text-slate-700 dark:text-slate-200 shadow-2xs hover:border-slate-400 dark:hover:border-white/30 hover:bg-slate-100/90 dark:hover:bg-white/[0.08] hover:text-slate-950 dark:hover:text-white hover:shadow-md hover:-translate-y-0.5 active:scale-[0.97] active:translate-y-0 transition-all duration-200 cursor-pointer"
               >
                 <ShieldCheck className="h-4 w-4 text-slate-500 dark:text-slate-400 group-hover:text-[#ED2618] transition-colors" />
@@ -431,14 +431,14 @@ export default function LandingPage() {
           <div className="flex items-center gap-6">
             <button
               type="button"
-              onClick={() => navigateToSubdomainWithSso("ops", "/dashboard")}
+              onClick={() => navigateToPortalLogin("ops", "/dashboard")}
               className="text-slate-600 dark:text-slate-400 hover:text-[#ED2618] transition-colors cursor-pointer"
             >
               Operations Desk
             </button>
             <button
               type="button"
-              onClick={() => navigateToSubdomainWithSso("admin", "/dashboard")}
+              onClick={() => navigateToPortalLogin("admin", "/dashboard")}
               className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
             >
               Systems IT

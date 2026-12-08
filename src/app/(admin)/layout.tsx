@@ -1,5 +1,4 @@
 import { getCurrentSession } from "@/lib/auth/session";
-import { getSubdomainUrl } from "@/lib/routing";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { Sidebar } from "@/components/layout/Sidebar";
@@ -27,20 +26,14 @@ export default async function AdminLayout({
   const isOpsHost = host.startsWith("ops.") || host.includes("ops.dextaafrica") || host.includes("ops.dextafrica") || host.includes("ops.localhost");
 
   const dept = (user.department || "").toUpperCase();
-  const isSuperAdmin = user.role === "SUPER_ADMIN";
 
-  // 1. Operations account on Systems IT subdomain -> automatically redirect to Operations Fleet Desk
-  if (isAdminHost && !isSuperAdmin && dept !== "IT") {
-    const opsBase = getSubdomainUrl("ops", "", host);
-
-    redirect(`${opsBase}/login`);
+  // Keep each deployment restricted to its own portal identity.
+  if (isAdminHost && dept !== "IT") {
+    redirect("/login");
   }
 
-  // 2. Systems IT account on Operations subdomain -> automatically redirect to Systems IT Console
-  if (isOpsHost && !isSuperAdmin && dept === "IT") {
-    const adminBase = getSubdomainUrl("admin", "", host);
-
-    redirect(`${adminBase}/login`);
+  if (isOpsHost && dept === "IT") {
+    redirect("/login");
   }
 
   return (

@@ -4,7 +4,7 @@ import { getCurrentSession } from "@/lib/auth/session";
 import { logAuditEvent } from "@/lib/auth/audit";
 import { sendEmail } from "@/lib/email/dispatcher";
 import { backendApi } from "@/lib/backend-api";
-import { ItProvisionUserSchema } from "@/lib/validation/schemas";
+import { ItProvisionUserSchema, OpsProvisionUserSchema } from "@/lib/validation/schemas";
 import { getSubdomainUrl } from "@/lib/routing";
 import { resolveDefaultWorkspaceAndModules, resolveUserHomeDashboard, describeWorkspaceLabel } from "@/lib/auth/workspace-routing";
 import bcrypt from "bcryptjs";
@@ -13,8 +13,12 @@ export const dynamic = "force-dynamic";
 
 const db = prisma as any;
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const isOpsMode = (process.env.PORTAL_MODE || req.headers.get("host") || "").toLowerCase().startsWith("ops");
+    if (isOpsMode !== req.nextUrl.pathname.startsWith("/api/ops/")) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
     const { user } = await getCurrentSession();
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -22,9 +26,10 @@ export async function GET() {
 
     const userRole = (user.role || "").toUpperCase();
     const userDept = (user.department || "").toUpperCase();
-    if (userRole !== "SUPER_ADMIN" && userDept !== "IT" && userDept !== "EXECUTIVE") {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    const canProvision = isOpsMode
+      ? userDept !== "IT" && ["ADMIN", "OPERATIONS", "SUPER_ADMIN"].includes(userRole)
+      : userDept === "IT" && ["ADMIN", "SUPER_ADMIN"].includes(userRole);
+    if (!canProvision) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const users = await prisma.user.findMany({
       where: {
@@ -65,6 +70,10 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
+    const isOpsMode = (process.env.PORTAL_MODE || req.headers.get("host") || "").toLowerCase().startsWith("ops");
+    if (isOpsMode !== req.nextUrl.pathname.startsWith("/api/ops/")) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
 
     // 1. Authorization: Authenticated IT Administrator / Super Admin / Executive Session
     const { user } = await getCurrentSession();
@@ -76,21 +85,19 @@ export async function POST(req: NextRequest) {
 
     const userRole = (user?.role || "").toUpperCase();
     const userDept = (user?.department || "").toUpperCase();
-    const isAuthorized =
-      isMasterKey ||
-      userRole === "SUPER_ADMIN" ||
-      userDept === "IT" ||
-      userDept === "EXECUTIVE";
+    const isAuthorized = isOpsMode
+      ? Boolean(user) && userDept !== "IT" && ["ADMIN", "OPERATIONS", "SUPER_ADMIN"].includes(userRole)
+      : (isMasterKey || (userDept === "IT" && ["ADMIN", "SUPER_ADMIN"].includes(userRole)));
 
     if (!isAuthorized) {
       return NextResponse.json(
-        { error: "Access Denied: Account provisioning is restricted to Systems IT Command & Executive Directorate." },
+        { error: "Account provisioning is restricted to this portal's administrators." },
         { status: 403 }
       );
     }
 
     // 2. Validate Provisioning Payload
-    const parsed = ItProvisionUserSchema.safeParse(body);
+    const parsed = (isOpsMode ? OpsProvisionUserSchema : ItProvisionUserSchema).safeParse(body);
     if (!parsed.success) {
       const firstError = parsed.error.issues?.[0]?.message || "Validation failed";
       return NextResponse.json(
@@ -102,8 +109,8 @@ export async function POST(req: NextRequest) {
     const {
       fullName,
       email,
-      targetDomain = "ops.dextaafrica.org",
-      department = "OPERATIONS",
+      targetDomain = "admin.dextafrica.org",
+      department = "IT",
       role = "ADMIN",
       seniorityLevel = "SENIOR",
       jobTitle,
@@ -163,10 +170,12 @@ export async function POST(req: NextRequest) {
         email: normalizedEmail,
         fullName: fullName.trim(),
         passwordHash,
-        department: (department || "OPERATIONS").toUpperCase(),
+        department: isOpsMode ? department : "IT",
         role: role || "ADMIN",
+        roleBlueprint: resolvedWorkspace.roleBlueprint,
+        permissionsJSON: resolvedWorkspace.permissionsJSON,
         seniorityLevel: (seniorityLevel || "SENIOR").toUpperCase(),
-        jobTitle: jobTitle ? jobTitle.trim() : "Operations Manager",
+        jobTitle: jobTitle ? jobTitle.trim() : "Systems IT Administrator",
         phone: phone ? phone.trim() : "+234 800 000 0000",
         primaryWorkspace: resolvedWorkspace.primaryWorkspace,
         assignedModules: resolvedWorkspace.assignedModules,
@@ -180,15 +189,15 @@ export async function POST(req: NextRequest) {
     // 6. Link or Create EmployeeProfile in HR Records
     try {
       const empCount = await db.employeeProfile.count();
-      const deptPrefix = (department || "OPERATIONS").slice(0, 3).toUpperCase();
+      const deptPrefix = "IT";
       const empNumber = `DXT-${deptPrefix}-${String(empCount + 101).padStart(3, "0")}`;
 
       await db.employeeProfile.upsert({
         where: { workEmail: normalizedEmail },
         update: {
           userId: newUser.id,
-          department: (department || "OPERATIONS").toUpperCase(),
-          jobTitle: jobTitle || "Operations Manager",
+          department: isOpsMode ? department : "IT",
+          jobTitle: jobTitle || "Systems IT Administrator",
           phone: phone || "+234 800 000 0000",
         },
         create: {
@@ -197,8 +206,8 @@ export async function POST(req: NextRequest) {
           fullName: fullName.trim(),
           workEmail: normalizedEmail,
           phone: phone || "+234 800 000 0000",
-          department: (department || "OPERATIONS").toUpperCase(),
-          jobTitle: jobTitle || "Operations Manager",
+          department: isOpsMode ? department : "IT",
+          jobTitle: jobTitle || "Systems IT Administrator",
           employmentType: "FULL_TIME",
           status: "ACTIVE",
           startDate: new Date(),
@@ -257,7 +266,7 @@ export async function POST(req: NextRequest) {
 
     // 9. Construct Subdomain Activation URL
     const host = req.headers.get("host") || "";
-    const targetSub = targetDomain.startsWith("ops") ? "ops" : targetDomain.startsWith("admin") ? "admin" : "root";
+    const targetSub = isOpsMode ? "ops" : "admin";
     const activationPath = `/register?action=activate&email=${encodeURIComponent(normalizedEmail)}&key=${encodeURIComponent(activationKey)}`;
     const activationUrl = getSubdomainUrl(targetSub, activationPath, host);
 
@@ -265,13 +274,13 @@ export async function POST(req: NextRequest) {
     if (sendWelcomeEmail) {
       await sendEmail({
         to: normalizedEmail,
-        subject: `Welcome to Dexta Africa - Your ${targetDomain === "ops.dextaafrica.org" ? "Operations" : "Workspace"} Profile Activation Key`,
+        subject: `Welcome to Dexta Africa - ${isOpsMode ? "Operations" : "Systems IT"} Profile Activation Key`,
         html: `
           <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 36px 32px; border: 1px solid #e4e4e7; border-radius: 16px; background: #ffffff; color: #09090b;">
             <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #f4f4f5; padding-bottom: 20px; margin-bottom: 24px;">
               <div>
                 <span style="font-size: 24px; font-weight: 900; letter-spacing: -0.5px; color: #09090b;">De<span style="color: #ED2618;">x</span>ta</span>
-                <span style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; color: #71717a; margin-left: 10px;">IT Governance Command</span>
+                  <span style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; color: #71717a; margin-left: 10px;">${isOpsMode ? "Operations" : "Systems IT"} Command</span>
               </div>
               <span style="display: inline-block; padding: 4px 12px; background: #fee2e2; color: #ED2618; font-size: 11px; font-weight: 800; border-radius: 9999px;">
                 ${targetDomain}

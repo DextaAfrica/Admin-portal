@@ -9,14 +9,15 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 /**
- * Formats a currency amount into standard financial format ($1,250,000).
+ * Formats a currency amount into standard Naira financial format (₦1,250,000).
  */
-export function formatCurrency(amount: number | string | null | undefined, currency = "USD"): string {
+export function formatCurrency(amount: number | string | null | undefined, currency = "NGN"): string {
   const num = typeof amount === "number" ? amount : parseFloat(String(amount || 0));
-  if (isNaN(num)) return "$0";
-  return new Intl.NumberFormat("en-US", {
+  const upper = currency.toUpperCase();
+  if (isNaN(num)) return upper === "USD" ? "$0" : "₦0";
+  return new Intl.NumberFormat(upper === "USD" ? "en-US" : "en-NG", {
     style: "currency",
-    currency: currency.toUpperCase() === "USD" ? "USD" : currency.toUpperCase() === "NGN" ? "NGN" : "USD",
+    currency: upper === "USD" ? "USD" : "NGN",
     maximumFractionDigits: 0,
   }).format(num);
 }

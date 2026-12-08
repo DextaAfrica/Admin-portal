@@ -123,11 +123,21 @@ export async function generateCertificatePdf({
     page.drawImage(embeddedImage, { x: 0, y: 0, width, height });
   }
 
-  const { width, height } = page.getSize();
-  const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
-  const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const cropBox = page.getCropBox ? page.getCropBox() : null;
+  const pageSize = page.getSize();
+  const originX = cropBox ? cropBox.x : 0;
+  const originY = cropBox ? cropBox.y : 0;
+  const width = cropBox ? cropBox.width : pageSize.width;
+  const height = cropBox ? cropBox.height : pageSize.height;
 
-  // Scale factor relative to 1200px design canvas
+  const fontSans = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  const fontSansBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const fontSerif = await pdfDoc.embedFont(StandardFonts.TimesRoman);
+  const fontSerifBold = await pdfDoc.embedFont(StandardFonts.TimesRomanBold);
+  const fontMono = await pdfDoc.embedFont(StandardFonts.Courier);
+  const fontMonoBold = await pdfDoc.embedFont(StandardFonts.CourierBold);
+
+  // Scale factor relative to design canvas width
   const scale = width / (canvasWidth || 1200);
 
   for (const field of fields) {
@@ -143,8 +153,8 @@ export async function generateCertificatePdf({
       const qrBase64 = qrDataUrl.split(",")[1];
       const qrImage = await pdfDoc.embedPng(Buffer.from(qrBase64, "base64"));
       const size = (field.qrSize || 78) * scale;
-      const x = (field.xPercent / 100) * width - size / 2;
-      const y = height - (field.yPercent / 100) * height - size / 2;
+      const x = originX + (field.xPercent / 100) * width - size / 2;
+      const y = originY + height - (field.yPercent / 100) * height - size / 2;
       page.drawImage(qrImage, { x, y, width: size, height: size });
       continue;
     }
@@ -158,7 +168,19 @@ export async function generateCertificatePdf({
     if (!text) continue;
     if (field.uppercase) text = text.toUpperCase();
 
-    const font = field.bold ? fontBold : fontRegular;
+    const family = field.fontFamily || (field.key === "participant_name" ? "serif" : "sans");
+    const font =
+      family === "serif"
+        ? field.bold
+          ? fontSerifBold
+          : fontSerif
+        : family === "mono"
+          ? field.bold
+            ? fontMonoBold
+            : fontMono
+          : field.bold
+            ? fontSansBold
+            : fontSans;
     let fontSize = (field.fontSize || 24) * scale;
 
     // Auto-fit long participant names so they never overflow the certificate margins
@@ -169,12 +191,12 @@ export async function generateCertificatePdf({
       textWidth = font.widthOfTextAtSize(text, fontSize);
     }
 
-    const anchorX = (field.xPercent / 100) * width;
+    const anchorX = originX + (field.xPercent / 100) * width;
     let drawX = anchorX;
     if (field.align === "center") drawX = anchorX - textWidth / 2;
     else if (field.align === "right") drawX = anchorX - textWidth;
 
-    const drawY = height - (field.yPercent / 100) * height - fontSize * 0.35;
+    const drawY = originY + height - (field.yPercent / 100) * height - fontSize * 0.35;
 
     page.drawText(text, {
       x: drawX,

@@ -4,6 +4,7 @@
  * Guarantees that all required tables and columns exist in SQLite.
  */
 const { PrismaClient } = require("@prisma/client");
+const bcrypt = require("bcryptjs");
 const prisma = new PrismaClient();
 
 async function ensureSchema() {
@@ -355,42 +356,43 @@ async function ensureSchema() {
     `);
     await prisma.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS "ProductionReleaseRequest_ticketNumber_key" ON "ProductionReleaseRequest"("ticketNumber");`);
 
-    // Initial Admin Provisioning if database has zero users
+    // Bootstrap exactly one portal-scoped administrator with operator-provided
+    // credentials. Never install a known or shared default password.
     const userCount = await prisma.user.count();
     if (userCount === 0) {
-      const defaultHash = "$2a$10$tmASOhlWEzRPF55G2msYQ.b2zIacNFO3D9A/Su4pqgks5/rrxHZ7q"; // Admin@Dexta2026!
+      const portalMode = (process.env.PORTAL_MODE || "").toLowerCase();
+      const email = (process.env.INITIAL_ADMIN_EMAIL || "").trim().toLowerCase();
+      const password = process.env.INITIAL_ADMIN_PASSWORD || "";
+      const fullName = (process.env.INITIAL_ADMIN_NAME || "").trim();
+      if (!["ops", "admin"].includes(portalMode)) {
+        throw new Error("PORTAL_MODE must be set to ops or admin before creating the initial account.");
+      }
+      if (!email || !fullName || password.length < 14) {
+        throw new Error("Set a unique INITIAL_ADMIN_EMAIL, INITIAL_ADMIN_NAME, and INITIAL_ADMIN_PASSWORD (at least 14 characters) for this portal.");
+      }
+      const isOps = portalMode === "ops";
       await prisma.user.create({
         data: {
-          id: "0946a672-28af-421a-aa97-925c6b8ff5e6",
-          email: "it.admin@dextaafrica.com",
-          fullName: "Systems IT Administrator",
-          passwordHash: defaultHash,
+          id: require("crypto").randomUUID(),
+          email,
+          fullName,
+          passwordHash: await bcrypt.hash(password, 12),
           role: "ADMIN",
-          department: "IT",
+          department: isOps ? "OPERATIONS" : "IT",
+          primaryWorkspace: isOps ? "operations" : "systems",
+          assignedModules: JSON.stringify(isOps ? ["operations", "projects", "storage"] : ["systems", "users", "forms", "storage"]),
           status: "ACTIVE",
-          twoFactorEnabled: false,
-          mustChangePassword: false,
+          twoFactorEnabled: true,
+          mustChangePassword: true,
         },
       });
-      await prisma.user.create({
-        data: {
-          id: "518a7337-2cb8-4b4f-a6f2-c099cb551237",
-          email: "admin@dextaafrica.com",
-          fullName: "Dexta Super Admin",
-          passwordHash: defaultHash,
-          role: "SUPER_ADMIN",
-          department: "EXECUTIVE",
-          status: "ACTIVE",
-          twoFactorEnabled: false,
-          mustChangePassword: false,
-        },
-      });
-      console.log("✔ [Schema] Initial admin users auto-provisioned.");
+      console.log(`✔ [Schema] Initial ${portalMode} administrator provisioned.`);
     }
 
     console.log("✔ [Schema] Database schema validated and in sync.");
   } catch (err) {
     console.error("⚠️  [Schema] Warning: Schema guardian encountered an error:", err.message);
+    process.exitCode = 1;
   } finally {
     await prisma.$disconnect();
   }

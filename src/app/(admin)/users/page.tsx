@@ -43,12 +43,12 @@ export default function UsersPage() {
   const [fullName, setFullName] = React.useState("");
   const [phone, setPhone] = React.useState("");
   const [password, setPassword] = React.useState("");
-  const [role, setRole] = React.useState("ADMIN");
-  const [department, setDepartment] = React.useState("OPERATIONS");
+  const [role, setRole] = React.useState("STAFF");
+  const [department, setDepartment] = React.useState("IT");
   const [seniorityLevel, setSeniorityLevel] = React.useState("SENIOR");
   const [jobTitle, setJobTitle] = React.useState("");
-  const [primaryWorkspace, setPrimaryWorkspace] = React.useState("crm");
-  const [selectedModules, setSelectedModules] = React.useState<string[]>(["crm", "forms", "storage"]);
+  const [primaryWorkspace, setPrimaryWorkspace] = React.useState("systems");
+  const [selectedModules, setSelectedModules] = React.useState<string[]>(["systems", "users", "forms", "storage"]);
 
   const generateRandomPassword = React.useCallback(() => {
     const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*";
@@ -122,13 +122,9 @@ export default function UsersPage() {
       });
       const data = await res.json();
       if (res.ok) {
-        const portalHint =
-          primaryWorkspace === "systems"
-            ? "admin.dextaafrica.com/login"
-            : "ops.dextaafrica.com/login";
         toastSuccess(
           "Staff Account Provisioned",
-          `${fullName} has been created for ${primaryWorkspace.toUpperCase()} workspace. Sign in at ${portalHint}.`
+          `${fullName} has been created for the Systems IT workspace. Sign in at admin.dextaafrica.com/login.`
         );
         setIsAddOpen(false);
         setEmail("");
@@ -218,7 +214,7 @@ export default function UsersPage() {
               href="/dashboard"
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#ED2618] hover:bg-red-700 text-white text-xs font-bold transition-all shadow-sm"
             >
-              <span>Return to Your Operations Dashboard &rarr;</span>
+              <span>Return to your Systems IT dashboard &rarr;</span>
             </a>
           </div>
         </div>
@@ -429,13 +425,7 @@ export default function UsersPage() {
                 onChange={(e) => setDepartment(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] px-3 py-2 text-xs text-slate-900 dark:text-white"
               >
-                <option value="OPERATIONS">Operations &amp; Logistics</option>
-                <option value="FINANCE">Finance &amp; Treasury</option>
-                <option value="HR">People &amp; Culture (HR)</option>
                 <option value="IT">Systems IT Directorate</option>
-                <option value="ENGINEERING">Civil &amp; Marine Engineering</option>
-                <option value="ARCHITECTURE">Architecture &amp; Design</option>
-                <option value="EXECUTIVE">Executive Directorate</option>
               </select>
             </div>
 
@@ -449,7 +439,6 @@ export default function UsersPage() {
                 className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] px-3 py-2 text-xs text-slate-900 dark:text-white"
               >
                 <option value="SENIOR">Senior Lead (Full Approval Authority)</option>
-                <option value="EXECUTIVE">Executive Tier (Sovereign Authority)</option>
                 <option value="MID">Mid-Level Specialist (Execution &amp; Requisition)</option>
                 <option value="JUNIOR">Staff Associate (Task Execution)</option>
               </select>
@@ -462,7 +451,7 @@ export default function UsersPage() {
             </label>
             <Input
               type="text"
-              placeholder="e.g. Senior Logistics Lead / Treasury Officer"
+              placeholder="e.g. Systems Administrator / Security Analyst"
               value={jobTitle}
               onChange={(e) => setJobTitle(e.target.value)}
             />
@@ -478,7 +467,6 @@ export default function UsersPage() {
               className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] px-3.5 py-2.5 text-xs text-slate-900 dark:text-white"
             >
               <option value="ADMIN">Administrator (Scoped Workspace Access)</option>
-              <option value="SUPER_ADMIN">Super Administrator (Cross-Directorate Executive Access)</option>
               <option value="AUDITOR">Auditor (View-Only Compliance Access)</option>
             </select>
           </div>
@@ -514,11 +502,6 @@ export default function UsersPage() {
               }}
               className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] px-3 py-2 text-xs font-semibold text-slate-900 dark:text-white"
             >
-              <option value="crm">Dexta CRM Sales Desk (Isolated Client &amp; Deal Pipeline)</option>
-              <option value="clan">Dexta Clan Academy Desk (Cohorts &amp; Admissions)</option>
-              <option value="operations">Operations &amp; Projects Desk</option>
-              <option value="finance">Finance &amp; Treasury Desk</option>
-              <option value="hr">People &amp; HR Desk</option>
               <option value="systems">Systems IT Command</option>
             </select>
 
@@ -527,7 +510,7 @@ export default function UsersPage() {
                 Allowed Modules for this Account:
               </span>
               <div className="flex flex-wrap gap-1.5">
-                {["crm", "clan", "forms", "campaigns", "storage", "projects", "reports", "users"].map((mod) => {
+                {["systems", "forms", "storage", "users"].map((mod) => {
                   const active = selectedModules.includes(mod);
                   return (
                     <button

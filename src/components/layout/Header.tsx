@@ -15,11 +15,8 @@ import {
   Menu,
   LogOut,
   ShieldAlert,
-  Globe,
-  Building2,
   ShieldCheck,
   User,
-  ExternalLink,
   Edit3,
   Camera,
   Phone,
@@ -32,7 +29,7 @@ import { Modal } from "../ui/Modal";
 import { useToast } from "../ui/Toast";
 import { CommandPalette } from "./CommandPalette";
 import { NotificationCenter } from "./NotificationCenter";
-import { navigateToSubdomain, navigateToSubdomainWithSso } from "@/lib/routing";
+import { navigateToSubdomain } from "@/lib/routing";
 
 const PAGE_LABELS: Record<string, string> = {
   dashboard: "Dashboard Overview",
@@ -81,7 +78,6 @@ export function Header({
   const [mounted, setMounted] = React.useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = React.useState(false);
   const [signOutModalOpen, setSignOutModalOpen] = React.useState(false);
-  const [workspaceSwitchModalOpen, setWorkspaceSwitchModalOpen] = React.useState(false);
   const { success: toastSuccess, error: toastError } = useToast();
   const [userProfileModalOpen, setUserProfileModalOpen] = React.useState(false);
   const [editProfileModalOpen, setEditProfileModalOpen] = React.useState(false);
@@ -276,17 +272,6 @@ export function Header({
             <Search className="h-4 w-4" />
           </button>
 
-          {/* Workspace & Portal Switcher Modal Trigger (Super Admin & Executive Only) */}
-          {(user?.role === "SUPER_ADMIN" || user?.department?.toUpperCase() === "EXECUTIVE") && (
-            <button
-              type="button"
-              onClick={() => setWorkspaceSwitchModalOpen(true)}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200/80 dark:border-white/10 text-slate-600 hover:text-[#ED2618] hover:border-[#ED2618]/30 dark:text-slate-300 dark:hover:text-white dark:hover:border-white/20 transition-all cursor-pointer"
-              title="Switch Workspace Portal"
-            >
-              <Globe className="h-4 w-4" />
-            </button>
-          )}
 
           {/* Automated Notification Hub */}
           <NotificationCenter />
@@ -390,89 +375,12 @@ export function Header({
         </div>
       </Modal>
 
-      {/* Workspace & Portal Quick Switcher Modal */}
-      <Modal
-        isOpen={workspaceSwitchModalOpen}
-        onClose={() => setWorkspaceSwitchModalOpen(false)}
-        title="Switch Workspace Portal"
-        description="Jump seamlessly between Dexta Africa specialized subdomains and command consoles."
-        maxWidth="md"
-      >
-        <div className="space-y-3">
-          <button
-            type="button"
-            onClick={() => {
-              setWorkspaceSwitchModalOpen(false);
-              navigateToSubdomainWithSso("ops", "/dashboard");
-            }}
-            className="w-full flex items-center justify-between p-3.5 rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50 dark:bg-white/[0.03] hover:border-[#ED2618]/60 hover:bg-red-50/20 transition-all text-left group cursor-pointer"
-          >
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-red-500/10 text-[#ED2618]">
-                <Building2 className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-[#ED2618] transition-colors">
-                  Operations Command Desk
-                </p>
-                <p className="text-[11px] text-slate-500 font-mono">ops.dextaafrica.org</p>
-              </div>
-            </div>
-            <ExternalLink className="h-4 w-4 text-slate-400 group-hover:text-[#ED2618] transition-colors" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setWorkspaceSwitchModalOpen(false);
-              navigateToSubdomainWithSso("admin", "/dashboard");
-            }}
-            className="w-full flex items-center justify-between p-3.5 rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50 dark:bg-white/[0.03] hover:border-[#ED2618]/60 hover:bg-red-50/20 transition-all text-left group cursor-pointer"
-          >
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-red-500/10 text-[#ED2618]">
-                <ShieldCheck className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-[#ED2618] transition-colors">
-                  Systems &amp; IT Command
-                </p>
-                <p className="text-[11px] text-slate-500 font-mono">admin.dextaafrica.org</p>
-              </div>
-            </div>
-            <ExternalLink className="h-4 w-4 text-slate-400 group-hover:text-[#ED2618] transition-colors" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setWorkspaceSwitchModalOpen(false);
-              navigateToSubdomainWithSso("root", "/dashboard");
-            }}
-            className="w-full flex items-center justify-between p-3.5 rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50 dark:bg-white/[0.03] hover:border-[#ED2618]/60 hover:bg-red-50/20 transition-all text-left group cursor-pointer"
-          >
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-slate-300">
-                <Globe className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-[#ED2618] transition-colors">
-                  Dexta Africa Unified Gateway
-                </p>
-                <p className="text-[11px] text-slate-500 font-mono">dextaafrica.org</p>
-              </div>
-            </div>
-            <ExternalLink className="h-4 w-4 text-slate-400 group-hover:text-[#ED2618] transition-colors" />
-          </button>
-        </div>
-      </Modal>
-
       {/* Executive Facebook-Style User Profile & Quick Action Modal */}
       <Modal
         isOpen={userProfileModalOpen}
         onClose={() => setUserProfileModalOpen(false)}
         title="Workspace Identity & Profile"
-        description="Your personal identity card across Dexta Africa infrastructure command centers."
+        description="Your identity and security settings for this portal."
         maxWidth="2xl"
         footer={
           <div className="flex items-center justify-between w-full">
@@ -620,29 +528,7 @@ export function Header({
               <ChevronRight className="h-4 w-4 text-slate-400 group-hover:text-[#ED2618]" />
             </Link>
 
-            {(user?.role === "SUPER_ADMIN" || user?.department?.toUpperCase() === "EXECUTIVE") && (
-              <button
-                type="button"
-                onClick={() => {
-                  setUserProfileModalOpen(false);
-                  setWorkspaceSwitchModalOpen(true);
-                }}
-                className="w-full flex items-center justify-between p-3 rounded-xl border border-slate-200/80 dark:border-white/10 hover:border-[#ED2618]/50 hover:bg-red-50/20 transition-all text-left group cursor-pointer"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-500/15 text-blue-600">
-                    <Building2 className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <p className="font-bold text-slate-900 dark:text-white group-hover:text-[#ED2618] transition-colors">
-                      Switch Workspace Portal
-                    </p>
-                    <p className="text-[11px] text-slate-400">Navigate to Operations, Systems IT, or Executive Suite.</p>
-                  </div>
-                </div>
-                <ChevronRight className="h-4 w-4 text-slate-400 group-hover:text-[#ED2618]" />
-              </button>
-            )}
+
           </div>
         </div>
       </Modal>

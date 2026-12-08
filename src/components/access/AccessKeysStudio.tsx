@@ -26,7 +26,7 @@ import {
   OrganogramDivision,
 } from "@/lib/auth/rbac";
 
-const BLUEPRINT_LIST = Object.values(ROLE_BLUEPRINTS);
+const ALL_BLUEPRINTS = Object.values(ROLE_BLUEPRINTS);
 
 const PERMISSION_LABELS: Record<GranularPermission, string> = {
   "hr.view_directory": "View Staff Directory",
@@ -74,10 +74,11 @@ export function AccessKeysStudio() {
   const { success: toastSuccess, error: toastError } = useToast();
 
   const [activeTab, setActiveTab] = React.useState<"create" | "directory" | "monitor">("create");
-  const [divisionFilter, setDivisionFilter] = React.useState<OrganogramDivision | "ALL">("ALL");
-  const [selectedBlueprintId, setSelectedBlueprintId] = React.useState<RoleBlueprintId>("HR_MANAGER");
+  const [portalMode, setPortalMode] = React.useState<"ops" | "admin">("admin");
+  const [divisionFilter, setDivisionFilter] = React.useState<OrganogramDivision | "ALL">("IT_GOVERNANCE");
+  const [selectedBlueprintId, setSelectedBlueprintId] = React.useState<RoleBlueprintId>("IT_ADMIN");
   const [customPermissions, setCustomPermissions] = React.useState<GranularPermission[]>(
-    ROLE_BLUEPRINTS.HR_MANAGER.permissions
+    ROLE_BLUEPRINTS.IT_ADMIN.permissions
   );
 
   const [fullName, setFullName] = React.useState("");
@@ -100,6 +101,24 @@ export function AccessKeysStudio() {
   const [searchQuery, setSearchQuery] = React.useState("");
   const [isLoadingLists, setIsLoadingLists] = React.useState(false);
 
+  React.useEffect(() => {
+    const isOps = window.location.hostname.toLowerCase().startsWith("ops.");
+    setPortalMode(isOps ? "ops" : "admin");
+    setDivisionFilter(isOps ? "OPERATIONS" : "IT_GOVERNANCE");
+    const firstBlueprint = isOps
+      ? ROLE_BLUEPRINTS.OPS_MANAGER
+      : ALL_BLUEPRINTS.find((bp) => bp.department === "IT");
+    if (firstBlueprint) {
+      setSelectedBlueprintId(firstBlueprint.id);
+      setCustomPermissions(firstBlueprint.permissions);
+    }
+  }, []);
+
+  const blueprintList = React.useMemo(
+    () => ALL_BLUEPRINTS.filter((bp) => portalMode === "ops" ? bp.department !== "IT" && bp.department !== "EXECUTIVE" : bp.department === "IT"),
+    [portalMode]
+  );
+
   const selectedBlueprint = ROLE_BLUEPRINTS[selectedBlueprintId];
 
   const handleSelectBlueprint = (id: RoleBlueprintId) => {
@@ -118,24 +137,27 @@ export function AccessKeysStudio() {
   const fetchData = React.useCallback(async () => {
     setIsLoadingLists(true);
     try {
-      const [keysRes, reqRes] = await Promise.all([
-        fetch("/api/it/provision"),
-        fetch("/api/it/credentials"),
-      ]);
+      const provisionEndpoint = portalMode === "ops" ? "/api/ops/provision" : "/api/it/provision";
+      const keysRes = await fetch(provisionEndpoint);
       if (keysRes.ok) {
         const d = await keysRes.json();
         setIssuedKeys(d.issuedKeys || []);
       }
-      if (reqRes.ok) {
-        const r = await reqRes.json();
-        setCredRequests(r.requests || []);
+      if (portalMode === "admin") {
+        const reqRes = await fetch("/api/it/credentials");
+        if (reqRes.ok) {
+          const r = await reqRes.json();
+          setCredRequests(r.requests || []);
+        }
+      } else {
+        setCredRequests([]);
       }
     } catch {
       // non-blocking
     } finally {
       setIsLoadingLists(false);
     }
-  }, []);
+  }, [portalMode]);
 
   React.useEffect(() => {
     fetchData();
@@ -171,7 +193,7 @@ export function AccessKeysStudio() {
         ...customPermissions.map((p) => `perm:${p}`),
       ];
 
-      const res = await fetch("/api/it/provision", {
+      const res = await fetch(portalMode === "ops" ? "/api/ops/provision" : "/api/it/provision", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -384,16 +406,16 @@ export function AccessKeysStudio() {
               <div className="flex flex-wrap gap-1.5 pb-1">
                 <button
                   type="button"
-                  onClick={() => setDivisionFilter("ALL")}
+                  onClick={() => setDivisionFilter(portalMode === "ops" ? "OPERATIONS" : "IT_GOVERNANCE")}
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
-                    divisionFilter === "ALL"
+                    divisionFilter === "ALL" || divisionFilter === (portalMode === "ops" ? "OPERATIONS" : "IT_GOVERNANCE")
                       ? "bg-[#ED2618] text-white border-[#ED2618]"
                       : "border-slate-200 dark:border-white/10 text-slate-500 hover:text-slate-900"
                   }`}
                 >
-                  All Divisions ({BLUEPRINT_LIST.length})
+                  {portalMode === "ops" ? "Operations Roles" : "Systems IT Roles"} ({blueprintList.length})
                 </button>
-                {(Object.keys(DIVISION_LABELS) as OrganogramDivision[]).map((divKey) => (
+                {(Object.keys(DIVISION_LABELS) as OrganogramDivision[]).filter((divKey) => blueprintList.some((bp) => bp.division === divKey)).map((divKey) => (
                   <button
                     key={divKey}
                     type="button"
@@ -409,7 +431,7 @@ export function AccessKeysStudio() {
                 ))}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-64 overflow-y-auto p-1">
-                {BLUEPRINT_LIST.filter((bp) => divisionFilter === "ALL" || bp.division === divisionFilter).map((bp) => {
+                {blueprintList.filter((bp) => divisionFilter === "ALL" || bp.division === divisionFilter).map((bp) => {
                   const active = bp.id === selectedBlueprintId;
                   return (
                     <button

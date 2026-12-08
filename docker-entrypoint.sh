@@ -26,9 +26,13 @@ fi
 if [ "${AUTO_MIGRATE:-true}" = "true" ]; then
   echo "🔄 [Database] Synchronizing database schema and security models..."
   if [ -f "./prisma/ensure-schema.js" ]; then
-    node ./prisma/ensure-schema.js || {
+    if ! node ./prisma/ensure-schema.js; then
+      if [ "${PORTAL_MODE:-}" = "ops" ] || [ "${PORTAL_MODE:-}" = "admin" ]; then
+        echo "❌ [Database] Portal bootstrap failed; refusing to start an unprovisioned isolated portal."
+        exit 1
+      fi
       echo "⚠️  [Database] Warning: ensure-schema encountered an issue, proceeding..."
-    }
+    fi
   elif [ -x "./node_modules/.bin/prisma" ]; then
     ./node_modules/.bin/prisma db push --skip-generate --accept-data-loss || true
   else

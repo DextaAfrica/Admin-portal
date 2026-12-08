@@ -6,31 +6,39 @@ const prisma = new PrismaClient();
 async function main() {
   console.log("🌱 [Dexta Africa] Initializing production database environment...");
 
-  const adminEmail = process.env.INITIAL_ADMIN_EMAIL || "admin@dextaafrica.com";
-  const adminPassword = process.env.INITIAL_ADMIN_PASSWORD || "AdminPassword2026!";
-  const adminName = process.env.INITIAL_ADMIN_NAME || "Dexta Super Admin";
+  const portalMode = (process.env.PORTAL_MODE || "").toLowerCase();
+  const adminEmail = (process.env.INITIAL_ADMIN_EMAIL || "").trim().toLowerCase();
+  const adminPassword = process.env.INITIAL_ADMIN_PASSWORD || "";
+  const adminName = (process.env.INITIAL_ADMIN_NAME || "").trim();
+  if (!["ops", "admin"].includes(portalMode) || !adminEmail || !adminName || adminPassword.length < 14) {
+    throw new Error("Set PORTAL_MODE and unique initial administrator credentials (password must be at least 14 characters).");
+  }
 
   const passwordHash = await bcrypt.hash(adminPassword, 10);
 
-  // 1. Provision Initial Super Administrator
+  // 1. Provision one administrator confined to this portal database.
   const admin = await prisma.user.upsert({
     where: { email: adminEmail },
     update: {
-      role: "SUPER_ADMIN",
-      department: "EXECUTIVE",
+      role: "ADMIN",
+      department: portalMode === "ops" ? "OPERATIONS" : "IT",
+      primaryWorkspace: portalMode === "ops" ? "operations" : "systems",
+      assignedModules: JSON.stringify(portalMode === "ops" ? ["operations", "projects", "storage"] : ["systems", "users", "forms", "storage"]),
     },
     create: {
       email: adminEmail,
       fullName: adminName,
       passwordHash,
-      role: "SUPER_ADMIN",
-      department: "EXECUTIVE",
-      jobTitle: "Chief Executive Officer / Managing Director",
+      role: "ADMIN",
+      department: portalMode === "ops" ? "OPERATIONS" : "IT",
+      primaryWorkspace: portalMode === "ops" ? "operations" : "systems",
+      assignedModules: JSON.stringify(portalMode === "ops" ? ["operations", "projects", "storage"] : ["systems", "users", "forms", "storage"]),
+      jobTitle: portalMode === "ops" ? "Operations Administrator" : "Systems IT Administrator",
       status: "ACTIVE",
-      twoFactorEnabled: false,
+      twoFactorEnabled: true,
     },
   });
-  console.log(`✅ [Dexta Africa] Super Administrator ready: ${admin.email}`);
+  console.log(`✅ [Dexta Africa] ${portalMode} Administrator ready: ${admin.email}`);
 
   // Create corresponding HR profile for Super Admin
   const existingProfile = await prisma.employeeProfile.findFirst({
@@ -40,15 +48,15 @@ async function main() {
     await prisma.employeeProfile.create({
       data: {
         userId: admin.id,
-        employeeNumber: "DXT-EXEC-001",
+        employeeNumber: `DXT-${portalMode.toUpperCase()}-001`,
         fullName: admin.fullName,
         workEmail: admin.email,
-        department: "EXECUTIVE",
-        jobTitle: "Chief Executive Officer",
+        department: portalMode === "ops" ? "OPERATIONS" : "IT",
+        jobTitle: portalMode === "ops" ? "Operations Administrator" : "Systems IT Administrator",
         employmentType: "FULL_TIME",
         status: "ACTIVE",
         startDate: new Date(),
-        location: "Executive Headquarters",
+        location: portalMode === "ops" ? "Operations Workspace" : "Systems IT Workspace",
         annualLeaveBalance: 30,
         usedLeaveDays: 0,
       },
