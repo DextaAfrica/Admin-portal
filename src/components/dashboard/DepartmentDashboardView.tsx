@@ -174,7 +174,12 @@ export function DepartmentDashboardView({
   // Position-Tiered RBAC Evaluation (Manager vs Assistant/Officer)
   const userCaps = React.useMemo(() => resolveUserCapabilities(currentUser), [currentUser]);
   const userSeniority = (currentUser.seniorityLevel || "SENIOR").toUpperCase();
-  const isExec = currentUser.role === "SUPER_ADMIN" || userSeniority === "EXECUTIVE" || currentUser.department?.toUpperCase() === "EXECUTIVE";
+  const currentDepartment = (currentUser.department || "").toUpperCase().replace(/[ _-]+/g, " ").trim();
+  const isExec =
+    currentDepartment === "EXECUTIVE" &&
+    (currentUser.role.toUpperCase() === "SUPER_ADMIN" ||
+      userSeniority === "EXECUTIVE" ||
+      /\b(CEO|CHAIRMAN|MANAGING DIRECTOR)\b/.test((currentUser.jobTitle || "").toUpperCase()));
   const isSenior = isExec || userCaps.isManagerOrAbove;
   const isMid = !isSenior && userCaps.positionTier === "OFFICER";
   const isJunior = !isSenior && !isMid;
@@ -186,11 +191,11 @@ export function DepartmentDashboardView({
         return JSON.parse(currentUser.assignedModules);
       }
     } catch {}
-    return ["operations", "approvals", "personal"];
+    return [];
   }, [currentUser.assignedModules]);
 
   const hasModule = (mod: string) => {
-    if (isExec || currentUser.role === "SUPER_ADMIN") return true;
+    if (isExec) return true;
     return assignedModulesList.includes(mod);
   };
 

@@ -2,7 +2,7 @@
 
 Ops and Admin run as separate production services in `docker-compose.prod.yml`.
 Each service has its own database URL and volume, application secret, Go backend
-URL/JWT signing secret, SMTP settings, object storage credentials/bucket, uploads,
+URL/JWT signing secret, explicit Go backend service-module grants, SMTP settings, object storage credentials/bucket, uploads,
 and portal scoped authentication cookie. `PORTAL_MODE` also rejects a request
 whose host is routed to the wrong service.
 

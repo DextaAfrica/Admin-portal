@@ -12,13 +12,16 @@ export async function generateBackendAdminToken(
   adminId: string = "admin-system",
   email: string = process.env.BACKEND_ADMIN_EMAIL || process.env.INITIAL_ADMIN_EMAIL || ""
 ): Promise<string> {
-  if (BACKEND_JWT_SECRET.length < 32 || !email) {
-    throw new Error("A portal-specific BACKEND_JWT_SECRET (32+ chars) and BACKEND_ADMIN_EMAIL are required.");
+  if (BACKEND_JWT_SECRET.length < 32 || !email || !process.env.PORTAL_MODE || !process.env.BACKEND_SERVICE_MODULES) {
+    throw new Error("A portal-specific BACKEND_JWT_SECRET, BACKEND_ADMIN_EMAIL, PORTAL_MODE, and BACKEND_SERVICE_MODULES are required.");
   }
   const secret = new TextEncoder().encode(BACKEND_JWT_SECRET);
   return new SignJWT({
     admin_id: adminId,
     email: email,
+    role: "PORTAL_SERVICE",
+    portal_mode: process.env.PORTAL_MODE || "",
+    modules: (process.env.BACKEND_SERVICE_MODULES || "").split(",").map((m) => m.trim()).filter(Boolean),
   })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()

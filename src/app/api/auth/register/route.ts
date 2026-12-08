@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
     const requestedDepartment = String(department || "Operations").toUpperCase();
     if (
       (portalMode === "admin" && requestedDepartment !== "IT") ||
-      (portalMode === "ops" && requestedDepartment === "IT")
+      (portalMode === "ops" && ["IT", "EXECUTIVE"].includes(requestedDepartment))
     ) {
       return NextResponse.json(
         { error: "This registration belongs to a different portal. Use the sign-in page for the correct organization workspace." },
@@ -123,9 +123,7 @@ export async function POST(req: NextRequest) {
 
     // 5. Create User Profile in Database (lowest-privilege default; IT/Executive must provision elevated roles)
     const rawDept = (department || "OPERATIONS").toUpperCase();
-    const safeDepartment = ["EXECUTIVE", "IT", "HR", "FINANCE"].includes(rawDept)
-      ? "OPERATIONS"
-      : rawDept;
+    const safeDepartment = portalMode === "admin" ? "IT" : "OPERATIONS";
 
     const newUser = await db.user.create({
       data: {
@@ -134,7 +132,12 @@ export async function POST(req: NextRequest) {
         passwordHash,
         role: "STAFF",
         department: safeDepartment,
+        seniorityLevel: "JUNIOR",
         jobTitle: jobTitle ? jobTitle.trim() : "Team Member",
+        primaryWorkspace: portalMode === "admin" ? "systems" : "operations",
+        roleBlueprint: portalMode === "admin" ? "IT_SUPPORT" : "OPS_ASSISTANT",
+        permissionsJSON: "[]",
+        assignedModules: JSON.stringify(portalMode === "admin" ? ["systems", "personal"] : ["operations", "personal"]),
         phone: phone ? phone.trim() : null,
         avatarUrl: avatarUrl || null,
         bio: bio ? bio.trim() : null,

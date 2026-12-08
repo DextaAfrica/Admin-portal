@@ -375,7 +375,7 @@ export function Sidebar({
       currentHost.includes("admin.dextaafrica") ||
       currentHost.includes("admin.localhost");
 
-    if (role === "SUPER_ADMIN" || dept === "EXECUTIVE") {
+    if (dept === "EXECUTIVE" || userCaps.blueprint.department === "EXECUTIVE") {
       // SUPER_ADMIN on admin.* → Systems IT portal (not Executive cockpit)
       // SUPER_ADMIN on ops.* or root → Executive cockpit
       return isAdminHost ? "systems" : "executive";
@@ -388,12 +388,12 @@ export function Sidebar({
     if (dept === "IT" || workspace === "systems") {
       return "systems";
     }
-    if (dept === "HR" || workspace === "hr") {
+    if (dept === "HR" || dept === "HUMAN RESOURCES" || workspace === "hr" || userCaps.blueprint.division === "HUMAN_RESOURCES") {
       return "hr";
     }
     // Operations Manager & Operations Fleet
     return "operations";
-  }, [dept, role, workspace, currentHost]);
+  }, [dept, role, workspace, currentHost, userCaps.blueprint.id, userCaps.blueprint.division, userCaps.blueprint.department]);
 
   // Sync activeTab from URL search parameters (?tab=...)
   React.useEffect(() => {

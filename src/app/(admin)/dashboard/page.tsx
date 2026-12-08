@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/Button";
 import { getCurrentSession } from "@/lib/auth/session";
 import { backendApi } from "@/lib/backend-api";
 import { DepartmentDashboardView } from "@/components/dashboard/DepartmentDashboardView";
+import { resolveUserCapabilities } from "@/lib/auth/rbac";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -37,7 +38,7 @@ export default async function DashboardPage() {
 
   const userDept = (user?.department || "").toUpperCase();
   const userRole = (user?.role || "").toUpperCase();
-  const isSuperAdmin = userRole === "SUPER_ADMIN" || userDept === "EXECUTIVE";
+  const isSuperAdmin = userRole === "SUPER_ADMIN" && userDept === "EXECUTIVE";
   const primaryWorkspace = ((user as any)?.primaryWorkspace || "").toLowerCase();
 
   // ─── PRIVACY CLEARANCE ────────────────────────────────────────────────────
@@ -77,6 +78,14 @@ export default async function DashboardPage() {
   // Reject any identity that does not belong to this portal.
   if (isOpsHost && userDept === "IT") {
     redirect("/login");
+  }
+
+  // Role blueprints are the source of truth for a user's landing experience.
+  // This also repairs legacy profiles whose title/workspace identifies HR
+  // while their old department value still says Operations.
+  const roleHome = resolveUserCapabilities(user).homeRoute;
+  if (!isSuperAdmin && roleHome !== "/dashboard?tab=operations") {
+    redirect(roleHome);
   }
 
   let initialPlatform: "systems" | "operations" | "executive" | "finance" | "hr" = "operations";

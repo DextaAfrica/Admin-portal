@@ -85,6 +85,8 @@ export interface SessionUser {
   status: string;
   twoFactorEnabled: boolean;
   primaryWorkspace?: string | null;
+  roleBlueprint?: string | null;
+  permissionsJSON?: string | null;
   assignedModules?: string | null;
   signatureUrl?: string | null;
 }
@@ -147,6 +149,8 @@ export async function getCurrentSession(): Promise<{
               jobTitle: true,
               seniorityLevel: true,
               primaryWorkspace: true,
+              roleBlueprint: true,
+              permissionsJSON: true,
               assignedModules: true,
               signatureUrl: true,
               status: true,
@@ -168,6 +172,8 @@ export async function getCurrentSession(): Promise<{
               department: true,
               jobTitle: true,
               seniorityLevel: true,
+              roleBlueprint: true,
+              permissionsJSON: true,
               signatureUrl: true,
               status: true,
               twoFactorEnabled: true,

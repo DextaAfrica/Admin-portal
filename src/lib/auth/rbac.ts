@@ -686,6 +686,8 @@ export const DIVISION_LABELS: Record<OrganogramDivision, string> = {
 
 export interface RbacUserInput {
   role?: string | null;
+  roleBlueprint?: string | null;
+  permissionsJSON?: string | null;
   department?: string | null;
   jobTitle?: string | null;
   seniorityLevel?: string | null;
@@ -707,16 +709,10 @@ export interface UserCapabilities {
 }
 
 export function inferRoleBlueprint(user: RbacUserInput): RoleBlueprint {
-  const role = (user.role || "").toUpperCase();
-  const dept = (user.department || "").toUpperCase();
+  const dept = (user.department || "").toUpperCase().replace(/[ _-]+/g, " ").trim();
   const title = (user.jobTitle || "").toUpperCase();
   const seniority = (user.seniorityLevel || "").toUpperCase();
   const ws = (user.primaryWorkspace || "").toLowerCase().trim();
-
-  if (title in ROLE_BLUEPRINTS) {
-    return ROLE_BLUEPRINTS[title as RoleBlueprintId];
-  }
-
   const isAssistantLike =
     seniority === "JUNIOR" ||
     seniority === "MID" ||
@@ -726,29 +722,42 @@ export function inferRoleBlueprint(user: RbacUserInput): RoleBlueprint {
     title.includes("ASSOCIATE") ||
     title.includes("REPRESENTATIVE");
 
-  // C-Suite & Top Leadership
-  if (title.includes("COO") || title.includes("CHIEF OPERATING")) return ROLE_BLUEPRINTS.CSO_COO;
-  if (title.includes("CFO") || title.includes("CHIEF FINANCIAL")) return ROLE_BLUEPRINTS.CSO_CFO;
-  if (title.includes("CHRO") || title.includes("CHIEF HR")) return ROLE_BLUEPRINTS.CSO_CHRO;
-  if (title.includes("CMO") || title.includes("CHIEF MARKETING")) return ROLE_BLUEPRINTS.CSO_CMO;
-  if (title.includes("CLO") || title.includes("CHIEF LEGAL")) return ROLE_BLUEPRINTS.CSO_CLO;
-  if (title.includes("GENERAL MANAGER") || title === "GM") return ROLE_BLUEPRINTS.EXECUTIVE_GM;
-  if (role === "SUPER_ADMIN" || dept === "EXECUTIVE" || title.includes("CEO") || title.includes("MANAGING DIRECTOR") || title.includes("CHAIRMAN")) {
+  const departmentDomain: Record<string, string> = {
+    EXECUTIVE: "executive", OPERATIONS: "operations", ENGINEERING: "projects",
+    ARCHITECTURE: "projects", PROJECTS: "projects", HR: "hr",
+    "HUMAN RESOURCES": "hr", PEOPLE: "hr", FINANCE: "finance",
+    ACCOUNTS: "finance", ACCOUNTING: "finance", COMMERCIAL: "crm",
+    SALES: "crm", MARKETING: "marketing", CLAN: "clan", LEGAL: "legal",
+    "IT": "systems", "IT GOVERNANCE": "systems", TECHNOLOGY: "systems",
+    SUPPORT: "support", RECEPTION: "reception",
+  };
+  const workspaceDomain: Record<string, string> = {
+    operations: "operations", projects: "projects", hr: "hr", finance: "finance",
+    crm: "crm", marketing: "marketing", content: "content", clan: "clan",
+    legal: "legal", systems: "systems", support: "support", reception: "reception",
+    executive: "executive",
+  };
+  // Department is the security boundary. Workspace is a fallback for older
+  // records that predate department normalization; titles never grant a domain.
+  const domain = departmentDomain[dept] || workspaceDomain[ws] || "operations";
+  const explicitId = user.roleBlueprint?.toUpperCase() as RoleBlueprintId | undefined;
+  if (explicitId && ROLE_BLUEPRINTS[explicitId]) {
+    const explicitBlueprint = ROLE_BLUEPRINTS[explicitId];
+    const blueprintDomain = departmentDomain[explicitBlueprint.department.toUpperCase()] || "operations";
+    if (blueprintDomain === domain) return explicitBlueprint;
+  }
+
+  if (domain === "executive") {
+    if (title.includes("COO") || title.includes("CHIEF OPERATING")) return ROLE_BLUEPRINTS.CSO_COO;
+    if (title.includes("CFO") || title.includes("CHIEF FINANCIAL")) return ROLE_BLUEPRINTS.CSO_CFO;
+    if (title.includes("CHRO") || title.includes("CHIEF HR")) return ROLE_BLUEPRINTS.CSO_CHRO;
+    if (title.includes("CMO") || title.includes("CHIEF MARKETING")) return ROLE_BLUEPRINTS.CSO_CMO;
+    if (title.includes("CLO") || title.includes("CHIEF LEGAL")) return ROLE_BLUEPRINTS.CSO_CLO;
+    if (title.includes("GENERAL MANAGER") || title === "GM") return ROLE_BLUEPRINTS.EXECUTIVE_GM;
     return ROLE_BLUEPRINTS.EXECUTIVE_MD;
   }
 
-  // Legal & Compliance
-  if (dept === "LEGAL" || ws === "legal" || title.includes("LEGAL") || title.includes("CONTRACT")) {
-    return title.includes("HEAD") || title.includes("MANAGER") ? ROLE_BLUEPRINTS.HEAD_OF_LEGAL : ROLE_BLUEPRINTS.LEGAL_COMPLIANCE_OFFICER;
-  }
-
-  // Projects / Developments
-  if (dept === "PROJECTS" || ws === "projects" || title.includes("ENGINEER") || title.includes("ARCHITECT") || title.includes("SURVEYOR") || title.includes("CONSTRUCTION") || title.includes("PROJECT")) {
-    return title.includes("HEAD") || title.includes("PROJECT MANAGER") ? ROLE_BLUEPRINTS.HEAD_OF_PROJECTS : ROLE_BLUEPRINTS.PROJECT_TECHNICAL_STAFF;
-  }
-
-  // Human Resources units
-  if (dept === "HR" || dept === "HUMAN RESOURCES" || ws === "hr" || title.includes("HR") || title.includes("HUMAN RESOURCE")) {
+  if (domain === "hr") {
     if (title.includes("RECRUIT") || title.includes("TALENT")) return ROLE_BLUEPRINTS.HR_RECRUITMENT_UNIT;
     if (title.includes("TRAIN")) return ROLE_BLUEPRINTS.HR_TRAINING_UNIT;
     if (title.includes("PERFORMANCE")) return ROLE_BLUEPRINTS.HR_PERFORMANCE_UNIT;
@@ -756,19 +765,16 @@ export function inferRoleBlueprint(user: RbacUserInput): RoleBlueprint {
     return isAssistantLike && !title.includes("MANAGER") && !title.includes("HEAD") ? ROLE_BLUEPRINTS.HR_ASSISTANT : ROLE_BLUEPRINTS.HR_MANAGER;
   }
 
-  // Reception / Front Desk
-  if (dept === "RECEPTION" || ws === "reception" || title.includes("INFORMATION DESK") || title.includes("FRONT DESK") || title.includes("RECEPTION")) {
+  if (domain === "reception") {
     return ROLE_BLUEPRINTS.INFO_DESK;
   }
 
-  // Client Relations
-  if (dept === "SUPPORT" || ws === "support" || title.includes("CLIENT RELATIONS") || title.includes("CUSTOMER SERVICE") || title.includes("CUSTOMER SUPPORT") || title.includes("RECOVERY")) {
+  if (domain === "support") {
     if (title.includes("RECOVERY")) return ROLE_BLUEPRINTS.RECOVERY_SUPPORT_OFFICER;
     return title.includes("HEAD") || title.includes("LEAD") || title.includes("MANAGER") ? ROLE_BLUEPRINTS.SUPPORT_LEAD : ROLE_BLUEPRINTS.CUSTOMER_SERVICE;
   }
 
-  // Finance
-  if (dept === "FINANCE" || dept === "ACCOUNTS" || ws === "finance" || title.includes("FINANCE") || title.includes("ACCOUNT") || title.includes("CASHIER") || title.includes("PAYROLL") || title.includes("TAX")) {
+  if (domain === "finance") {
     if (title.includes("PAYROLL")) return ROLE_BLUEPRINTS.PAYROLL_OFFICER;
     if (title.includes("TAX")) return ROLE_BLUEPRINTS.TAX_COMPLIANCE_OFFICER;
     return isAssistantLike && !title.includes("HEAD") && !title.includes("MANAGER") && !title.includes("CONTROLLER")
@@ -776,26 +782,29 @@ export function inferRoleBlueprint(user: RbacUserInput): RoleBlueprint {
       : ROLE_BLUEPRINTS.FINANCE_MANAGER;
   }
 
-  // Sales & Marketing
-  if (dept === "COMMERCIAL" || ws === "crm" || title.includes("SALES") || title.includes("BUSINESS DEVELOPMENT")) {
+  if (domain === "crm") {
     return title.includes("HEAD") || title.includes("MANAGER") ? ROLE_BLUEPRINTS.SALES_MANAGER : ROLE_BLUEPRINTS.SALES_EXECUTIVE;
   }
-  if (ws === "content" || title.includes("WRITER") || title.includes("CONTENT") || title.includes("DESIGNER")) {
+  if (domain === "content") {
     return ROLE_BLUEPRINTS.CONTENT_CREATOR;
   }
-  if (dept === "MARKETING" || ws === "marketing" || title.includes("MARKETING") || title.includes("BRAND")) {
+  if (domain === "marketing") {
     return ROLE_BLUEPRINTS.MARKETING_LEAD;
   }
-  if (dept === "CLAN" || ws === "clan" || title.includes("CLAN") || title.includes("ACADEMY")) {
+  if (domain === "clan") {
     return ROLE_BLUEPRINTS.ACADEMY_COORDINATOR;
   }
 
-  // IT
-  if (dept === "IT" || ws === "systems" || title.includes("IT ") || title.includes("SYSTEMS")) {
+  if (domain === "systems") {
     return isAssistantLike && !title.includes("ADMIN") && !title.includes("MANAGER") ? ROLE_BLUEPRINTS.IT_SUPPORT : ROLE_BLUEPRINTS.IT_ADMIN;
   }
 
-  // Operations units
+  if (domain === "legal") {
+    return title.includes("HEAD") || title.includes("MANAGER") ? ROLE_BLUEPRINTS.HEAD_OF_LEGAL : ROLE_BLUEPRINTS.LEGAL_COMPLIANCE_OFFICER;
+  }
+  if (domain === "projects") {
+    return title.includes("HEAD") || title.includes("PROJECT MANAGER") ? ROLE_BLUEPRINTS.HEAD_OF_PROJECTS : ROLE_BLUEPRINTS.PROJECT_TECHNICAL_STAFF;
+  }
   if (title.includes("PROCUREMENT")) return ROLE_BLUEPRINTS.PROCUREMENT_OFFICER;
   if (title.includes("ADMIN OFFICER")) return ROLE_BLUEPRINTS.ADMIN_OFFICER;
   if (title.includes("DRIVER") || title.includes("SECURITY") || title.includes("CLEANER")) return ROLE_BLUEPRINTS.FIELD_SUPPORT_STAFF;
@@ -815,12 +824,29 @@ export function resolveUserCapabilities(user: RbacUserInput): UserCapabilities {
       if (Array.isArray(parsed)) {
         for (const entry of parsed) {
           if (typeof entry === "string" && entry.startsWith("perm:")) {
-            perms.add(entry.slice(5) as GranularPermission);
+            const candidate = entry.slice(5);
+            if (Object.values(ROLE_BLUEPRINTS).some((bp) => bp.permissions.includes(candidate as GranularPermission))) {
+              perms.add(candidate as GranularPermission);
+            }
           }
         }
       }
     } catch {
       // ignore malformed JSON
+    }
+  }
+  if (user.permissionsJSON) {
+    try {
+      const parsed = JSON.parse(user.permissionsJSON);
+      if (Array.isArray(parsed)) {
+        for (const permission of parsed) {
+          if (typeof permission === "string" && Object.values(ROLE_BLUEPRINTS).some((bp) => bp.permissions.includes(permission as GranularPermission))) {
+            perms.add(permission as GranularPermission);
+          }
+        }
+      }
+    } catch {
+      // Invalid persisted permission data grants nothing.
     }
   }
 

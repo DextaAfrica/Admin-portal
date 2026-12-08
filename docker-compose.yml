@@ -34,6 +34,7 @@ services:
       # Core Go Backend Proxy target
       - BACKEND_API_URL=${BACKEND_API_URL:-http://host.docker.internal:8080}
       - BACKEND_JWT_SECRET=${BACKEND_JWT_SECRET:?BACKEND_JWT_SECRET must be set}
+      - BACKEND_SERVICE_MODULES=${BACKEND_SERVICE_MODULES:?BACKEND_SERVICE_MODULES must be set}
       - BACKEND_ADMIN_EMAIL=${BACKEND_ADMIN_EMAIL:-}
     volumes:
       - dexta-sqlite-data:/app/prisma

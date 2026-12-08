@@ -8,6 +8,8 @@ let userSchemaEnsured = false;
 export async function ensureUserWorkspaceSchema() {
   if (userSchemaEnsured) return;
   await ensureColumn("User", "primaryWorkspace", "TEXT NOT NULL DEFAULT 'operations'");
+  await ensureColumn("User", "roleBlueprint", "TEXT");
+  await ensureColumn("User", "permissionsJSON", `TEXT NOT NULL DEFAULT '[]'`);
   await ensureColumn(
     "User",
     "assignedModules",

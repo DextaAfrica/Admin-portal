@@ -26,6 +26,8 @@ model User {
   activationKey       String?
   lastLoginAt         DateTime?
   primaryWorkspace    String                   @default("operations")
+  roleBlueprint       String?
+  permissionsJSON     String                   @default("[]")
   assignedModules     String                   @default("[\"operations\",\"approvals\",\"personal\"]")
   signatureUrl        String?
   createdAt           DateTime                 @default(now())

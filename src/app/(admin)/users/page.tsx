@@ -43,7 +43,7 @@ export default function UsersPage() {
   const [fullName, setFullName] = React.useState("");
   const [phone, setPhone] = React.useState("");
   const [password, setPassword] = React.useState("");
-  const [role, setRole] = React.useState("ADMIN");
+  const [role, setRole] = React.useState("STAFF");
   const [department, setDepartment] = React.useState("IT");
   const [seniorityLevel, setSeniorityLevel] = React.useState("SENIOR");
   const [jobTitle, setJobTitle] = React.useState("");
@@ -439,7 +439,6 @@ export default function UsersPage() {
                 className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] px-3 py-2 text-xs text-slate-900 dark:text-white"
               >
                 <option value="SENIOR">Senior Lead (Full Approval Authority)</option>
-                <option value="EXECUTIVE">Executive Tier (Sovereign Authority)</option>
                 <option value="MID">Mid-Level Specialist (Execution &amp; Requisition)</option>
                 <option value="JUNIOR">Staff Associate (Task Execution)</option>
               </select>
@@ -452,7 +451,7 @@ export default function UsersPage() {
             </label>
             <Input
               type="text"
-              placeholder="e.g. Senior Logistics Lead / Treasury Officer"
+              placeholder="e.g. Systems Administrator / Security Analyst"
               value={jobTitle}
               onChange={(e) => setJobTitle(e.target.value)}
             />
@@ -468,7 +467,6 @@ export default function UsersPage() {
               className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] px-3.5 py-2.5 text-xs text-slate-900 dark:text-white"
             >
               <option value="ADMIN">Administrator (Scoped Workspace Access)</option>
-              <option value="SUPER_ADMIN">Super Administrator (Cross-Directorate Executive Access)</option>
               <option value="AUDITOR">Auditor (View-Only Compliance Access)</option>
             </select>
           </div>

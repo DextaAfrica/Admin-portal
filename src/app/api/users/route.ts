@@ -6,9 +6,16 @@ import { logAuditEvent } from "@/lib/auth/audit";
 import { validateCorporateEmail, validatePhoneNumber } from "@/lib/validation/contact";
 import { ensureUserWorkspaceSchema } from "@/lib/auth/user-schema";
 import { sendEmail } from "@/lib/email/dispatcher";
+import { resolveDefaultWorkspaceAndModules } from "@/lib/auth/workspace-routing";
 
-export async function GET() {
+function isAdminPortalRequest(req: NextRequest) {
+  const host = (req.headers.get("host") || "").toLowerCase();
+  return process.env.PORTAL_MODE !== "ops" && !host.startsWith("ops.");
+}
+
+export async function GET(req: NextRequest) {
   try {
+    if (!isAdminPortalRequest(req)) return NextResponse.json({ error: "Not found" }, { status: 404 });
     const { user } = await getCurrentSession();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -16,14 +23,8 @@ export async function GET() {
 
     const userRole = (user.role || "").toUpperCase();
     const userDept = (user.department || "").toUpperCase();
-    const isSuperAdmin = userRole === "SUPER_ADMIN" || userDept === "EXECUTIVE";
     const isIT = userDept === "IT";
-
-    // Privacy gate: IT admins without EXECUTIVE clearance may provision accounts
-    // but cannot see personal staff data (email, phone, login history)
-    const isExecutiveSuperAdmin = isSuperAdmin && userDept === "EXECUTIVE";
-
-    if (!isSuperAdmin && !isIT) {
+    if (!isIT) {
       return NextResponse.json(
         { error: "Access Denied: Team Member Management is restricted to Systems IT Governance and Executive Directorate." },
         { status: 403 }
@@ -65,13 +66,9 @@ export async function GET() {
       twoFactorEnabled: u.twoFactorEnabled,
       seniorityLevel: u.seniorityLevel || "SENIOR",
       _count: u._count,
-      email: isExecutiveSuperAdmin
-        ? u.email
-        : u.email
-        ? `${u.email.charAt(0)}***@${u.email.split("@")[1] || "dextaafrica.com"}`
-        : null,
-      lastLoginAt: isExecutiveSuperAdmin ? u.lastLoginAt : null,
-      createdAt: isExecutiveSuperAdmin ? u.createdAt : null,
+      email: u.email ? `${u.email.charAt(0)}***@${u.email.split("@")[1] || "dextaafrica.com"}` : null,
+      lastLoginAt: null,
+      createdAt: null,
     }));
 
     return NextResponse.json({ users: safeUsers });
@@ -85,15 +82,11 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    if (!isAdminPortalRequest(req)) return NextResponse.json({ error: "Not found" }, { status: 404 });
     const { user } = await getCurrentSession();
-    if (!user || (user.role !== "SUPER_ADMIN" && user.role !== "ADMIN")) {
+    if (!user || user.department?.toUpperCase() !== "IT" || !["SUPER_ADMIN", "ADMIN"].includes(user.role.toUpperCase())) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
-    const host = (req.headers.get("host") || "").toLowerCase();
-    if (host.startsWith("ops.")) {
-      return NextResponse.json({ error: "Account provisioning is isolated to its own portal." }, { status: 403 });
-    }
-
     await ensureUserWorkspaceSchema();
     const {
       email,
@@ -157,6 +150,30 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const normalizedRole = String(role || "STAFF").toUpperCase();
+    if (!["STAFF", "ADMIN", "AUDITOR"].includes(normalizedRole)) {
+      return NextResponse.json(
+        { error: "This account flow cannot grant executive or super-administrator roles." },
+        { status: 403 }
+      );
+    }
+    const allowedModules = new Set(["systems", "users", "forms", "storage", "personal", "security", "endpoints"]);
+    const requestedModules = Array.isArray(assignedModules)
+      ? assignedModules.map((module) => String(module).toLowerCase())
+      : typeof assignedModules === "string"
+      ? assignedModules.split(",").map((module) => module.trim().toLowerCase())
+      : ["systems", "storage", "personal"];
+    if (requestedModules.some((module) => !allowedModules.has(module))) {
+      return NextResponse.json(
+        { error: "Systems IT accounts can only receive Systems IT modules." },
+        { status: 400 }
+      );
+    }
+    const resolvedWorkspace = resolveDefaultWorkspaceAndModules({
+      department: "IT", jobTitle, role: normalizedRole, seniorityLevel,
+      primaryWorkspace: "systems", assignedModules: requestedModules,
+    });
+
     const passwordHash = await bcrypt.hash(password, 10);
     const newUser = await prisma.user.create({
       data: {
@@ -164,16 +181,14 @@ export async function POST(req: NextRequest) {
         fullName,
         passwordHash,
         phone: sanitizedPhone,
-        role: role || "ADMIN",
+        role: normalizedRole,
         department: resolvedDepartment,
         seniorityLevel: (seniorityLevel || "SENIOR").toUpperCase(),
         jobTitle: jobTitle || null,
-        primaryWorkspace: workspaceKey,
-        assignedModules: Array.isArray(assignedModules)
-          ? JSON.stringify(assignedModules)
-          : typeof assignedModules === "string"
-          ? assignedModules
-          : JSON.stringify([workspaceKey, "storage", "personal"]),
+        primaryWorkspace: "systems",
+        roleBlueprint: resolvedWorkspace.roleBlueprint,
+        permissionsJSON: resolvedWorkspace.permissionsJSON,
+        assignedModules: resolvedWorkspace.assignedModules,
         status: "ACTIVE",
         twoFactorEnabled: false,
         mustChangePassword: promptPasswordChoice !== false,
@@ -243,8 +258,9 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
+    if (!isAdminPortalRequest(req)) return NextResponse.json({ error: "Not found" }, { status: 404 });
     const { user } = await getCurrentSession();
-    if (!user || (user.role !== "SUPER_ADMIN" && user.role !== "ADMIN")) {
+    if (!user || user.department?.toUpperCase() !== "IT" || !["SUPER_ADMIN", "ADMIN"].includes(user.role.toUpperCase())) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
@@ -252,9 +268,19 @@ export async function PATCH(req: NextRequest) {
 
     const data: Record<string, unknown> = {};
     if (status) data.status = status;
-    if (role && user.role === "SUPER_ADMIN") data.role = role;
-    if (department && (user.role === "SUPER_ADMIN" || user.role === "ADMIN")) data.department = department.toUpperCase();
-    if (seniorityLevel && (user.role === "SUPER_ADMIN" || user.role === "ADMIN")) data.seniorityLevel = seniorityLevel.toUpperCase();
+    if (role) {
+      const normalizedRole = String(role).toUpperCase();
+      if (!["STAFF", "ADMIN", "AUDITOR"].includes(normalizedRole)) {
+        return NextResponse.json({ error: "This account flow cannot grant executive or super-administrator roles." }, { status: 403 });
+      }
+      data.role = normalizedRole;
+    }
+    if (department && department.toUpperCase() !== "IT") {
+      return NextResponse.json({ error: "Systems IT accounts must remain in the IT department." }, { status: 400 });
+    }
+    if (department) data.department = "IT";
+    data.primaryWorkspace = "systems";
+    if (seniorityLevel) data.seniorityLevel = seniorityLevel.toUpperCase();
     if (jobTitle !== undefined) data.jobTitle = jobTitle;
 
     const updated = await prisma.user.update({

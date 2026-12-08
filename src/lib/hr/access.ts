@@ -39,25 +39,25 @@ export function resolveHrScope(user: SessionUser): {
   const title = (user.jobTitle || "").toUpperCase();
 
   const isAuditor = role === "AUDITOR";
-  const isSuperAdmin = role === "SUPER_ADMIN" || dept === "EXECUTIVE" || title.includes("MD") || title.includes("CEO");
+  const isExecutiveAuthority =
+    dept === "EXECUTIVE" &&
+    (role === "SUPER_ADMIN" || title.includes("CHAIRMAN") || title.includes("CHIEF EXECUTIVE") || title.includes("MANAGING DIRECTOR"));
+  const isSuperAdmin = role === "SUPER_ADMIN" && dept === "EXECUTIVE";
   const isManagement =
-    isSuperAdmin ||
-    title.includes("GENERAL MANAGER") ||
-    title.includes("GM") ||
-    seniority === "EXECUTIVE";
-  const isHr = isSuperAdmin || dept === "HR" || dept === "HUMAN RESOURCES" || title.includes("HR");
+    isExecutiveAuthority ||
+    (dept === "EXECUTIVE" && (title.includes("GENERAL MANAGER") || title === "GM"));
+  const isHr =
+    dept === "HR" ||
+    dept === "HUMAN RESOURCES" ||
+    caps.blueprint.division === "HUMAN_RESOURCES";
   const isHrAssistant = caps.blueprint.id === "HR_ASSISTANT";
   const isHrManager = isHr && !isHrAssistant;
-  const isFinance = isSuperAdmin || dept === "FINANCE" || dept === "ACCOUNTS" || dept === "ACCOUNTING";
-  const isIt = isSuperAdmin || dept === "IT";
+  const isFinance = dept === "FINANCE" || dept === "ACCOUNTS" || dept === "ACCOUNTING" || caps.blueprint.division === "FINANCE";
+  const isIt = dept === "IT" || caps.blueprint.division === "IT_GOVERNANCE";
   const isManager =
     isManagement ||
     isHrManager ||
-    seniority === "LEAD" ||
-    seniority === "MANAGER" ||
-    title.includes("MANAGER") ||
-    title.includes("HEAD") ||
-    title.includes("LEAD");
+    (isHr && (seniority === "LEAD" || seniority === "MANAGER" || title.includes("MANAGER") || title.includes("HEAD") || title.includes("LEAD")));
 
   let primaryScope: HrRoleScope = "EMPLOYEE";
   if (isAuditor) primaryScope = "AUDITOR";
@@ -79,11 +79,11 @@ export function resolveHrScope(user: SessionUser): {
     isIt,
     isManager,
     isAuditor,
-    canRunPayroll: isSuperAdmin || isFinance || caps.has("hr.run_payroll"),
-    canViewSalaries: isSuperAdmin || isFinance || caps.has("hr.view_salaries"),
-    canApproveLeaves: isSuperAdmin || isManagement || caps.has("hr.approve_leaves"),
-    canDisciplinary: isSuperAdmin || isManagement || caps.has("hr.disciplinary"),
-    canApproveRecruitment: isSuperAdmin || isManagement || caps.has("hr.recruitment_approve"),
+    canRunPayroll: isFinance || caps.has("hr.run_payroll"),
+    canViewSalaries: isFinance || caps.has("hr.view_salaries"),
+    canApproveLeaves: isManagement || caps.has("hr.approve_leaves"),
+    canDisciplinary: isManagement || caps.has("hr.disciplinary"),
+    canApproveRecruitment: isManagement || caps.has("hr.recruitment_approve"),
     positionTier: caps.positionTier,
     dashboardTitle: caps.dashboardTitle,
     dashboardSubtitle: caps.dashboardSubtitle,
