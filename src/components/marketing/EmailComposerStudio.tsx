@@ -111,6 +111,7 @@ export interface EmailStudioState {
   brandLogoHeight: number;
   brandRightLabel: string;
   showFooter: boolean;
+  signatureImageUrl?: string;
   signOffName: string;
   signOffRole: string;
   footerAddress: string;
@@ -159,6 +160,7 @@ const BASE_DESIGN_DEFAULTS = {
   brandLogoHeight: 32,
   brandRightLabel: "",
   showFooter: true,
+  signatureImageUrl: "",
   footerAddress: "Dexta Africa Limited • Victoria Island, Lagos, Nigeria",
   showSocialLinks: true,
   socialLinks: {
@@ -739,10 +741,20 @@ export function compileStudioEmailHtml(
          </tr>`
       : "";
 
+  const signatureImgHtml =
+    state.signatureImageUrl && state.signatureImageUrl.trim()
+      ? `<div style="margin:0 0 8px 0;">
+           <img src="${toEmailSafeUrl(state.signatureImageUrl)}" alt="${replaceVars(
+             state.signOffName || "Signature"
+           )}" style="max-height:56px;max-width:190px;width:auto;height:auto;display:block;border:0;outline:none;" />
+         </div>`
+      : "";
+
   const footerHtml = state.showFooter
     ? `<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin-top:28px;border-top:1px solid ${footerBorderColor};padding-top:22px;border-collapse:collapse;">
          <tr>
            <td style="vertical-align:top;text-align:left;padding-bottom:18px;width:72%;">
+             ${signatureImgHtml}
              <p style="margin:0;font-size:14px;font-weight:700;color:${footerTextColor};font-family:${fontStack};line-height:1.4;">${replaceVars(
                state.signOffName
              )}</p>
@@ -1483,14 +1495,17 @@ async function optimizeImageBeforeUpload(file: File): Promise<File> {
 
   const handleImageFileSelect = async (
     e: React.ChangeEvent<HTMLInputElement>,
-    targetKey: "heroImageUrl" | "attachmentImageUrl" | "brandLogoUrl"
+    targetKey: "heroImageUrl" | "attachmentImageUrl" | "brandLogoUrl" | "signatureImageUrl"
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     setIsUploadingImage(targetKey);
     try {
-      const folder = targetKey === "brandLogoUrl" ? "branding" : "campaigns";
+      const folder =
+        targetKey === "brandLogoUrl" || targetKey === "signatureImageUrl"
+          ? "branding"
+          : "campaigns";
       const uploadedUrl = await uploadFileToStorage(file, folder);
 
       setState((prev) => ({
@@ -2372,6 +2387,66 @@ async function optimizeImageBeforeUpload(file: File): Promise<File> {
                       className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/50 dark:bg-[#171821] px-3 py-2 text-xs text-slate-900 dark:text-white"
                     />
                   </div>
+                </div>
+
+                {/* Uploadable Email Signature Image */}
+                <div className="rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/60 dark:bg-white/[0.02] p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-800 dark:text-slate-200">
+                        Signature Image (Optional)
+                      </label>
+                      <p className="text-[11px] text-slate-500">
+                        Upload a PNG/JPG/WebP signature image to render above your sign-off name.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <label className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 px-3 py-1.5 text-[11px] font-bold cursor-pointer hover:opacity-90 transition-opacity">
+                        {isUploadingImage === "signatureImageUrl" ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <UploadCloud className="h-3.5 w-3.5" />
+                        )}
+                        <span>
+                          {isUploadingImage === "signatureImageUrl"
+                            ? "Uploading..."
+                            : "Upload Signature"}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          disabled={isUploadingImage === "signatureImageUrl"}
+                          onChange={(e) => handleImageFileSelect(e, "signatureImageUrl")}
+                          className="sr-only"
+                        />
+                      </label>
+                      {state.signatureImageUrl && (
+                        <button
+                          type="button"
+                          onClick={() => updateField("signatureImageUrl", "")}
+                          className="rounded-lg border border-slate-200 dark:border-white/15 px-2.5 py-1.5 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10 cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <input
+                    type="url"
+                    value={state.signatureImageUrl || ""}
+                    onChange={(e) => updateField("signatureImageUrl", e.target.value)}
+                    placeholder="Or paste signature image URL (https://...)"
+                    className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#171821] px-3 py-1.5 text-xs text-slate-900 dark:text-white"
+                  />
+                  {state.signatureImageUrl && (
+                    <div className="rounded-lg border border-slate-200/80 dark:border-white/10 bg-white p-2.5 inline-block">
+                      <img
+                        src={state.signatureImageUrl}
+                        alt="Signature preview"
+                        className="max-h-14 w-auto object-contain"
+                      />
+                    </div>
+                  )}
                 </div>
 
                 <div>
