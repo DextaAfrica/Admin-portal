@@ -10,18 +10,36 @@ const BACKEND_JWT_SECRET =
 
 export async function generateBackendAdminToken(
   adminId: string = "admin-system",
-  email: string = process.env.BACKEND_ADMIN_EMAIL || process.env.INITIAL_ADMIN_EMAIL || ""
+  email: string = process.env.BACKEND_ADMIN_EMAIL ||
+    process.env.INITIAL_ADMIN_EMAIL ||
+    "admin@dextaafrica.com"
 ): Promise<string> {
-  if (BACKEND_JWT_SECRET.length < 32 || !email || !process.env.PORTAL_MODE || !process.env.BACKEND_SERVICE_MODULES) {
-    throw new Error("A portal-specific BACKEND_JWT_SECRET, BACKEND_ADMIN_EMAIL, PORTAL_MODE, and BACKEND_SERVICE_MODULES are required.");
+  if (BACKEND_JWT_SECRET.length < 32) {
+    throw new Error(
+      "BACKEND_JWT_SECRET (at least 32 characters) is required for Go Backend authentication."
+    );
   }
+  const portalMode = (process.env.PORTAL_MODE || "unified").trim();
+  const modulesRaw =
+    process.env.BACKEND_SERVICE_MODULES ||
+    (portalMode === "ops"
+      ? process.env.OPS_BACKEND_SERVICE_MODULES
+      : portalMode === "admin"
+      ? process.env.ADMIN_BACKEND_SERVICE_MODULES
+      : "") ||
+    "content,operations,approvals,hr,visitors,certificates,users,audit,it,storage,systems";
+  const modules = modulesRaw
+    .split(",")
+    .map((m) => m.trim())
+    .filter(Boolean);
+
   const secret = new TextEncoder().encode(BACKEND_JWT_SECRET);
   return new SignJWT({
     admin_id: adminId,
     email: email,
     role: "PORTAL_SERVICE",
-    portal_mode: process.env.PORTAL_MODE || "",
-    modules: (process.env.BACKEND_SERVICE_MODULES || "").split(",").map((m) => m.trim()).filter(Boolean),
+    portal_mode: portalMode,
+    modules,
   })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
@@ -140,8 +158,22 @@ async function backendFetch<T>(
 
   const headers = new Headers(customInit.headers);
   headers.set("Authorization", `Bearer ${token}`);
-  if (!headers.has("Content-Type") && customInit.method && customInit.method !== "GET") {
-    headers.set("Content-Type", "application/json");
+  if (adminEmail && !headers.has("X-Admin-Email")) {
+    headers.set("X-Admin-Email", adminEmail);
+  }
+  const method = (customInit.method || "GET").toUpperCase();
+  if (method !== "GET" && method !== "HEAD") {
+    if (!headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
+    if (
+      (method === "POST" || method === "PUT" || method === "PATCH") &&
+      !headers.has("Idempotency-Key") &&
+      typeof crypto !== "undefined" &&
+      typeof crypto.randomUUID === "function"
+    ) {
+      headers.set("Idempotency-Key", crypto.randomUUID());
+    }
   }
 
   const url = `${BACKEND_API_URL}${path.startsWith("/") ? path : `/${path}`}`;

@@ -1,6 +1,65 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import { ListObjectsV2Command } from "@aws-sdk/client-s3";
+import {
+  s3Client,
+  activeBucketName,
+  storageProvider,
+  resolvePublicAssetUrl,
+} from "@/lib/storage/s3";
+import path from "path";
+
+const EXT_MIME: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+  ".pdf": "application/pdf",
+  ".csv": "text/csv",
+  ".txt": "text/plain",
+};
+
+async function syncR2ObjectsToDatabase(uploaderId: string) {
+  if (!s3Client || storageProvider === "local") return;
+  try {
+    const res = await s3Client.send(
+      new ListObjectsV2Command({
+        Bucket: activeBucketName,
+        MaxKeys: 200,
+      })
+    );
+    const contents = res.Contents || [];
+    for (const obj of contents) {
+      const key = obj.Key;
+      if (!key || key.endsWith("/")) continue;
+      const existing = await prisma.storageAsset.findUnique({ where: { key } }).catch(() => null);
+      if (existing) continue;
+
+      const fileName = path.basename(key);
+      const ext = path.extname(fileName).toLowerCase();
+      const folder = key.includes("/") ? key.split("/")[0] || "general" : "general";
+      await prisma.storageAsset
+        .create({
+          data: {
+            bucket: activeBucketName,
+            key,
+            fileName,
+            fileSize: Number(obj.Size || 0),
+            mimeType: EXT_MIME[ext] || "application/octet-stream",
+            url: resolvePublicAssetUrl(key),
+            folder,
+            uploadedById: uploaderId,
+          },
+        })
+        .catch(() => {});
+    }
+  } catch (err) {
+    console.warn("[Storage Assets] R2 bucket sync skipped:", err);
+  }
+}
 
 export async function GET(req: NextRequest) {
   try {
@@ -12,9 +71,21 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const folder = searchParams.get("folder");
     const scope = searchParams.get("scope"); // "mine" | "all"
+    const kind = searchParams.get("kind"); // "image" | "pdf" | "all"
     const search = searchParams.get("search")?.trim();
+    const shouldSync = searchParams.get("sync") !== "0";
+
+    if (shouldSync) {
+      await syncR2ObjectsToDatabase(user.id);
+    }
 
     const where: any = {};
+
+    if (kind === "image") {
+      where.mimeType = { startsWith: "image/" };
+    } else if (kind === "pdf") {
+      where.mimeType = "application/pdf";
+    }
 
     if (scope === "mine") {
       where.uploadedById = user.id;
