@@ -97,6 +97,8 @@ export function CertificateStudio() {
   const [rosterFileName, setRosterFileName] = React.useState("");
   const [detectedFormat, setDetectedFormat] = React.useState("");
   const [participants, setParticipants] = React.useState<ParsedParticipant[]>([]);
+  const [pasteInput, setPasteInput] = React.useState("");
+  const [showPasteBox, setShowPasteBox] = React.useState(false);
   const [invalidRows, setInvalidRows] = React.useState<Array<{ raw: string; reason: string }>>([]);
   const [duplicatesSkipped, setDuplicatesSkipped] = React.useState(0);
   const [isParsingRoster, setIsParsingRoster] = React.useState(false);
@@ -804,10 +806,19 @@ export function CertificateStudio() {
 
               <button
                 type="button"
+                onClick={() => setShowPasteBox((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#ED2618] cursor-pointer"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-[#ED2618]" />
+                <span>{showPasteBox ? "Hide Paste Box" : "Paste Names & Emails"}</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() =>
                   setParticipants((prev) => [
                     ...prev,
-                    { fullName: "New Participant", email: `participant${prev.length + 1}@example.com` },
+                    { fullName: "", email: "" },
                   ])
                 }
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#ED2618] cursor-pointer"
@@ -853,6 +864,71 @@ export function CertificateStudio() {
             </div>
           )}
 
+          {showPasteBox && (
+            <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.02] p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold text-slate-900 dark:text-white">
+                    Copy &amp; Paste Participants
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    Paste one person per line from Excel, WhatsApp, or email — e.g. <span className="font-mono">Ogba Peter, peter4tech@gmail.com</span> or <span className="font-mono">Adaeze Okafor &lt;adaeze@company.com&gt;</span>
+                  </p>
+                </div>
+              </div>
+              <textarea
+                rows={4}
+                value={pasteInput}
+                onChange={(e) => setPasteInput(e.target.value)}
+                placeholder={"Ogba Peter, peter4tech@gmail.com\nAdaeze Okafor, adaeze@dextaafrica.com"}
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#12141C] p-3 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-[#ED2618]"
+              />
+              <div className="flex justify-end gap-2">
+                <Button size="sm" variant="ghost" type="button" onClick={() => setShowPasteBox(false)}>
+                  Close
+                </Button>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  type="button"
+                  disabled={!pasteInput.trim()}
+                  onClick={() => {
+                    const lines = pasteInput
+                      .split(/\r?\n/)
+                      .map((l) => l.trim())
+                      .filter(Boolean);
+                    const parsed: ParsedParticipant[] = [];
+                    const existingEmails = new Set(participants.map((p) => p.email.toLowerCase()));
+                    for (const line of lines) {
+                      const emailMatch = line.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
+                      if (!emailMatch) continue;
+                      const email = emailMatch[0].toLowerCase();
+                      if (existingEmails.has(email)) continue;
+                      existingEmails.add(email);
+                      const rawName = line
+                        .replace(emailMatch[0], "")
+                        .replace(/[<>(),;\t|]+/g, " ")
+                        .replace(/\s+/g, " ")
+                        .trim();
+                      const fullName = rawName || email.split("@")[0].replace(/[._-]+/g, " ");
+                      parsed.push({ fullName, email });
+                    }
+                    if (parsed.length === 0) {
+                      toastError("No Valid Emails Found", "Include at least one valid email address per line.");
+                      return;
+                    }
+                    setParticipants((prev) => [...prev, ...parsed]);
+                    setPasteInput("");
+                    setShowPasteBox(false);
+                    toastSuccess("Participants Added", `Added ${parsed.length} participant(s) to the roster.`);
+                  }}
+                >
+                  Parse &amp; Add to Roster
+                </Button>
+              </div>
+            </div>
+          )}
+
           {participants.length > 0 ? (
             <div className="overflow-x-auto rounded-2xl border border-slate-200/80 dark:border-white/10 max-h-96">
               <table className="w-full text-left text-xs">
@@ -866,30 +942,34 @@ export function CertificateStudio() {
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-white/5">
                   {participants.map((p, idx) => (
-                    <tr key={`${idx}-${p.email}`} className="hover:bg-slate-50/60 dark:hover:bg-white/[0.02]">
+                    <tr key={idx} className="hover:bg-slate-50/60 dark:hover:bg-white/[0.02]">
                       <td className="px-4 py-2 text-slate-400 tabular-nums">{idx + 1}</td>
                       <td className="px-4 py-2">
                         <input
                           type="text"
                           value={p.fullName}
-                          onChange={(e) =>
+                          placeholder="Full Name (e.g. Ogba Peter)"
+                          onChange={(e) => {
+                            const val = e.target.value;
                             setParticipants((prev) =>
-                              prev.map((row, i) => (i === idx ? { ...row, fullName: e.target.value } : row))
-                            )
-                          }
-                          className="w-full bg-transparent font-semibold text-slate-900 dark:text-white border border-transparent focus:border-[#ED2618] rounded-lg px-2 py-1 outline-none"
+                              prev.map((row, i) => (i === idx ? { ...row, fullName: val } : row))
+                            );
+                          }}
+                          className="w-full bg-transparent font-semibold text-slate-900 dark:text-white border border-slate-200/70 dark:border-white/10 focus:border-[#ED2618] rounded-lg px-2.5 py-1.5 outline-none"
                         />
                       </td>
                       <td className="px-4 py-2">
                         <input
                           type="email"
                           value={p.email}
-                          onChange={(e) =>
+                          placeholder="email@example.com"
+                          onChange={(e) => {
+                            const val = e.target.value;
                             setParticipants((prev) =>
-                              prev.map((row, i) => (i === idx ? { ...row, email: e.target.value } : row))
-                            )
-                          }
-                          className="w-full bg-transparent font-mono text-slate-600 dark:text-slate-300 border border-transparent focus:border-[#ED2618] rounded-lg px-2 py-1 outline-none"
+                              prev.map((row, i) => (i === idx ? { ...row, email: val } : row))
+                            );
+                          }}
+                          className="w-full bg-transparent font-mono text-slate-600 dark:text-slate-300 border border-slate-200/70 dark:border-white/10 focus:border-[#ED2618] rounded-lg px-2.5 py-1.5 outline-none"
                         />
                       </td>
                       <td className="px-4 py-2 text-right">
