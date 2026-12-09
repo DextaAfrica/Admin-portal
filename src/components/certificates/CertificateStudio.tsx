@@ -115,6 +115,8 @@ export function CertificateStudio() {
   const [includeOfficialBadge, setIncludeOfficialBadge] = React.useState(false);
   const [includeCredentialSummary, setIncludeCredentialSummary] = React.useState(false);
   const [includeVerifyLink, setIncludeVerifyLink] = React.useState(false);
+  const [signatureImageUrl, setSignatureImageUrl] = React.useState("");
+  const [isUploadingSignature, setIsUploadingSignature] = React.useState(false);
   const [emailBody, setEmailBody] = React.useState(
     "<p>Dear <strong>{{name}}</strong>,</p><p>Thank you for your participation in <strong>{{program}}</strong>. Your personalized official certificate is attached to this email.</p><p>We appreciate your commitment and wish you continued success.</p>"
   );
@@ -367,6 +369,7 @@ export function CertificateStudio() {
           includeOfficialBadge,
           includeCredentialSummary,
           includeVerifyLink,
+          signatureImageUrl,
         }),
       });
       const dispatchData = await dispatchRes.json();
@@ -396,6 +399,7 @@ export function CertificateStudio() {
           includeOfficialBadge,
           includeCredentialSummary,
           includeVerifyLink,
+          signatureImageUrl,
         }),
       });
       const data = await res.json();
@@ -1144,6 +1148,71 @@ export function CertificateStudio() {
                 onChange={(e) => setEmailBody(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900 p-3 text-xs font-mono"
               />
+            </div>
+
+            <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.02] p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                    Email Signature Image (Optional)
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    Upload a signature card/banner (PNG, JPG, WebP) to render at the bottom of the email.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 px-3 py-1.5 text-[11px] font-bold cursor-pointer hover:opacity-90 transition-opacity">
+                    <Upload className="h-3.5 w-3.5" />
+                    <span>{isUploadingSignature ? "Uploading..." : "Upload Signature"}</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/gif"
+                      disabled={isUploadingSignature}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        setIsUploadingSignature(true);
+                        try {
+                          const fd = new FormData();
+                          fd.append("file", file);
+                          fd.append("folder", "branding");
+                          const res = await fetch("/api/storage/upload", { method: "POST", body: fd });
+                          const data = await res.json();
+                          const url = data.url || data.asset?.url;
+                          if (!res.ok || !url) throw new Error(data.error || "Signature upload failed");
+                          setSignatureImageUrl(url);
+                          toastSuccess("Signature Uploaded", "Signature image attached to email settings.");
+                        } catch (err: unknown) {
+                          toastError("Upload Failed", err instanceof Error ? err.message : "Could not upload signature");
+                        } finally {
+                          setIsUploadingSignature(false);
+                          e.target.value = "";
+                        }
+                      }}
+                      className="sr-only"
+                    />
+                  </label>
+                  {signatureImageUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setSignatureImageUrl("")}
+                      className="rounded-lg border border-slate-200 dark:border-white/15 px-2.5 py-1.5 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10 cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </div>
+              {signatureImageUrl && (
+                <div className="rounded-xl border border-slate-200/80 dark:border-white/10 bg-white p-2 overflow-hidden">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={signatureImageUrl}
+                    alt="Signature preview"
+                    className="w-full max-w-md h-auto rounded-lg object-contain"
+                  />
+                </div>
+              )}
             </div>
 
             <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.02] p-3.5 space-y-2.5">

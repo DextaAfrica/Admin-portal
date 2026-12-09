@@ -743,18 +743,18 @@ export function compileStudioEmailHtml(
 
   const signatureImgHtml =
     state.signatureImageUrl && state.signatureImageUrl.trim()
-      ? `<div style="margin:0 0 8px 0;">
+      ? `<div style="margin:24px 0 6px 0;">
            <img src="${toEmailSafeUrl(state.signatureImageUrl)}" alt="${replaceVars(
              state.signOffName || "Signature"
-           )}" style="max-height:56px;max-width:190px;width:auto;height:auto;display:block;border:0;outline:none;" />
+           )}" style="width:100%;max-width:560px;height:auto;display:block;border-radius:12px;border:0;outline:none;" />
          </div>`
       : "";
 
-  const footerHtml = state.showFooter
-    ? `<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin-top:28px;border-top:1px solid ${footerBorderColor};padding-top:22px;border-collapse:collapse;">
+  const footerHtml = `${signatureImgHtml}${
+    state.showFooter
+      ? `<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin-top:${signatureImgHtml ? "18px" : "28px"};border-top:1px solid ${footerBorderColor};padding-top:22px;border-collapse:collapse;">
          <tr>
            <td style="vertical-align:top;text-align:left;padding-bottom:18px;width:72%;">
-             ${signatureImgHtml}
              <p style="margin:0;font-size:14px;font-weight:700;color:${footerTextColor};font-family:${fontStack};line-height:1.4;">${replaceVars(
                state.signOffName
              )}</p>
@@ -784,7 +784,8 @@ export function compileStudioEmailHtml(
            </td>
          </tr>
        </table>`
-    : "";
+      : ""
+  }`;
 
   const topOrderedHero =
     state.heroLayout === "top_full" ? `${heroHtml}\n  ${accentBar}\n  ${brandHeader}` : "";
@@ -2397,7 +2398,7 @@ async function optimizeImageBeforeUpload(file: File): Promise<File> {
                         Signature Image (Optional)
                       </label>
                       <p className="text-[11px] text-slate-500">
-                        Upload a PNG/JPG/WebP signature image to render above your sign-off name.
+                        Upload a PNG/JPG/WebP signature banner or card to render at the bottom of your email.
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -2439,11 +2440,11 @@ async function optimizeImageBeforeUpload(file: File): Promise<File> {
                     className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#171821] px-3 py-1.5 text-xs text-slate-900 dark:text-white"
                   />
                   {state.signatureImageUrl && (
-                    <div className="rounded-lg border border-slate-200/80 dark:border-white/10 bg-white p-2.5 inline-block">
+                    <div className="rounded-xl border border-slate-200/80 dark:border-white/10 bg-white p-2 overflow-hidden">
                       <img
                         src={state.signatureImageUrl}
                         alt="Signature preview"
-                        className="max-h-14 w-auto object-contain"
+                        className="w-full max-w-md h-auto rounded-lg object-contain"
                       />
                     </div>
                   )}

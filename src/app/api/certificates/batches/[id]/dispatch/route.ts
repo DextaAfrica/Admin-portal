@@ -58,6 +58,8 @@ export async function POST(
     const includeOfficialBadge = Boolean(body?.includeOfficialBadge);
     const includeCredentialSummary = Boolean(body?.includeCredentialSummary);
     const includeVerifyLink = Boolean(body?.includeVerifyLink);
+    const rawSignatureImageUrl =
+      typeof body?.signatureImageUrl === "string" ? body.signatureImageUrl.trim() : "";
 
     const batch = await prisma.certificateBatch.findUnique({
       where: { id: params.id },
@@ -201,6 +203,18 @@ export async function POST(
               </p>`
             : "";
 
+          const resolvedSignatureUrl = rawSignatureImageUrl.startsWith("/")
+            ? `${baseUrl}${rawSignatureImageUrl}`
+            : /^https?:\/\//i.test(rawSignatureImageUrl)
+              ? rawSignatureImageUrl
+              : "";
+
+          const signatureBannerHtml = resolvedSignatureUrl
+            ? `<div style="margin: 24px 0 0 0;">
+                <img src="${escapeHtml(resolvedSignatureUrl)}" alt="Email Signature" style="width: 100%; max-width: 560px; height: auto; display: block; border-radius: 12px; border: 0;" />
+              </div>`
+            : "";
+
           const wrappedHtml = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -256,6 +270,8 @@ export async function POST(
               ${credentialSummaryHtml}
 
               ${verifyLinkHtml}
+
+              ${signatureBannerHtml}
             </td>
           </tr>
 
