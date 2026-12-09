@@ -48,10 +48,11 @@ import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 
 export type EmailOccasionId =
-  | "birthday"
-  | "invitation"
+  | "investor_welcome"
   | "newsletter"
   | "project_update"
+  | "invitation"
+  | "birthday"
   | "seasonal"
   | "blank";
 
@@ -172,6 +173,34 @@ const BASE_DESIGN_DEFAULTS = {
 };
 
 export const EMAIL_OCCASION_PRESETS: EmailPresetDefinition[] = [
+  {
+    id: "investor_welcome",
+    label: "Investor & Partner Welcome",
+    tagline: "Warm onboarding briefing for new investors & strategic partners",
+    icon: Sparkles,
+    defaults: {
+      ...BASE_DESIGN_DEFAULTS,
+      title: "Investor & Strategic Partner Welcome Briefing",
+      subject: "Welcome to Dexta Africa, {{firstName}} — Your Partner Briefing",
+      categoryBadge: "INVESTOR & PARTNER WELCOME",
+      headline: "Welcome to the Dexta Africa Partner Network",
+      salutation: "Dear {{firstName}},",
+      bodyText:
+        "We are honored to welcome you and {{company}} into the Dexta Africa investor and strategic partner community.\n\nOur commitment is to keep you closely connected with transparent project milestones, curated real estate and infrastructure briefings, and direct access to our leadership desk. Over the coming weeks, you will receive monthly executive digests and priority invitations to private site briefings.",
+      highlightTitle: "What You Can Expect from Us",
+      highlightDetails:
+        "1. Monthly Executive Newsletters & Construction Milestones\n2. Direct Investor Relations & Portfolio Briefings\n3. Early Access to Flagship African Infrastructure Projects",
+      ctaLabel: "Explore Our Portfolio",
+      ctaUrl: "https://dextaafrica.com/portfolio",
+      heroImageUrl: "/images/team-dexta.jpg",
+      heroLayout: "below_header",
+      attachmentImageUrl: "",
+      attachmentCaption: "",
+      accentColor: "#ED2618",
+      signOffName: "Dexta Africa Investor Relations",
+      signOffRole: "Executive Directorate • Victoria Island, Lagos",
+    },
+  },
   {
     id: "birthday",
     label: "Birthday Celebration",

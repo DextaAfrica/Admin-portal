@@ -91,6 +91,7 @@ export function CertificateStudio() {
   const [isUploadingBg, setIsUploadingBg] = React.useState(false);
   const [isSavingTemplate, setIsSavingTemplate] = React.useState(false);
   const canvasRef = React.useRef<HTMLDivElement | null>(null);
+  const [canvasDisplayWidth, setCanvasDisplayWidth] = React.useState(720);
   const [draggingFieldId, setDraggingFieldId] = React.useState<string | null>(null);
 
   // Step 2: Roster Upload State
@@ -145,6 +146,18 @@ export function CertificateStudio() {
   React.useEffect(() => {
     loadData();
   }, [loadData]);
+
+  React.useEffect(() => {
+    const el = canvasRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const updateWidth = () => {
+      if (el.clientWidth > 0) setCanvasDisplayWidth(el.clientWidth);
+    };
+    updateWidth();
+    const ro = new ResizeObserver(updateWidth);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [step, backgroundUrl]);
 
   // Pointer drag positioning on the interactive certificate canvas
   const handleCanvasPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -228,7 +241,15 @@ export function CertificateStudio() {
     setCanvasHeight(tpl.canvasHeight || 850);
     try {
       const parsed = JSON.parse(tpl.fieldsJson || "[]");
-      if (Array.isArray(parsed) && parsed.length > 0) setFields(parsed);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const merged = DEFAULT_CERTIFICATE_FIELDS.map((def) => {
+          const match = parsed.find((p: CertificateFieldConfig) => p.key === def.key || p.id === def.id);
+          return match ? { ...def, ...match } : def;
+        });
+        setFields(merged);
+      } else {
+        setFields(DEFAULT_CERTIFICATE_FIELDS);
+      }
     } catch {
       setFields(DEFAULT_CERTIFICATE_FIELDS);
     }
@@ -307,11 +328,9 @@ export function CertificateStudio() {
       return;
     }
 
-    let tplId = selectedTemplateId;
-    if (!tplId) {
-      tplId = await handleSaveTemplate();
-      if (!tplId) return;
-    }
+    // Always persist latest field placements, background, and dimensions before dispatching
+    const tplId = await handleSaveTemplate();
+    if (!tplId) return;
 
     setIsDispatching(true);
     try {
@@ -549,7 +568,10 @@ export function CertificateStudio() {
                         top: `${f.yPercent}%`,
                         transform: "translate(-50%, -50%)",
                         color: f.color,
-                        fontSize: `${Math.max(10, Math.round(f.fontSize * 0.55))}px`,
+                        fontSize: `${Math.max(
+                          10,
+                          Math.round(f.fontSize * (canvasDisplayWidth / (canvasWidth || 1200)))
+                        )}px`,
                         fontFamily:
                           (f.fontFamily || (f.key === "participant_name" ? "serif" : "sans")) === "serif"
                             ? "Georgia, Times New Roman, serif"
@@ -590,6 +612,14 @@ export function CertificateStudio() {
 
               <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-white/10">
                 <p className="text-xs font-bold text-slate-700 dark:text-slate-300">Dynamic Fields</p>
+                {!fields.some((f) => f.key === "participant_name" && f.enabled) && (
+                  <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-500/10 dark:border-amber-500/30 p-2.5 text-[11px] text-amber-800 dark:text-amber-300">
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                    <span>
+                      <strong>Participant Name</strong> is disabled. Enable it below so recipient names appear on certificates.
+                    </span>
+                  </div>
+                )}
                 <div className="space-y-1.5">
                   {fields.map((f) => (
                     <div
@@ -1057,7 +1087,10 @@ export function CertificateStudio() {
               </select>
             )}
 
-            <div className="w-full aspect-[1200/850] rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-black/40 overflow-hidden flex items-center justify-center">
+            <div
+              style={{ aspectRatio: `${canvasWidth} / ${canvasHeight}` }}
+              className="w-full rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-black/40 overflow-hidden flex items-center justify-center"
+            >
               {previewPdfUrl ? (
                 <iframe src={previewPdfUrl} className="w-full h-full" title="Certificate Preview" />
               ) : (

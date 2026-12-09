@@ -33,6 +33,7 @@ import {
   Clock,
   Zap,
   Activity,
+  Upload,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -148,6 +149,16 @@ export default function AudiencePage() {
   // Delete State
   const [deleteTarget, setDeleteTarget] = React.useState<Contact | null>(null);
   const [isDeleting, setIsDeleting] = React.useState(false);
+
+  // Bulk PDF / Excel / Paste Import State
+  const [isBulkImportOpen, setIsBulkImportOpen] = React.useState(false);
+  const [importMode, setImportMode] = React.useState<"file" | "paste">("file");
+  const [importDefaultCategory, setImportDefaultCategory] = React.useState<"INVESTOR" | "PARTNER" | "CLIENT" | "NEWSLETTER">("INVESTOR");
+  const [extractingDoc, setExtractingDoc] = React.useState(false);
+  const [savingBulk, setSavingBulk] = React.useState(false);
+  const [importedContacts, setImportedContacts] = React.useState<any[]>([]);
+  const [importSourceLabel, setImportSourceLabel] = React.useState("");
+  const [pasteText, setPasteText] = React.useState("");
 
   // Copy helper
   const [copiedId, setCopiedId] = React.useState<string | null>(null);
@@ -486,6 +497,22 @@ export default function AudiencePage() {
             title="Refresh List"
           >
             Refresh
+          </Button>
+
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setImportedContacts([]);
+              setImportSourceLabel("");
+              setPasteText("");
+              setImportMode("file");
+              setIsBulkImportOpen(true);
+            }}
+            leftIcon={<Upload className="h-3.5 w-3.5" />}
+            className="text-xs font-bold"
+          >
+            Import PDF / Excel
           </Button>
 
           <Button
@@ -1595,6 +1622,281 @@ export default function AudiencePage() {
               Confirm Removal
             </Button>
           </div>
+        </div>
+      </Modal>
+
+      {/* INVESTOR & PARTNER PDF / EXCEL / PASTE IMPORT MODAL */}
+      <Modal
+        isOpen={isBulkImportOpen}
+        onClose={() => setIsBulkImportOpen(false)}
+        title="Import Investors & Partners (PDF / Excel / CSV)"
+        description="Upload a spreadsheet or PDF of investors and partners, or paste names and emails directly. Everything is saved straight to your Audience database for personalized bulk newsletters."
+        maxWidth="2xl"
+      >
+        <div className="space-y-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex rounded-xl border border-slate-200 dark:border-white/10 p-0.5 font-bold">
+              <button
+                type="button"
+                onClick={() => setImportMode("file")}
+                className={`px-3 py-1.5 rounded-lg cursor-pointer ${
+                  importMode === "file"
+                    ? "bg-[#ED2618] text-white"
+                    : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                }`}
+              >
+                Upload PDF / Excel / CSV
+              </button>
+              <button
+                type="button"
+                onClick={() => setImportMode("paste")}
+                className={`px-3 py-1.5 rounded-lg cursor-pointer ${
+                  importMode === "paste"
+                    ? "bg-[#ED2618] text-white"
+                    : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                }`}
+              >
+                Paste Names &amp; Emails
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-slate-500 font-semibold">Default Segment:</span>
+              <select
+                value={importDefaultCategory}
+                onChange={(e) => setImportDefaultCategory(e.target.value as any)}
+                className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#12141C] px-3 py-1.5 text-xs font-bold"
+              >
+                <option value="INVESTOR">Investors</option>
+                <option value="PARTNER">Partners</option>
+                <option value="CLIENT">Clients</option>
+                <option value="NEWSLETTER">Newsletter</option>
+              </select>
+            </div>
+          </div>
+
+          {importMode === "file" ? (
+            <label className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 dark:border-white/15 bg-slate-50/70 dark:bg-white/[0.02] p-6 cursor-pointer hover:border-[#ED2618] transition-colors">
+              <Upload className="h-7 w-7 text-[#ED2618] mb-2" />
+              <span className="font-bold text-slate-900 dark:text-white">
+                {extractingDoc
+                  ? "Extracting investors & partners..."
+                  : "Click to upload PDF, Excel (.xlsx/.xls), or CSV"}
+              </span>
+              <span className="text-[11px] text-slate-400 mt-1">
+                Automatically extracts First Name, Last Name, Email, Company, Phone &amp; Segment
+              </span>
+              <input
+                type="file"
+                accept=".pdf,.xlsx,.xls,.csv,.txt"
+                className="hidden"
+                disabled={extractingDoc}
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  setExtractingDoc(true);
+                  try {
+                    const fd = new FormData();
+                    fd.append("file", file);
+                    fd.append("defaultCategory", importDefaultCategory);
+                    const res = await fetch("/api/marketing/audience/extract-document", {
+                      method: "POST",
+                      body: fd,
+                    });
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.error || "Extraction failed");
+                    setImportedContacts(data.extracted || []);
+                    setImportSourceLabel(data.fileName || file.name);
+                    toastSuccess("Contacts Extracted", `Found ${data.count} contact(s) in ${file.name}.`);
+                  } catch (err: any) {
+                    toastError("Extraction Failed", err.message);
+                  } finally {
+                    setExtractingDoc(false);
+                  }
+                }}
+              />
+            </label>
+          ) : (
+            <div className="space-y-2.5">
+              <textarea
+                rows={4}
+                value={pasteText}
+                onChange={(e) => setPasteText(e.target.value)}
+                placeholder={"Paste one contact per line:\nOgba Peter, peter4tech@gmail.com, Dexta Partners\nAdaeze Okafor <adaeze@fund.com>"}
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#12141C] p-3 text-xs font-mono"
+              />
+              <div className="flex justify-end">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  type="button"
+                  disabled={!pasteText.trim()}
+                  onClick={() => {
+                    const lines = pasteText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+                    const seen = new Set<string>();
+                    const parsed: any[] = [];
+                    for (const line of lines) {
+                      const m = line.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
+                      if (!m) continue;
+                      const em = m[0].toLowerCase();
+                      if (seen.has(em)) continue;
+                      seen.add(em);
+                      const cleaned = line.replace(m[0], "").replace(/[<>(),;\t|]+/g, " ").replace(/\s+/g, " ").trim();
+                      const parts = cleaned.split(/\s+/).filter(Boolean);
+                      parsed.push({
+                        firstName: parts[0] || em.split("@")[0],
+                        lastName: parts.slice(1).join(" "),
+                        email: em,
+                        company: "",
+                        phone: "",
+                        category: importDefaultCategory,
+                      });
+                    }
+                    if (parsed.length === 0) {
+                      toastError("No Emails Found", "Include at least one valid email address.");
+                      return;
+                    }
+                    setImportedContacts(parsed);
+                    setImportSourceLabel("Pasted List");
+                  }}
+                >
+                  Parse List
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {importedContacts.length > 0 && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-slate-900 dark:text-white">
+                  Preview ({importedContacts.length} from {importSourceLabel})
+                </span>
+                <span className="text-[11px] text-slate-400">Edit any cell before saving</span>
+              </div>
+              <div className="overflow-x-auto max-h-60 rounded-xl border border-slate-200 dark:border-white/10">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 dark:bg-white/[0.03] text-slate-500 font-bold border-b border-slate-200 dark:border-white/10">
+                    <tr>
+                      <th className="py-2 px-2.5">First Name</th>
+                      <th className="py-2 px-2.5">Last Name</th>
+                      <th className="py-2 px-2.5">Email</th>
+                      <th className="py-2 px-2.5">Company</th>
+                      <th className="py-2 px-2.5">Segment</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
+                    {importedContacts.map((c, idx) => (
+                      <tr key={idx}>
+                        <td className="py-1.5 px-2">
+                          <input
+                            value={c.firstName}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setImportedContacts((prev) => prev.map((r, i) => (i === idx ? { ...r, firstName: val } : r)));
+                            }}
+                            className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#12141C] px-2 py-1 text-xs"
+                          />
+                        </td>
+                        <td className="py-1.5 px-2">
+                          <input
+                            value={c.lastName}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setImportedContacts((prev) => prev.map((r, i) => (i === idx ? { ...r, lastName: val } : r)));
+                            }}
+                            className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#12141C] px-2 py-1 text-xs"
+                          />
+                        </td>
+                        <td className="py-1.5 px-2">
+                          <input
+                            value={c.email}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setImportedContacts((prev) => prev.map((r, i) => (i === idx ? { ...r, email: val } : r)));
+                            }}
+                            className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#12141C] px-2 py-1 text-xs font-mono"
+                          />
+                        </td>
+                        <td className="py-1.5 px-2">
+                          <input
+                            value={c.company || ""}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setImportedContacts((prev) => prev.map((r, i) => (i === idx ? { ...r, company: val } : r)));
+                            }}
+                            className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#12141C] px-2 py-1 text-xs"
+                          />
+                        </td>
+                        <td className="py-1.5 px-2">
+                          <select
+                            value={c.category}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setImportedContacts((prev) => prev.map((r, i) => (i === idx ? { ...r, category: val } : r)));
+                            }}
+                            className="rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#12141C] px-2 py-1 text-xs"
+                          >
+                            <option value="INVESTOR">INVESTOR</option>
+                            <option value="PARTNER">PARTNER</option>
+                            <option value="CLIENT">CLIENT</option>
+                            <option value="NEWSLETTER">NEWSLETTER</option>
+                          </select>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-2">
+                <Link
+                  href="/marketing/campaigns"
+                  className="text-xs font-bold text-[#ED2618] hover:underline"
+                >
+                  Go to Bulk Campaigns &rarr;
+                </Link>
+                <div className="flex items-center gap-2">
+                  <Button size="sm" variant="ghost" type="button" onClick={() => setIsBulkImportOpen(false)}>
+                    Cancel
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    type="button"
+                    isLoading={savingBulk}
+                    onClick={async () => {
+                      setSavingBulk(true);
+                      try {
+                        const res = await fetch("/api/marketing/audience/bulk-import", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            contacts: importedContacts,
+                            sourceLabel: importSourceLabel || "Document Import",
+                          }),
+                        });
+                        const data = await res.json();
+                        if (!res.ok) throw new Error(data.error || "Save failed");
+                        toastSuccess(
+                          "Saved to Database",
+                          `Added ${data.createdCount} new & updated ${data.updatedCount} existing contact(s).`
+                        );
+                        setIsBulkImportOpen(false);
+                        fetchContacts();
+                      } catch (err: any) {
+                        toastError("Save Failed", err.message);
+                      } finally {
+                        setSavingBulk(false);
+                      }
+                    }}
+                  >
+                    Save {importedContacts.length} Contacts to Database
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </Modal>
     </div>
