@@ -55,6 +55,9 @@ export async function POST(
 
     const body = await req.json().catch(() => ({}));
     const retryFailedOnly = Boolean(body?.retryFailedOnly);
+    const includeOfficialBadge = Boolean(body?.includeOfficialBadge);
+    const includeCredentialSummary = Boolean(body?.includeCredentialSummary);
+    const includeVerifyLink = Boolean(body?.includeVerifyLink);
 
     const batch = await prisma.certificateBatch.findUnique({
       where: { id: params.id },
@@ -146,6 +149,58 @@ export async function POST(
           const safeVerifyUrl = escapeHtml(verifyUrl);
           const safeSubjectTitle = escapeHtml(subject);
 
+          const headerBadgeHtml = includeOfficialBadge
+            ? `<td align="right" valign="middle" style="font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #64748b;">
+                    Official Credential
+                  </td>`
+            : "";
+
+          const credentialSummaryHtml = includeCredentialSummary
+            ? `<!-- Credential Summary Box -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; margin-bottom: 28px;">
+                <tr>
+                  <td style="padding: 22px 24px;">
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; border-collapse: collapse; font-size: 14px;">
+                      <tr>
+                        <td class="dexta-meta-label" style="padding: 8px 0; color: #64748b; width: 170px; font-weight: 500; vertical-align: top;">Recipient:</td>
+                        <td class="dexta-meta-value" style="padding: 8px 0; color: #0f172a; font-weight: 700;">${safeRecipientName}</td>
+                      </tr>
+                      <tr>
+                        <td class="dexta-meta-label" style="padding: 8px 0; color: #64748b; width: 170px; font-weight: 500; vertical-align: top;">Program / Cohort:</td>
+                        <td class="dexta-meta-value" style="padding: 8px 0; color: #0f172a; font-weight: 600;">${safeProgramLabel}</td>
+                      </tr>
+                      <tr>
+                        <td class="dexta-meta-label" style="padding: 8px 0; color: #64748b; width: 170px; font-weight: 500; vertical-align: top;">Issued Date:</td>
+                        <td class="dexta-meta-value" style="padding: 8px 0; color: #0f172a; font-weight: 600;">${escapeHtml(issueDate)}</td>
+                      </tr>
+                      <tr>
+                        <td class="dexta-meta-label" style="padding: 8px 0 0 0; color: #64748b; width: 170px; font-weight: 500; vertical-align: top;">Certificate ID:</td>
+                        <td class="dexta-meta-value" style="padding: 8px 0 0 0; color: #dc2626; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-weight: 700; letter-spacing: 0.03em;">${safeCertificateCode}</td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>`
+            : "";
+
+          const verifyLinkHtml = includeVerifyLink
+            ? `<!-- Primary CTA -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom: 24px;">
+                <tr>
+                  <td align="left">
+                    <a href="${safeVerifyUrl}" class="dexta-cta-btn" style="display: inline-block; background-color: #dc2626; color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 700; padding: 14px 32px; border-radius: 10px;">
+                      Verify Credential Online &rarr;
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="color: #64748b; font-size: 13px; line-height: 1.6; margin: 0;">
+                Your personalized official certificate PDF is attached to this email. Anyone can independently verify its authenticity at
+                <a href="${safeVerifyUrl}" style="color: #dc2626; text-decoration: none; font-weight: 600; word-break: break-all;">${safeVerifyUrl}</a>.
+              </p>`
+            : "";
+
           const wrappedHtml = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -177,9 +232,7 @@ export async function POST(
                   <td align="left" valign="middle">
                     <img src="${escapeHtml(baseUrl)}/images/dexta-logo-dark.png" alt="Dexta Africa" height="28" style="display: block; height: 28px; width: auto; border: 0;" />
                   </td>
-                  <td align="right" valign="middle" style="font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #64748b;">
-                    Official Credential
-                  </td>
+                  ${headerBadgeHtml}
                 </tr>
               </table>
             </td>
@@ -196,51 +249,13 @@ export async function POST(
                 Official Certificate of Participation
               </h1>
 
-              <div style="color: #334155; font-size: 15px; line-height: 1.7; margin-bottom: 28px;">
+              <div style="color: #334155; font-size: 15px; line-height: 1.7; margin-bottom: ${includeCredentialSummary || includeVerifyLink ? "28px" : "0"};">
                 ${htmlBody}
               </div>
 
-              <!-- Credential Summary Box -->
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; margin-bottom: 28px;">
-                <tr>
-                  <td style="padding: 22px 24px;">
-                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; border-collapse: collapse; font-size: 14px;">
-                      <tr>
-                        <td class="dexta-meta-label" style="padding: 8px 0; color: #64748b; width: 170px; font-weight: 500; vertical-align: top;">Recipient:</td>
-                        <td class="dexta-meta-value" style="padding: 8px 0; color: #0f172a; font-weight: 700;">${safeRecipientName}</td>
-                      </tr>
-                      <tr>
-                        <td class="dexta-meta-label" style="padding: 8px 0; color: #64748b; width: 170px; font-weight: 500; vertical-align: top;">Program / Cohort:</td>
-                        <td class="dexta-meta-value" style="padding: 8px 0; color: #0f172a; font-weight: 600;">${safeProgramLabel}</td>
-                      </tr>
-                      <tr>
-                        <td class="dexta-meta-label" style="padding: 8px 0; color: #64748b; width: 170px; font-weight: 500; vertical-align: top;">Issued Date:</td>
-                        <td class="dexta-meta-value" style="padding: 8px 0; color: #0f172a; font-weight: 600;">${escapeHtml(issueDate)}</td>
-                      </tr>
-                      <tr>
-                        <td class="dexta-meta-label" style="padding: 8px 0 0 0; color: #64748b; width: 170px; font-weight: 500; vertical-align: top;">Certificate ID:</td>
-                        <td class="dexta-meta-value" style="padding: 8px 0 0 0; color: #dc2626; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-weight: 700; letter-spacing: 0.03em;">${safeCertificateCode}</td>
-                      </tr>
-                    </table>
-                  </td>
-                </tr>
-              </table>
+              ${credentialSummaryHtml}
 
-              <!-- Primary CTA -->
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom: 24px;">
-                <tr>
-                  <td align="left">
-                    <a href="${safeVerifyUrl}" class="dexta-cta-btn" style="display: inline-block; background-color: #dc2626; color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 700; padding: 14px 32px; border-radius: 10px;">
-                      Verify Credential Online &rarr;
-                    </a>
-                  </td>
-                </tr>
-              </table>
-
-              <p style="color: #64748b; font-size: 13px; line-height: 1.6; margin: 0;">
-                Your personalized official certificate PDF is attached to this email. Anyone can independently verify its authenticity at
-                <a href="${safeVerifyUrl}" style="color: #dc2626; text-decoration: none; font-weight: 600; word-break: break-all;">${safeVerifyUrl}</a>.
-              </p>
+              ${verifyLinkHtml}
             </td>
           </tr>
 

@@ -112,6 +112,9 @@ export function CertificateStudio() {
   const [batchTitle, setBatchTitle] = React.useState("Cohort Completion Certificates");
   const [programName, setProgramName] = React.useState("Dexta Clan Real Estate Masterclass");
   const [emailSubject, setEmailSubject] = React.useState("Congratulations {{name}} — Your Official Certificate");
+  const [includeOfficialBadge, setIncludeOfficialBadge] = React.useState(false);
+  const [includeCredentialSummary, setIncludeCredentialSummary] = React.useState(false);
+  const [includeVerifyLink, setIncludeVerifyLink] = React.useState(false);
   const [emailBody, setEmailBody] = React.useState(
     "<p>Dear <strong>{{name}}</strong>,</p><p>Thank you for your participation in <strong>{{program}}</strong>. Your personalized official certificate is attached to this email.</p><p>We appreciate your commitment and wish you continued success.</p>"
   );
@@ -359,7 +362,12 @@ export function CertificateStudio() {
       const dispatchRes = await fetch(`/api/certificates/batches/${createdBatch.id}/dispatch`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ retryFailedOnly: false }),
+        body: JSON.stringify({
+          retryFailedOnly: false,
+          includeOfficialBadge,
+          includeCredentialSummary,
+          includeVerifyLink,
+        }),
       });
       const dispatchData = await dispatchRes.json();
       if (!dispatchRes.ok) throw new Error(dispatchData.error || "Dispatch failed");
@@ -383,7 +391,12 @@ export function CertificateStudio() {
       const res = await fetch(`/api/certificates/batches/${batchId}/dispatch`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ retryFailedOnly: true }),
+        body: JSON.stringify({
+          retryFailedOnly: true,
+          includeOfficialBadge,
+          includeCredentialSummary,
+          includeVerifyLink,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Retry failed");
@@ -1131,6 +1144,39 @@ export function CertificateStudio() {
                 onChange={(e) => setEmailBody(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900 p-3 text-xs font-mono"
               />
+            </div>
+
+            <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.02] p-3.5 space-y-2.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Optional Email Sections
+              </p>
+              <label className="flex items-center justify-between gap-3 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                <span>Include &ldquo;Official Credential&rdquo; header label</span>
+                <input
+                  type="checkbox"
+                  checked={includeOfficialBadge}
+                  onChange={(e) => setIncludeOfficialBadge(e.target.checked)}
+                  className="h-4 w-4 accent-[#ED2618] rounded cursor-pointer"
+                />
+              </label>
+              <label className="flex items-center justify-between gap-3 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                <span>Include Recipient &amp; Certificate Details box</span>
+                <input
+                  type="checkbox"
+                  checked={includeCredentialSummary}
+                  onChange={(e) => setIncludeCredentialSummary(e.target.checked)}
+                  className="h-4 w-4 accent-[#ED2618] rounded cursor-pointer"
+                />
+              </label>
+              <label className="flex items-center justify-between gap-3 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                <span>Include Verification Button &amp; Link</span>
+                <input
+                  type="checkbox"
+                  checked={includeVerifyLink}
+                  onChange={(e) => setIncludeVerifyLink(e.target.checked)}
+                  className="h-4 w-4 accent-[#ED2618] rounded cursor-pointer"
+                />
+              </label>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
