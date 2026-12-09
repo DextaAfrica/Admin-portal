@@ -59,6 +59,7 @@ export type EmailOccasionId =
 export interface CustomEmailBlock {
   id: string;
   type: "text" | "image" | "two_column" | "divider";
+  placement?: "after_intro" | "after_body";
   heading?: string;
   content?: string;
   leftTitle?: string;
@@ -595,13 +596,12 @@ export function compileStudioEmailHtml(
          </div>`
       : "";
 
-  const customBlocksHtml = (state.customBlocks || [])
-    .map((block) => {
-      if (block.type === "divider") {
-        return `<hr style="border:none;border-top:1px solid #e2e8f0;margin:24px 0;" />`;
-      }
-      if (block.type === "text") {
-        return `<div style="margin:20px 0;text-align:${textAlign};">
+  const renderCustomBlock = (block: CustomEmailBlock) => {
+    if (block.type === "divider") {
+      return `<hr style="border:none;border-top:1px solid #e2e8f0;margin:24px 0;" />`;
+    }
+    if (block.type === "text") {
+      return `<div style="margin:20px 0;text-align:${textAlign};">
           ${
             block.heading
               ? `<h3 style="margin:0 0 8px 0;font-size:17px;font-weight:700;color:#0f172a;">${replaceVars(
@@ -611,17 +611,17 @@ export function compileStudioEmailHtml(
           }
           ${
             block.content
-              ? `<p style="margin:0;font-size:14px;line-height:1.7;color:#334155;">${replaceVars(
+              ? `<p style="margin:0;font-size:15px;line-height:1.7;color:#334155;">${replaceVars(
                   block.content
                 ).replace(/\n/g, "<br/>")}</p>`
               : ""
           }
         </div>`;
-      }
-      if (block.type === "image" && block.imageUrl) {
-        const imageMaxHeight = block.imageHeight === "compact" ? 180 : block.imageHeight === "large" ? 520 : 320;
-        return `<div style="margin:22px 0;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0;background:#f8fafc;">
-          <img src="${toEmailSafeUrl(block.imageUrl)}" alt="${block.imageCaption || "Email visual"}" style="width:100%;max-height:${imageMaxHeight}px;object-fit:${block.imageFit || "cover"};display:block;" />
+    }
+    if (block.type === "image" && block.imageUrl) {
+      const imageMaxHeight = block.imageHeight === "compact" ? 200 : block.imageHeight === "large" ? 520 : 340;
+      return `<div style="margin:22px 0;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0;background:#f8fafc;">
+          <img src="${toEmailSafeUrl(block.imageUrl)}" alt="${block.imageCaption || "Email visual"}" style="width:100%;max-width:100%;height:auto;max-height:${imageMaxHeight}px;object-fit:${block.imageFit || "cover"};display:block;border:0;outline:none;" />
           ${
             block.imageCaption
               ? `<div style="padding:10px 14px;font-size:12px;color:#64748b;border-top:1px solid #e2e8f0;text-align:${textAlign};">${replaceVars(
@@ -630,29 +630,44 @@ export function compileStudioEmailHtml(
               : ""
           }
         </div>`;
-      }
-      if (block.type === "two_column") {
-        return `<div style="margin:22px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;text-align:left;">
-          <div style="padding:14px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;">
-            <div style="font-size:12px;font-weight:700;color:${state.accentColor};margin-bottom:4px;">${replaceVars(
-          block.leftTitle || "Highlight One"
-        )}</div>
-            <div style="font-size:12px;line-height:1.5;color:#475569;">${replaceVars(
-              block.leftBody || ""
-            )}</div>
-          </div>
-          <div style="padding:14px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;">
-            <div style="font-size:12px;font-weight:700;color:${state.accentColor};margin-bottom:4px;">${replaceVars(
-          block.rightTitle || "Highlight Two"
-        )}</div>
-            <div style="font-size:12px;line-height:1.5;color:#475569;">${replaceVars(
-              block.rightBody || ""
-            )}</div>
-          </div>
-        </div>`;
-      }
-      return "";
-    })
+    }
+    if (block.type === "two_column") {
+      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="dexta-two-col" style="margin:22px 0;border-collapse:collapse;">
+          <tr>
+            <td class="dexta-col" width="50%" valign="top" style="padding:0 6px 0 0;">
+              <div style="padding:14px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;text-align:left;">
+                <div style="font-size:13px;font-weight:700;color:${state.accentColor};margin-bottom:4px;">${replaceVars(
+                  block.leftTitle || "Highlight One"
+                )}</div>
+                <div style="font-size:13px;line-height:1.55;color:#475569;">${replaceVars(
+                  block.leftBody || ""
+                )}</div>
+              </div>
+            </td>
+            <td class="dexta-col" width="50%" valign="top" style="padding:0 0 0 6px;">
+              <div style="padding:14px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;text-align:left;">
+                <div style="font-size:13px;font-weight:700;color:${state.accentColor};margin-bottom:4px;">${replaceVars(
+                  block.rightTitle || "Highlight Two"
+                )}</div>
+                <div style="font-size:13px;line-height:1.55;color:#475569;">${replaceVars(
+                  block.rightBody || ""
+                )}</div>
+              </div>
+            </td>
+          </tr>
+        </table>`;
+    }
+    return "";
+  };
+
+  const introBlocksHtml = (state.customBlocks || [])
+    .filter((b) => b.placement === "after_intro")
+    .map(renderCustomBlock)
+    .join("");
+
+  const customBlocksHtml = (state.customBlocks || [])
+    .filter((b) => b.placement !== "after_intro")
+    .map(renderCustomBlock)
     .join("");
 
   const secondaryAttachment = state.attachmentImageUrl
@@ -767,32 +782,55 @@ export function compileStudioEmailHtml(
       : "";
   const noHeroHeader = state.heroLayout === "none" ? `${accentBar}\n  ${brandHeader}` : "";
 
-  const bodyMarkup = `<div style="font-family:${fontStack};max-width:640px;margin:0 auto;background:${
+  const responsiveStyle = `<style>
+    @media only screen and (max-width: 620px) {
+      .dexta-outer { padding: 10px 6px !important; }
+      .dexta-card { border-radius: 12px !important; width: 100% !important; }
+      .dexta-pad { padding: 20px 18px !important; }
+      .dexta-h1 { font-size: 22px !important; line-height: 1.28 !important; }
+      .dexta-col { display: block !important; width: 100% !important; padding: 0 0 10px 0 !important; }
+    }
+  </style>`;
+
+  const bodyMarkup = `${responsiveStyle}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="dexta-outer" style="width:100%;margin:0 auto;padding:16px 8px;background:${
+    state.canvasBackgroundColor || "transparent"
+  };border-collapse:collapse;">
+  <tr>
+    <td align="center">
+      <div class="dexta-card" style="font-family:${fontStack};width:100%;max-width:600px;margin:0 auto;background:${
     state.cardBackgroundColor || "#ffffff"
   };border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;color:${
     state.textColor || "#0f172a"
-  };">
-  ${topOrderedHero}${belowHeaderOrderedHero}${noHeroHeader}
-  <div style="padding:28px;">
-    ${categoryPill}
-    <h1 style="margin:0 0 18px 0;font-size:${headlineFontSize};line-height:1.24;font-weight:800;color:${
+  };box-sizing:border-box;">
+        ${topOrderedHero}${belowHeaderOrderedHero}${noHeroHeader}
+        <div class="dexta-pad" style="padding:28px;">
+          ${categoryPill}
+          <h1 class="dexta-h1" style="margin:0 0 18px 0;font-size:${headlineFontSize};line-height:1.24;font-weight:800;color:${
     state.textColor || "#0f172a"
-  };letter-spacing:-0.03em;text-align:${textAlign};word-break:break-word;overflow-wrap:break-word;">
-      ${replaceVars(state.headline)}
-    </h1>
-    ${
-      displaySalutation
-        ? `<p style="margin:0 0 16px 0;font-size:15px;font-weight:600;color:#1e293b;text-align:${textAlign};">${displaySalutation}</p>`
-        : ""
-    }
-    ${paragraphs}
-    ${highlightBox}
-    ${customBlocksHtml}
-    ${secondaryAttachment}
-    ${ctaSection}
-    ${footerHtml}
-  </div>
-</div>`;
+  };letter-spacing:-0.02em;text-align:${textAlign};word-break:break-word;overflow-wrap:break-word;">
+            ${replaceVars(state.headline)}
+          </h1>
+          ${
+            displaySalutation
+              ? `<p style="margin:0 0 16px 0;font-size:15px;font-weight:600;color:#1e293b;text-align:${textAlign};">${displaySalutation}</p>`
+              : ""
+          }
+          ${
+            introBlocksHtml
+              ? `${paragraphs.split("</p>")[0] ? `${paragraphs.split("</p>")[0]}</p>` : ""}${introBlocksHtml}${paragraphs.split("</p>").slice(1).join("</p>")}`
+              : paragraphs
+          }
+          ${highlightBox}
+          ${customBlocksHtml}
+          ${secondaryAttachment}
+          ${ctaSection}
+          ${footerHtml}
+        </div>
+      </div>
+    </td>
+  </tr>
+</table>`;
 
   if (!includeMetadataComment) return bodyMarkup;
   const encoded = encodeURIComponent(JSON.stringify(state));
@@ -2071,7 +2109,20 @@ async function optimizeImageBeforeUpload(file: File): Promise<File> {
                               ? "Two-Column Info Grid"
                               : "Divider Line"}
                           </span>
-                          <div className="flex items-center gap-1">
+                          <div className="flex items-center gap-1.5">
+                            <select
+                              value={block.placement || "after_body"}
+                              onChange={(e) =>
+                                updateCustomBlock(block.id, {
+                                  placement: e.target.value as "after_intro" | "after_body",
+                                })
+                              }
+                              className="rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#121318] px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300"
+                              title="Where this block appears in the email"
+                            >
+                              <option value="after_intro">Between Content (After 1st Paragraph)</option>
+                              <option value="after_body">After Main Content</option>
+                            </select>
                             <button
                               type="button"
                               onClick={() => moveCustomBlock(idx, -1)}

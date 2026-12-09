@@ -65,18 +65,24 @@ export async function GET(req: NextRequest) {
     }
 
     // 2. Fallback to Local Disk Storage
-    const localFilePath = path.join(process.cwd(), "public", "uploads", cleanKey);
-    if (fs.existsSync(localFilePath)) {
-      const fileBuffer = fs.readFileSync(localFilePath);
-      return new NextResponse(fileBuffer, {
-        status: 200,
-        headers: {
-          "Content-Type": defaultMime,
-          "Content-Length": String(fileBuffer.length),
-          "Cache-Control": "public, max-age=31536000, immutable",
-          "Access-Control-Allow-Origin": "*",
-        },
-      });
+    const candidateDirs = [
+      path.join(process.cwd(), "public", "uploads"),
+      path.join(process.cwd(), "data", "uploads"),
+    ];
+    for (const rootDir of candidateDirs) {
+      const resolvedPath = path.resolve(rootDir, cleanKey);
+      if (resolvedPath.startsWith(rootDir + path.sep) && fs.existsSync(resolvedPath)) {
+        const fileBuffer = fs.readFileSync(resolvedPath);
+        return new NextResponse(fileBuffer, {
+          status: 200,
+          headers: {
+            "Content-Type": defaultMime,
+            "Content-Length": String(fileBuffer.length),
+            "Cache-Control": "public, max-age=31536000, immutable",
+            "Access-Control-Allow-Origin": "*",
+          },
+        });
+      }
     }
 
     return NextResponse.json({ error: "File not found" }, { status: 404 });

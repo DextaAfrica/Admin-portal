@@ -92,8 +92,9 @@ export async function generateCertificatePdf({
   programTitle,
   issueDate,
   verifyBaseUrl = process.env.NEXT_PUBLIC_VERIFY_URL ||
+    process.env.OPS_APP_URL ||
     process.env.NEXT_PUBLIC_APP_URL ||
-    "https://admin.dextaafrica.com",
+    "https://ops.dextaafrica.com",
 }: {
   backgroundUrl: string;
   canvasWidth?: number;

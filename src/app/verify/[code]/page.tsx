@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Award, CheckCircle2, XCircle, ShieldCheck, Building2, Calendar, Hash } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { ensureCertificateSchema } from "@/lib/certificates/schema";
+import { backendApi } from "@/lib/backend-api";
 import { DextaLogo } from "@/components/ui/DextaLogo";
 import { VerifyActions, VerifyLookupForm } from "@/components/certificates/VerifyRegistryActions";
 
@@ -15,7 +16,7 @@ export default async function VerifyCertificatePage({
   await ensureCertificateSchema();
 
   const decodedCode = decodeURIComponent(params.code || "").trim();
-  const record = await prisma.certificateRecipient.findUnique({
+  const localRecord = await prisma.certificateRecipient.findUnique({
     where: { certificateCode: decodedCode },
     include: {
       batch: {
@@ -26,8 +27,40 @@ export default async function VerifyCertificatePage({
     },
   });
 
-  const issuedDate = record
-    ? new Date(record.sentAt || record.createdAt).toLocaleDateString("en-GB", {
+  // Fallback to Go Core Backend if not found in local SQLite
+  const goRes = !localRecord
+    ? await backendApi.certificates.verify(decodedCode).catch(() => null)
+    : null;
+  const goRecord = goRes?.data as
+    | {
+        certificateCode?: string;
+        fullName?: string;
+        programName?: string;
+        templateName?: string;
+        issuedAt?: string;
+      }
+    | undefined;
+
+  const verifiedData = localRecord
+    ? {
+        certificateCode: localRecord.certificateCode,
+        fullName: localRecord.fullName,
+        programName: localRecord.batch.programName || localRecord.batch.title,
+        templateName: localRecord.batch.template.name,
+        issuedAt: localRecord.sentAt || localRecord.createdAt,
+      }
+    : goRecord?.fullName
+      ? {
+          certificateCode: goRecord.certificateCode || decodedCode,
+          fullName: goRecord.fullName,
+          programName: goRecord.programName || "Dexta Africa Program",
+          templateName: goRecord.templateName || "Official Certificate",
+          issuedAt: goRecord.issuedAt || new Date().toISOString(),
+        }
+      : null;
+
+  const issuedDate = verifiedData
+    ? new Date(verifiedData.issuedAt).toLocaleDateString("en-GB", {
         day: "2-digit",
         month: "long",
         year: "numeric",
@@ -36,14 +69,14 @@ export default async function VerifyCertificatePage({
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#070A0F] text-slate-900 dark:text-slate-100 flex flex-col">
-      {/* Standalone Public Header (Zero Admin Portal Links) */}
+      {/* Standalone Public Verifier Header */}
       <header className="border-b border-slate-200/80 dark:border-white/10 bg-white/85 dark:bg-[#0B0E14]/90 backdrop-blur-md print:hidden">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <Link href="/verify" className="flex items-center gap-3">
             <DextaLogo className="h-7 w-auto" />
             <span className="hidden sm:inline-block h-4 w-px bg-slate-200 dark:bg-white/15" />
             <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Official Credential Registry
+              Credential Verifier
             </span>
           </Link>
           <Link
@@ -57,26 +90,30 @@ export default async function VerifyCertificatePage({
 
       <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
         <div className="w-full max-w-2xl space-y-5">
-          {record ? (
+          {verifiedData ? (
             <div className="rounded-3xl border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#0D1017] overflow-hidden shadow-xl">
-              {/* Top Verified Banner */}
-              <div className="bg-emerald-600/10 dark:bg-emerald-500/10 border-b border-emerald-500/20 px-6 py-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="h-9 w-9 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                    <CheckCircle2 className="h-5 w-5" />
+              {/* Top Verified Seal Banner */}
+              <div className="bg-gradient-to-r from-emerald-600/15 via-emerald-500/10 to-transparent border-b border-emerald-500/20 px-6 py-5 flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-3.5">
+                  {/* Official Visual Verified Stamp Graphic */}
+                  <div className="relative h-14 w-14 shrink-0 rounded-2xl bg-emerald-600 text-white flex flex-col items-center justify-center shadow-lg shadow-emerald-600/25 ring-4 ring-emerald-500/20">
+                    <CheckCircle2 className="h-6 w-6" />
+                    <span className="text-[8px] font-black tracking-widest uppercase mt-0.5">
+                      VERIFIED
+                    </span>
                   </div>
                   <div>
                     <p className="text-xs font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-                      Verified Authentic Credential
+                      Official Verified Credential
                     </p>
-                    <p className="text-[11px] text-emerald-700/80 dark:text-emerald-400/80">
-                      Confirmed against the Dexta Africa Limited official ledger
+                    <p className="text-[11px] text-emerald-700/80 dark:text-emerald-400/80 mt-0.5">
+                      Authenticated by the Dexta Africa Limited Credential Registry
                     </p>
                   </div>
                 </div>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 text-white px-3 py-1 text-[10px] font-bold uppercase tracking-wider">
-                  <ShieldCheck className="h-3 w-3" />
-                  Valid &amp; Active
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 text-white px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-wider shadow-xs">
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  Authentic &amp; Active
                 </span>
               </div>
 
@@ -84,13 +121,13 @@ export default async function VerifyCertificatePage({
               <div className="p-6 sm:p-8 space-y-6">
                 <div className="text-center space-y-1.5">
                   <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400">
-                    Awarded To
+                    This Credential Is Awarded To
                   </p>
                   <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-950 dark:text-white">
-                    {record.fullName}
+                    {verifiedData.fullName}
                   </h1>
                   <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
-                    {record.batch.programName || record.batch.title}
+                    {verifiedData.programName}
                   </p>
                 </div>
 
@@ -100,7 +137,7 @@ export default async function VerifyCertificatePage({
                     <Hash className="h-4 w-4 text-[#ED2618] shrink-0 mt-0.5" />
                     <div>
                       <p className="text-[11px] text-slate-400">Certificate ID</p>
-                      <p className="font-mono font-bold text-[#ED2618] mt-0.5">{record.certificateCode}</p>
+                      <p className="font-mono font-bold text-[#ED2618] mt-0.5">{verifiedData.certificateCode}</p>
                     </div>
                   </div>
                   <div className="flex items-start gap-2.5 p-2">
@@ -114,7 +151,7 @@ export default async function VerifyCertificatePage({
                     <Award className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
                     <div>
                       <p className="text-[11px] text-slate-400">Certificate Program</p>
-                      <p className="font-semibold text-slate-900 dark:text-white mt-0.5">{record.batch.template.name}</p>
+                      <p className="font-semibold text-slate-900 dark:text-white mt-0.5">{verifiedData.templateName}</p>
                     </div>
                   </div>
                   <div className="flex items-start gap-2.5 p-2">
@@ -126,7 +163,7 @@ export default async function VerifyCertificatePage({
                   </div>
                 </div>
 
-                <VerifyActions certificateCode={record.certificateCode} />
+                <VerifyActions certificateCode={verifiedData.certificateCode} />
               </div>
             </div>
           ) : (
@@ -147,7 +184,7 @@ export default async function VerifyCertificatePage({
           )}
 
           {/* Lookup Bar Below Valid Card */}
-          {record && (
+          {verifiedData && (
             <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#0D1017] p-4 space-y-2 print:hidden">
               <p className="text-[11px] font-bold text-slate-500">Verify another Certificate ID</p>
               <VerifyLookupForm />
