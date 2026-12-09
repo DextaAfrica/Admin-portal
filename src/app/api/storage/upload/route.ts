@@ -5,6 +5,10 @@ import { prisma } from "@/lib/prisma";
 import { logAuditEvent } from "@/lib/auth/audit";
 import path from "path";
 
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
 // Allowed file extensions and MIME categories
 const ALLOWED_MIME_PREFIXES = [
   "image/",
