@@ -109,10 +109,10 @@ export function CertificateStudio() {
   const [previewPdfUrl, setPreviewPdfUrl] = React.useState<string | null>(null);
   const [isGeneratingPreview, setIsGeneratingPreview] = React.useState(false);
   const [batchTitle, setBatchTitle] = React.useState("Cohort Completion Certificates");
-  const [programName, setProgramName] = React.useState("Dexta Africa Executive Program");
+  const [programName, setProgramName] = React.useState("Dexta Clan Real Estate Masterclass");
   const [emailSubject, setEmailSubject] = React.useState("Congratulations {{name}} — Your Official Certificate");
   const [emailBody, setEmailBody] = React.useState(
-    "<p>Dear <strong>{{name}}</strong>,</p><p>Congratulations on successfully completing <strong>{{program}}</strong>. Your personalized official certificate is attached to this email.</p><p>You can verify your credential anytime using Certificate ID: <strong>{{certificate_id}}</strong>.</p>"
+    "<p>Dear <strong>{{name}}</strong>,</p><p>Thank you for your participation in <strong>{{program}}</strong>. Your personalized official certificate is attached to this email.</p><p>We appreciate your commitment and wish you continued success.</p>"
   );
   const [batchSize, setBatchSize] = React.useState(25);
   const [delaySeconds, setDelaySeconds] = React.useState(2);
