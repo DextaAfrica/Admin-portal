@@ -84,7 +84,11 @@ export async function POST(
       year: "numeric",
     });
 
-    const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://admin.dextaafrica.com").replace(/\/+$/, "");
+    const baseUrl = (
+      process.env.NEXT_PUBLIC_VERIFY_URL ||
+      process.env.NEXT_PUBLIC_PUBLIC_SITE_URL ||
+      "https://dextaafrica.com"
+    ).replace(/\/+$/, "");
 
     let sentInRun = 0;
     let failedInRun = 0;
@@ -126,18 +130,55 @@ export async function POST(
             verify_url: verifyUrl,
           });
 
+          const programLabel = batch.programName || batch.title;
           const wrappedHtml = `
-            <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 32px; border: 1px solid #e5e7eb; border-radius: 12px; background: #ffffff; color: #111827;">
-              <div style="border-bottom: 2px solid #ED2618; padding-bottom: 14px; margin-bottom: 22px;">
-                <span style="font-size: 20px; font-weight: 800;">De<span style="color: #ED2618;">x</span>ta Africa</span>
-                <span style="font-size: 11px; color: #6b7280; margin-left: 10px; text-transform: uppercase; letter-spacing: 1px;">Official Certificate</span>
+            <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);">
+              <div style="background-color: #0f172a; padding: 24px; text-align: center; border-bottom: 3px solid #dc2626;">
+                <h1 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 700; letter-spacing: 0.5px;">DEXTA AFRICA</h1>
+                <p style="color: #94a3b8; margin: 4px 0 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: 1px;">Official Certificate &amp; Credential</p>
               </div>
-              <div style="font-size: 14px; line-height: 1.65; color: #374151;">
-                ${htmlBody}
+
+              <div style="padding: 32px 28px;">
+                <div style="color: #334155; font-size: 14px; line-height: 1.65; margin-bottom: 24px;">
+                  ${htmlBody}
+                </div>
+
+                <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; margin-bottom: 24px;">
+                  <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+                    <tr>
+                      <td style="padding: 6px 0; color: #64748b; width: 140px;">Recipient:</td>
+                      <td style="padding: 6px 0; color: #0f172a; font-weight: 600;">${recipient.fullName}</td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 6px 0; color: #64748b;">Program / Cohort:</td>
+                      <td style="padding: 6px 0; color: #0f172a; font-weight: 600;">${programLabel}</td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 6px 0; color: #64748b;">Issued Date:</td>
+                      <td style="padding: 6px 0; color: #0f172a; font-weight: 600;">${issueDate}</td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 6px 0; color: #64748b;">Certificate ID:</td>
+                      <td style="padding: 6px 0; color: #dc2626; font-family: monospace; font-weight: 700;">${recipient.certificateCode}</td>
+                    </tr>
+                  </table>
+                </div>
+
+                <div style="text-align: center; margin-bottom: 24px;">
+                  <a href="${verifyUrl}" style="display: inline-block; background-color: #dc2626; color: #ffffff; text-decoration: none; font-size: 13px; font-weight: 700; padding: 12px 24px; border-radius: 8px;">
+                    Verify Credential Online &rarr;
+                  </a>
+                </div>
+
+                <p style="color: #64748b; font-size: 12px; line-height: 1.5; margin: 0;">
+                  Your personalized official certificate PDF is attached to this email. Anyone can independently verify its authenticity at <a href="${verifyUrl}" style="color: #dc2626; text-decoration: none; font-weight: 600;">${verifyUrl}</a>.
+                </p>
               </div>
-              <div style="margin-top: 24px; padding: 14px; border-radius: 8px; background: #f9fafb; border: 1px solid #e5e7eb; font-size: 12px; color: #4b5563;">
-                <strong>Verification Code:</strong> ${recipient.certificateCode}<br/>
-                <a href="${verifyUrl}" style="color: #ED2618; font-weight: 600; text-decoration: none;">Verify Certificate Authenticity &rarr;</a>
+
+              <div style="background-color: #f8fafc; padding: 16px 24px; border-top: 1px solid #e2e8f0; text-align: center;">
+                <p style="margin: 0; font-size: 11px; color: #94a3b8;">
+                  &copy; ${new Date().getFullYear()} Dexta Africa Limited &bull; Official Credential Registry
+                </p>
               </div>
             </div>
           `;
