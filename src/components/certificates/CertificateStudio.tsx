@@ -20,11 +20,13 @@ import {
   ExternalLink,
   Plus,
   Download,
+  FolderOpen,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Badge } from "@/components/ui/Badge";
 import { useToast } from "@/components/ui/Toast";
+import { R2AssetVaultModal } from "@/components/storage/R2AssetVaultModal";
 import {
   CertificateFieldConfig,
   DEFAULT_CERTIFICATE_FIELDS,
@@ -117,6 +119,7 @@ export function CertificateStudio() {
   const [includeVerifyLink, setIncludeVerifyLink] = React.useState(false);
   const [signatureImageUrl, setSignatureImageUrl] = React.useState("");
   const [isUploadingSignature, setIsUploadingSignature] = React.useState(false);
+  const [vaultTarget, setVaultTarget] = React.useState<"template" | "signature" | null>(null);
   const [emailBody, setEmailBody] = React.useState(
     "<p>Dear <strong>{{name}}</strong>,</p><p>Thank you for your participation in <strong>{{program}}</strong>. Your personalized official certificate is attached to this email.</p><p>We appreciate your commitment and wish you continued success.</p>"
   );
@@ -501,19 +504,29 @@ export function CertificateStudio() {
                 </p>
               </div>
 
-              <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold cursor-pointer hover:opacity-90 transition-opacity">
-                <Upload className="h-3.5 w-3.5" />
-                <span>{isUploadingBg ? "Uploading..." : backgroundUrl ? "Replace Template" : "Upload Template Image / PDF"}</span>
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,application/pdf"
-                  className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) handleUploadTemplateBackground(f);
-                  }}
-                />
-              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setVaultTarget("template")}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-zinc-900 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#ED2618] cursor-pointer"
+                >
+                  <FolderOpen className="h-3.5 w-3.5 text-slate-500" />
+                  <span>Choose from R2</span>
+                </button>
+                <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold cursor-pointer hover:opacity-90 transition-opacity">
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>{isUploadingBg ? "Uploading..." : backgroundUrl ? "Replace Template" : "Upload Template Image / PDF"}</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,application/pdf"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) handleUploadTemplateBackground(f);
+                    }}
+                  />
+                </label>
+              </div>
             </div>
 
             <div
@@ -1161,6 +1174,14 @@ export function CertificateStudio() {
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setVaultTarget("signature")}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-zinc-900 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:border-[#ED2618] cursor-pointer"
+                  >
+                    <FolderOpen className="h-3.5 w-3.5 text-slate-500" />
+                    <span>Choose from R2</span>
+                  </button>
                   <label className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 px-3 py-1.5 text-[11px] font-bold cursor-pointer hover:opacity-90 transition-opacity">
                     <Upload className="h-3.5 w-3.5" />
                     <span>{isUploadingSignature ? "Uploading..." : "Upload Signature"}</span>
@@ -1412,6 +1433,33 @@ export function CertificateStudio() {
           </div>
         </div>
       )}
+
+      <R2AssetVaultModal
+        isOpen={vaultTarget !== null}
+        onClose={() => setVaultTarget(null)}
+        defaultFolder={vaultTarget === "signature" ? "branding" : "certificates"}
+        uploadFolder={vaultTarget === "signature" ? "branding" : "certificates"}
+        kind={vaultTarget === "signature" ? "image" : "all"}
+        accept={
+          vaultTarget === "signature"
+            ? "image/png,image/jpeg,image/webp,image/gif"
+            : "image/png,image/jpeg,application/pdf"
+        }
+        onSelect={(asset) => {
+          if (vaultTarget === "signature") {
+            setSignatureImageUrl(asset.url);
+            toastSuccess("Signature Selected", `${asset.fileName} attached from R2 storage.`);
+          } else if (vaultTarget === "template") {
+            const isPdf =
+              asset.mimeType === "application/pdf" ||
+              asset.fileName.toLowerCase().endsWith(".pdf");
+            setBackgroundUrl(asset.url);
+            setBackgroundType(isPdf ? "PDF" : "IMAGE");
+            toastSuccess("Template Selected", `${asset.fileName} loaded from R2 storage.`);
+          }
+          setVaultTarget(null);
+        }}
+      />
     </div>
   );
 }
