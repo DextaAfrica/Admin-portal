@@ -175,7 +175,7 @@ export async function POST(
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
                   <td align="left" valign="middle">
-                    <img src="/images/dexta-logo-dark.png" alt="Dexta Africa" height="28" style="display: block; height: 28px; width: auto; border: 0;" />
+                    <img src="${escapeHtml(baseUrl)}/images/dexta-logo-dark.png" alt="Dexta Africa" height="28" style="display: block; height: 28px; width: auto; border: 0;" />
                   </td>
                   <td align="right" valign="middle" style="font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #64748b;">
                     Official Credential

@@ -2,31 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { ensureCertificateSchema } from "@/lib/certificates/schema";
 import { verifyVerificationToken } from "@/lib/certificates/verification-token";
+import { createRateLimiter, getClientIp } from "@/lib/security/rate-limit";
 import { backendApi } from "@/lib/backend-api";
 
 export const dynamic = "force-dynamic";
 
-const RATE_WINDOW_MS = 60_000;
-const RATE_MAX_REQUESTS = 20;
-const rateBuckets = new Map<string, number[]>();
-
-function isRateLimited(clientKey: string): boolean {
-  const now = Date.now();
-  const windowStart = now - RATE_WINDOW_MS;
-  const timestamps = (rateBuckets.get(clientKey) || []).filter((t) => t > windowStart);
-  if (timestamps.length >= RATE_MAX_REQUESTS) {
-    rateBuckets.set(clientKey, timestamps);
-    return true;
-  }
-  timestamps.push(now);
-  rateBuckets.set(clientKey, timestamps);
-  if (rateBuckets.size > 2000) {
-    rateBuckets.forEach((v, k) => {
-      if (v.every((t) => t <= windowStart)) rateBuckets.delete(k);
-    });
-  }
-  return false;
-}
+const isRateLimited = createRateLimiter({ windowMs: 60_000, maxRequests: 20 });
 
 const SECURITY_HEADERS = {
   "Cache-Control": "no-store, no-cache, must-revalidate, private",
@@ -45,8 +26,7 @@ export async function GET(
     );
   }
 
-  const forwarded = req.headers.get("x-forwarded-for") || "";
-  const clientIp = forwarded.split(",")[0]?.trim() || "unknown";
+  const clientIp = getClientIp(req);
   if (isRateLimited(clientIp)) {
     return NextResponse.json(
       { verified: false, error: "Too many verification requests. Please wait a moment." },
