@@ -121,6 +121,7 @@ export function middleware(req: NextRequest) {
     pathname.startsWith("/register") ||
     pathname === "/visit" ||
     pathname.startsWith("/visit/") ||
+    pathname === "/verify" ||
     pathname.startsWith("/verify/") ||
     pathname === "/unsubscribe" ||
     pathname.startsWith("/unsubscribe/") ||
