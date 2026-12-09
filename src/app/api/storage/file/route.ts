@@ -32,8 +32,15 @@ export async function GET(req: NextRequest) {
     }
 
     const cleanKey = key.replace(/^\/+/, "");
+    if (!cleanKey || cleanKey.includes("..") || cleanKey.includes("\\")) {
+      return NextResponse.json({ error: "Invalid asset key" }, { status: 400 });
+    }
     const ext = path.extname(cleanKey).toLowerCase();
     const defaultMime = MIME_MAP[ext] || "application/octet-stream";
+    const sandboxHeader: Record<string, string> =
+      ext === ".svg" || ext === ".pdf"
+        ? { "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox" }
+        : {};
 
     // 1. Fetch from Cloudflare R2 / AWS S3
     if (s3Client && storageProvider !== "local") {
@@ -55,7 +62,9 @@ export async function GET(req: NextRequest) {
               "Content-Type": mimeType,
               "Content-Length": String(buffer.length),
               "Cache-Control": "public, max-age=31536000, immutable",
+              "X-Content-Type-Options": "nosniff",
               "Access-Control-Allow-Origin": "*",
+              ...sandboxHeader,
             },
           });
         }
@@ -79,7 +88,9 @@ export async function GET(req: NextRequest) {
             "Content-Type": defaultMime,
             "Content-Length": String(fileBuffer.length),
             "Cache-Control": "public, max-age=31536000, immutable",
+            "X-Content-Type-Options": "nosniff",
             "Access-Control-Allow-Origin": "*",
+            ...sandboxHeader,
           },
         });
       }

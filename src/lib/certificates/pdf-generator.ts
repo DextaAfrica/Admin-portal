@@ -5,6 +5,7 @@ import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import QRCode from "qrcode";
 import { s3Client, activeBucketName, storageProvider } from "../storage/s3";
 import { CertificateFieldConfig, DEFAULT_CERTIFICATE_FIELDS } from "./types";
+import { buildGatedVerifyUrl, getPublicVerifyBaseUrl } from "./verification-token";
 
 export type { CertificateFieldConfig };
 export { DEFAULT_CERTIFICATE_FIELDS };
@@ -91,10 +92,7 @@ export async function generateCertificatePdf({
   certificateCode,
   programTitle,
   issueDate,
-  verifyBaseUrl = process.env.NEXT_PUBLIC_VERIFY_URL ||
-    process.env.OPS_APP_URL ||
-    process.env.NEXT_PUBLIC_APP_URL ||
-    "https://ops.dextaafrica.com",
+  verifyBaseUrl = getPublicVerifyBaseUrl(),
 }: {
   backgroundUrl: string;
   canvasWidth?: number;
@@ -165,7 +163,7 @@ export async function generateCertificatePdf({
     if (!field.enabled) continue;
 
     if (field.key === "qr_code") {
-      const verifyUrl = `${verifyBaseUrl.replace(/\/+$/, "")}/verify/${encodeURIComponent(certificateCode)}`;
+      const verifyUrl = buildGatedVerifyUrl(certificateCode, verifyBaseUrl);
       const qrDataUrl = await QRCode.toDataURL(verifyUrl, {
         margin: 1,
         width: 240,

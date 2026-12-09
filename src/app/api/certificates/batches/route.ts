@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { ensureCertificateSchema } from "@/lib/certificates/schema";
+import { buildGatedVerifyUrl } from "@/lib/certificates/verification-token";
 import { backendApi } from "@/lib/backend-api";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +30,15 @@ export async function GET() {
       },
     });
 
-    return NextResponse.json({ batches });
+    const enrichedBatches = batches.map((b) => ({
+      ...b,
+      recipients: b.recipients.map((r) => ({
+        ...r,
+        verifyUrl: buildGatedVerifyUrl(r.certificateCode),
+      })),
+    }));
+
+    return NextResponse.json({ batches: enrichedBatches });
   } catch (err: unknown) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Failed to load certificate batches" },
@@ -130,7 +139,15 @@ export async function POST(req: NextRequest) {
       )
       .catch((err) => console.warn("Certificate batch Go sync skipped:", err?.message || err));
 
-    return NextResponse.json({ batch }, { status: 201 });
+    const enrichedBatch = {
+      ...batch,
+      recipients: batch.recipients.map((r) => ({
+        ...r,
+        verifyUrl: buildGatedVerifyUrl(r.certificateCode),
+      })),
+    };
+
+    return NextResponse.json({ batch: enrichedBatch }, { status: 201 });
   } catch (err: unknown) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Failed to create certificate batch" },

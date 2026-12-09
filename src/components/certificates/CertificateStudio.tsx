@@ -65,6 +65,7 @@ interface BatchRecord {
     fullName: string;
     email: string;
     certificateCode: string;
+    verifyUrl?: string;
     status: string;
     errorMessage?: string | null;
     sentAt?: string | null;
@@ -1242,15 +1243,17 @@ export function CertificateStudio() {
                             <Download className="h-3 w-3" />
                             <span>PDF</span>
                           </a>
-                          <a
-                            href={`/verify/${encodeURIComponent(r.certificateCode)}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-[#ED2618] font-bold hover:underline"
-                          >
-                            <span>Verify</span>
-                            <ExternalLink className="h-3 w-3" />
-                          </a>
+                          {r.verifyUrl && (
+                            <a
+                              href={r.verifyUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-[#ED2618] font-bold hover:underline"
+                            >
+                              <span>Verify</span>
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          )}
                         </td>
                       </tr>
                     ))}

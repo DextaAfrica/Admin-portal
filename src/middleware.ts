@@ -89,6 +89,15 @@ export function middleware(req: NextRequest) {
 
   // 4. Subdomain Root & Auth Rewrites on ADMIN Subdomain
   if (isAdminHost) {
+    // Public credential verification is strictly isolated from the internal Admin portal host.
+    if (
+      pathname === "/verify" ||
+      pathname.startsWith("/verify/") ||
+      pathname.startsWith("/api/certificates/verify/")
+    ) {
+      return new NextResponse("Not found", { status: 404 });
+    }
+
     // Strip redundant /admin-portal prefix on admin subdomain
     if (pathname === "/admin-portal" || pathname.startsWith("/admin-portal/")) {
       const sub = pathname.replace(/^\/admin-portal/, "") || "/";

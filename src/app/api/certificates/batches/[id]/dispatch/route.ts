@@ -3,6 +3,10 @@ import { getCurrentSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { ensureCertificateSchema } from "@/lib/certificates/schema";
 import {
+  buildGatedVerifyUrl,
+  getPublicVerifyBaseUrl,
+} from "@/lib/certificates/verification-token";
+import {
   generateCertificatePdf,
   CertificateFieldConfig,
   DEFAULT_CERTIFICATE_FIELDS,
@@ -93,12 +97,7 @@ export async function POST(
       year: "numeric",
     });
 
-    const baseUrl = (
-      process.env.NEXT_PUBLIC_VERIFY_URL ||
-      process.env.OPS_APP_URL ||
-      process.env.NEXT_PUBLIC_APP_URL ||
-      "https://ops.dextaafrica.com"
-    ).replace(/\/+$/, "");
+    const baseUrl = getPublicVerifyBaseUrl();
 
     let sentInRun = 0;
     let failedInRun = 0;
@@ -107,7 +106,7 @@ export async function POST(
       const chunk = targets.slice(i, i + batch.batchSize);
 
       for (const recipient of chunk) {
-        const verifyUrl = `${baseUrl}/verify/${encodeURIComponent(recipient.certificateCode)}`;
+        const verifyUrl = buildGatedVerifyUrl(recipient.certificateCode, baseUrl);
         try {
           const pdfBuffer = await generateCertificatePdf({
             backgroundUrl: batch.template.backgroundUrl,
@@ -176,7 +175,7 @@ export async function POST(
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
                   <td align="left" valign="middle">
-                    <img src="/images/dexta-logo-dark.png" alt="Dexta Africa" height="28" style="display: block; height: 28px; width: auto; border: 0;" />
+                    <img src="${escapeHtml(baseUrl)}/images/dexta-logo-dark.png" alt="Dexta Africa" height="28" style="display: block; height: 28px; width: auto; border: 0;" />
                   </td>
                   <td align="right" valign="middle" style="font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #64748b;">
                     Official Credential
