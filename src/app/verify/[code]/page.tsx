@@ -1,10 +1,9 @@
-import Link from "next/link";
 import { Award, CheckCircle2, XCircle, ShieldCheck, Building2, Calendar, Hash } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { ensureCertificateSchema } from "@/lib/certificates/schema";
 import { backendApi } from "@/lib/backend-api";
 import { DextaLogo } from "@/components/ui/DextaLogo";
-import { VerifyActions, VerifyLookupForm } from "@/components/certificates/VerifyRegistryActions";
+import { VerifyActions } from "@/components/certificates/VerifyRegistryActions";
 
 export const dynamic = "force-dynamic";
 
@@ -72,19 +71,17 @@ export default async function VerifyCertificatePage({
       {/* Standalone Public Verifier Header */}
       <header className="border-b border-slate-200/80 dark:border-white/10 bg-white/85 dark:bg-[#0B0E14]/90 backdrop-blur-md print:hidden">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <Link href="/verify" className="flex items-center gap-3">
+          <div className="flex items-center gap-3">
             <DextaLogo className="h-7 w-auto" />
             <span className="hidden sm:inline-block h-4 w-px bg-slate-200 dark:bg-white/15" />
             <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Credential Verifier
+              Official Credential Verification
             </span>
-          </Link>
-          <Link
-            href="/verify"
-            className="text-xs font-bold text-[#ED2618] hover:underline"
-          >
-            Verify Another ID &rarr;
-          </Link>
+          </div>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+            <ShieldCheck className="h-3.5 w-3.5" />
+            Verified Registry
+          </span>
         </div>
       </header>
 
@@ -176,18 +173,9 @@ export default async function VerifyCertificatePage({
                   Credential Record Not Found
                 </h1>
                 <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-                  No verified certificate matches ID <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{decodedCode}</span>. Please double-check the Certificate ID and try again.
+                  No verified certificate matches ID <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{decodedCode}</span>. Please check the link from your official certificate email.
                 </p>
               </div>
-              <VerifyLookupForm initialCode={decodedCode} />
-            </div>
-          )}
-
-          {/* Lookup Bar Below Valid Card */}
-          {verifiedData && (
-            <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#0D1017] p-4 space-y-2 print:hidden">
-              <p className="text-[11px] font-bold text-slate-500">Verify another Certificate ID</p>
-              <VerifyLookupForm />
             </div>
           )}
         </div>
