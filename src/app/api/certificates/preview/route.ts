@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentSession } from "@/lib/auth/session";
-import { generateCertificatePdf, CertificateFieldConfig } from "@/lib/certificates/pdf-generator";
+import {
+  generateCertificatePdf,
+  CertificateFieldConfig,
+  DEFAULT_CERTIFICATE_FIELDS,
+} from "@/lib/certificates/pdf-generator";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +18,7 @@ export async function POST(req: NextRequest) {
       backgroundUrl,
       canvasWidth = 1200,
       canvasHeight = 850,
-      fields = [],
+      fields = DEFAULT_CERTIFICATE_FIELDS,
       participantName = "Adaeze Okafor",
       certificateCode = "DXT-CERT-2026-PREVIEW",
       programTitle = "Dexta Africa Executive Leadership Cohort",

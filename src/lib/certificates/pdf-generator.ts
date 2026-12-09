@@ -92,8 +92,8 @@ export async function generateCertificatePdf({
   programTitle,
   issueDate,
   verifyBaseUrl = process.env.NEXT_PUBLIC_VERIFY_URL ||
-    process.env.NEXT_PUBLIC_PUBLIC_SITE_URL ||
-    "https://dextaafrica.com",
+    process.env.NEXT_PUBLIC_APP_URL ||
+    "https://admin.dextaafrica.com",
 }: {
   backgroundUrl: string;
   canvasWidth?: number;
@@ -107,12 +107,29 @@ export async function generateCertificatePdf({
 }): Promise<Buffer> {
   const { bytes, mimeHint } = await loadAssetBytes(backgroundUrl);
 
+  const isPdf =
+    mimeHint.includes("pdf") ||
+    (bytes.length >= 4 &&
+      bytes[0] === 0x25 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x44 &&
+      bytes[3] === 0x46);
+
   let pdfDoc: PDFDocument;
   let page;
 
-  if (mimeHint.includes("pdf")) {
-    pdfDoc = await PDFDocument.load(bytes);
-    page = pdfDoc.getPages()[0];
+  if (isPdf) {
+    // Embed the source PDF page as an isolated Form XObject onto a clean page.
+    // Drawing directly onto an existing PDF page inherits any un-restored CTM
+    // (transformation matrix) left by Canva/Figma/Illustrator, which can push
+    // or scale overlaid participant names off-page.
+    const srcDoc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+    pdfDoc = await PDFDocument.create();
+    const [embeddedPage] = await pdfDoc.embedPdf(srcDoc, [0]);
+    const width = embeddedPage.width || canvasWidth || 1200;
+    const height = embeddedPage.height || canvasHeight || 850;
+    page = pdfDoc.addPage([width, height]);
+    page.drawPage(embeddedPage, { x: 0, y: 0, width, height });
   } else {
     pdfDoc = await PDFDocument.create();
     const isPng =
@@ -125,12 +142,11 @@ export async function generateCertificatePdf({
     page.drawImage(embeddedImage, { x: 0, y: 0, width, height });
   }
 
-  const cropBox = page.getCropBox ? page.getCropBox() : null;
   const pageSize = page.getSize();
-  const originX = cropBox ? cropBox.x : 0;
-  const originY = cropBox ? cropBox.y : 0;
-  const width = cropBox ? cropBox.width : pageSize.width;
-  const height = cropBox ? cropBox.height : pageSize.height;
+  const originX = 0;
+  const originY = 0;
+  const width = pageSize.width;
+  const height = pageSize.height;
 
   const fontSans = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const fontSansBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
@@ -141,8 +157,10 @@ export async function generateCertificatePdf({
 
   // Scale factor relative to design canvas width
   const scale = width / (canvasWidth || 1200);
+  const activeFields =
+    Array.isArray(fields) && fields.length > 0 ? fields : DEFAULT_CERTIFICATE_FIELDS;
 
-  for (const field of fields) {
+  for (const field of activeFields) {
     if (!field.enabled) continue;
 
     if (field.key === "qr_code") {
