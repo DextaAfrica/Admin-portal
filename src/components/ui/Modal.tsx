@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -26,9 +27,14 @@ export function Modal({
   className,
 }: ModalProps) {
   // Mobile Drag Down to Dismiss State (WhatsApp & iOS Bottom Sheet UX)
+  const [mounted, setMounted] = React.useState(false);
   const [touchStart, setTouchStart] = React.useState<number | null>(null);
   const [touchDiff, setTouchDiff] = React.useState(0);
   const [isDragging, setIsDragging] = React.useState(false);
+
+  React.useEffect(() => {
+    setMounted(true);
+  }, []);
 
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -46,7 +52,7 @@ export function Modal({
     };
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
+  if (!isOpen || !mounted) return null;
 
   const maxWidthClasses = {
     sm: "max-w-md",
@@ -83,8 +89,8 @@ export function Modal({
     setTouchStart(null);
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 md:p-6">
+  const modalContent = (
+    <div className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center p-0 sm:p-4 md:p-6">
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-black/70 backdrop-blur-md transition-opacity animate-fade-in"
@@ -151,6 +157,8 @@ export function Modal({
       </div>
     </div>
   );
+
+  return createPortal(modalContent, document.body);
 }
 
 export interface BottomSheetProps {
@@ -196,6 +204,12 @@ export interface DrawerProps {
 }
 
 export function Drawer({ isOpen, onClose, title, description, children }: DrawerProps) {
+  const [mounted, setMounted] = React.useState(false);
+
+  React.useEffect(() => {
+    setMounted(true);
+  }, []);
+
   React.useEffect(() => {
     if (isOpen) {
       document.body.style.overflow = "hidden";
@@ -207,10 +221,10 @@ export function Drawer({ isOpen, onClose, title, description, children }: Drawer
     };
   }, [isOpen]);
 
-  if (!isOpen) return null;
+  if (!isOpen || !mounted) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+  const drawerContent = (
+    <div className="fixed inset-0 z-[9999] flex justify-end">
       <div
         className="fixed inset-0 bg-black/50 backdrop-blur-sm transition-opacity"
         onClick={onClose}
@@ -238,4 +252,6 @@ export function Drawer({ isOpen, onClose, title, description, children }: Drawer
       </div>
     </div>
   );
+
+  return createPortal(drawerContent, document.body);
 }

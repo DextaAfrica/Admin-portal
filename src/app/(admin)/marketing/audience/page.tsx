@@ -132,8 +132,10 @@ export default function AudiencePage() {
   const [isLoading, setIsLoading] = React.useState(true);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
-  // View state: 'table' or 'grid'
+  // View state: 'table' or 'grid' + Pagination
   const [viewMode, setViewMode] = React.useState<"table" | "grid">("table");
+  const [currentPage, setCurrentPage] = React.useState(1);
+  const [pageSize, setPageSize] = React.useState(25);
 
   // Filters
   const [searchQuery, setSearchQuery] = React.useState("");
@@ -409,13 +411,24 @@ export default function AudiencePage() {
 
   // Simple, human metrics (zero IT jargon)
   const totalSubscribers = categoryCounts.ALL || contacts.length;
+  const realtorsCount = categoryCounts.REALTOR || 0;
   const clientsCount = categoryCounts.CLIENT || 0;
   const leadsCount = categoryCounts.LEAD || 0;
   const partnersCount = (categoryCounts.PARTNER || 0) + (categoryCounts.INVESTOR || 0);
   const newsletterCount = categoryCounts.NEWSLETTER || 0;
 
+  React.useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedCategory, searchQuery, pageSize]);
+
+  const totalPages = Math.max(1, Math.ceil(contacts.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * pageSize;
+  const paginatedContacts = contacts.slice(startIndex, startIndex + pageSize);
+
   // Chart data calculations
   const chartCategories = [
+    { key: "REALTOR", label: "Realtors", count: realtorsCount, color: "#e11d48" },
     { key: "CLIENT", label: "Clients", count: clientsCount, color: "#3b82f6" },
     { key: "LEAD", label: "Leads", count: leadsCount, color: "#f59e0b" },
     { key: "PARTNER", label: "Partners & Investors", count: partnersCount, color: "#10b981" },
@@ -787,8 +800,9 @@ export default function AudiencePage() {
           {(
             [
               { id: "ALL", label: "All Contacts" },
-              { id: "CLIENT", label: "Clients" },
+              { id: "REALTOR", label: "Realtors" },
               { id: "LEAD", label: "Leads" },
+              { id: "CLIENT", label: "Clients" },
               { id: "INVESTOR", label: "Investors" },
               { id: "PARTNER", label: "Partners" },
               { id: "CONTRACTOR", label: "Contractors" },
@@ -871,10 +885,12 @@ export default function AudiencePage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-white/[0.04]">
-                  {contacts.map((sub) => {
+                  {paginatedContacts.map((sub) => {
                     let parsedTags: string[] = [];
                     try {
-                      parsedTags = JSON.parse(sub.tags || "[]");
+                      parsedTags = (JSON.parse(sub.tags || "[]") as string[]).filter(
+                        (t) => t !== sub.category && t !== sub.databaseId
+                      );
                     } catch {
                       parsedTags = [];
                     }
@@ -1027,7 +1043,7 @@ export default function AudiencePage() {
         ) : (
           /* Business Card Grid View */
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {contacts.map((sub) => {
+            {paginatedContacts.map((sub) => {
               let parsedTags: string[] = [];
               try {
                 parsedTags = JSON.parse(sub.tags || "[]");
@@ -1144,6 +1160,73 @@ export default function AudiencePage() {
                 </div>
               );
             })}
+          </div>
+        )}
+
+        {/* Pagination Controls */}
+        {contacts.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-100 dark:border-white/[0.06] text-xs">
+            <div className="flex items-center gap-3 text-slate-500 dark:text-slate-400">
+              <span>
+                Showing{" "}
+                <strong className="text-slate-900 dark:text-white font-mono">
+                  {startIndex + 1}–{Math.min(startIndex + pageSize, contacts.length)}
+                </strong>{" "}
+                of{" "}
+                <strong className="text-slate-900 dark:text-white font-mono">
+                  {contacts.length}
+                </strong>{" "}
+                contacts
+              </span>
+              <select
+                value={pageSize}
+                onChange={(e) => setPageSize(Number(e.target.value))}
+                className="rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] px-2 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+              >
+                <option value={25}>25 / page</option>
+                <option value={50}>50 / page</option>
+                <option value={100}>100 / page</option>
+              </select>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                className="rounded-lg border border-slate-200 dark:border-white/10 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-[#ED2618] disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+              >
+                Previous
+              </button>
+              {Array.from({ length: Math.min(5, totalPages) }, (_, idx) => {
+                const startPage = Math.max(1, Math.min(safePage - 2, totalPages - 4));
+                const pageNum = startPage + idx;
+                if (pageNum > totalPages) return null;
+                const isCurrent = pageNum === safePage;
+                return (
+                  <button
+                    key={pageNum}
+                    type="button"
+                    onClick={() => setCurrentPage(pageNum)}
+                    className={`min-w-[32px] rounded-lg px-2.5 py-1.5 text-xs font-bold font-mono transition-colors cursor-pointer ${
+                      isCurrent
+                        ? "bg-[#ED2618] text-white shadow-xs"
+                        : "border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:border-[#ED2618]"
+                    }`}
+                  >
+                    {pageNum}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                className="rounded-lg border border-slate-200 dark:border-white/10 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-[#ED2618] disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+              >
+                Next
+              </button>
+            </div>
           </div>
         )}
       </div>
