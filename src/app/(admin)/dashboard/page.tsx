@@ -41,6 +41,14 @@ export default async function DashboardPage() {
   const isSuperAdmin = userRole === "SUPER_ADMIN" && userDept === "EXECUTIVE";
   const primaryWorkspace = ((user as any)?.primaryWorkspace || "").toLowerCase();
 
+  if (
+    userDept === "CLIENT" ||
+    userDept === "INVESTOR" ||
+    primaryWorkspace === "client_portal"
+  ) {
+    redirect("/client-portal");
+  }
+
   // ─── PRIVACY CLEARANCE ────────────────────────────────────────────────────
   // Only SUPER_ADMIN with EXECUTIVE department, OR users with "users" module,
   // may see org-wide headcount and staff profiles.

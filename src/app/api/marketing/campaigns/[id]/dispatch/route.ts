@@ -3,7 +3,9 @@ import { getCurrentSession } from "@/lib/auth/session";
 import { logAuditEvent } from "@/lib/auth/audit";
 import { startBatchedCampaign, BatchConfig } from "@/lib/email/batch-engine";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export async function POST(
   req: NextRequest,
@@ -58,12 +60,21 @@ export async function POST(
       },
     });
 
-    return NextResponse.json({
-      success: true,
-      campaign: result.campaign,
-      batches: result.batches,
-      batchConfig: result.batchConfig,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        queued: true,
+        campaign: result.campaign,
+        batches: result.batches,
+        batchConfig: result.batchConfig,
+      },
+      {
+        status: 202,
+        headers: {
+          "Cache-Control": "no-store, no-cache, must-revalidate, private",
+        },
+      }
+    );
   } catch (err: unknown) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Failed to dispatch campaign" },

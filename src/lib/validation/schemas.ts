@@ -445,21 +445,38 @@ export const CreateMarketingTemplateSchema = z.object({
 
 export const ItProvisionUserSchema = z.object({
   fullName: safeTrimString(2, 80, "Full Legal Name"),
-  email: corporateEmailValidator,
+  email: standardEmailValidator,
   targetDomain: z
-    .enum(["admin.dextafrica.org"])
-    .default("admin.dextafrica.org"),
-  department: z.literal("IT").default("IT"),
-  role: z.enum(["STAFF", "ADMIN", "IT_ADMIN"]).default("ADMIN"),
+    .enum(["admin.dextafrica.org", "ops.dextaafrica.org", "ops.dextaafrica.com", "admin.dextaafrica.com"])
+    .default("ops.dextaafrica.com"),
+  department: z.string().min(2).default("IT"),
+  role: z
+    .enum(["CLIENT", "INVESTOR", "STAFF", "ADMIN", "IT_ADMIN", "OPERATIONS", "HR_MANAGER", "SUPER_ADMIN"])
+    .default("ADMIN"),
   seniorityLevel: z
     .enum(["JUNIOR", "MID", "SENIOR", "EXECUTIVE"])
     .default("SENIOR"),
   jobTitle: safeTrimString(2, 80, "Official Job Title"),
   phone: phoneValidator,
   primaryWorkspace: z
-    .enum(["systems"])
+    .enum([
+      "systems",
+      "operations",
+      "hr",
+      "crm",
+      "clan",
+      "finance",
+      "executive",
+      "support",
+      "reception",
+      "marketing",
+      "legal",
+      "projects",
+      "content",
+      "client_portal",
+    ])
     .optional(),
-  roleBlueprint: z.enum(["IT_ADMIN", "IT_SUPPORT"]).optional(),
+  roleBlueprint: z.string().min(2).max(64).optional(),
   assignedModules: z.array(z.string()).optional(),
   temporaryPassword: z.string().min(6, "Temporary Key must be at least 6 characters").optional(),
   sendWelcomeEmail: z.boolean().default(true),
@@ -467,20 +484,23 @@ export const ItProvisionUserSchema = z.object({
 
 export const OpsProvisionUserSchema = z.object({
   fullName: safeTrimString(2, 80, "Full Legal Name"),
-  email: corporateEmailValidator,
-  targetDomain: z.literal("ops.dextaafrica.org").default("ops.dextaafrica.org"),
+  email: standardEmailValidator,
+  targetDomain: z
+    .enum(["ops.dextaafrica.org", "ops.dextaafrica.com", "admin.dextafrica.org", "admin.dextaafrica.com"])
+    .default("ops.dextaafrica.com"),
   department: z.string().min(2).refine((value) => !["IT", "EXECUTIVE"].includes(value.toUpperCase()), "IT and Executive accounts belong to a different access process."),
-  role: z.enum(["STAFF", "ADMIN", "OPERATIONS", "HR_MANAGER"]).default("ADMIN"),
+  role: z.enum(["CLIENT", "INVESTOR", "STAFF", "ADMIN", "OPERATIONS", "HR_MANAGER"]).default("ADMIN"),
   seniorityLevel: z.enum(["JUNIOR", "MID", "SENIOR", "EXECUTIVE"]).default("SENIOR"),
   jobTitle: safeTrimString(2, 80, "Official Job Title"),
   phone: phoneValidator,
-  primaryWorkspace: z.enum(["operations", "hr", "crm", "clan", "finance", "executive", "support", "reception", "marketing", "legal", "projects", "content"]).optional(),
+  primaryWorkspace: z.enum(["operations", "hr", "crm", "clan", "finance", "executive", "support", "reception", "marketing", "legal", "projects", "content", "client_portal"]).optional(),
   roleBlueprint: z.enum([
     "HR_MANAGER", "HR_ASSISTANT", "HR_RECRUITMENT_UNIT", "HR_TRAINING_UNIT", "HR_PERFORMANCE_UNIT", "HR_COMPENSATION_UNIT",
     "OPS_MANAGER", "OPS_ASSISTANT", "ADMIN_OFFICER", "PROCUREMENT_OFFICER", "INFO_DESK", "FIELD_SUPPORT_STAFF",
     "HEAD_OF_PROJECTS", "PROJECT_TECHNICAL_STAFF", "SUPPORT_LEAD", "CUSTOMER_SERVICE", "RECOVERY_SUPPORT_OFFICER",
     "FINANCE_MANAGER", "FINANCE_OFFICER", "PAYROLL_OFFICER", "TAX_COMPLIANCE_OFFICER", "SALES_MANAGER", "SALES_EXECUTIVE",
     "MARKETING_LEAD", "CONTENT_CREATOR", "ACADEMY_COORDINATOR", "HEAD_OF_LEGAL", "LEGAL_COMPLIANCE_OFFICER",
+    "CLIENT_PORTAL", "INVESTOR_PORTAL",
   ]).optional(),
   assignedModules: z.array(z.string()).optional(),
   temporaryPassword: z.string().min(6, "Temporary Key must be at least 6 characters").optional(),

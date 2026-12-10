@@ -68,6 +68,9 @@ const PERMISSION_LABELS: Record<GranularPermission, string> = {
   "it.provision_users": "Create & Provision Staff",
   "it.approve_password_resets": "Approve Password Changes",
   "it.security_policies": "Manage Security Policies",
+  "client.view_projects": "View Assigned Project Updates",
+  "client.view_documents": "Access Client Documents & Contracts",
+  "client.submit_enquiries": "Submit Support & Inspection Requests",
 };
 
 export function AccessKeysStudio() {
@@ -104,10 +107,10 @@ export function AccessKeysStudio() {
   React.useEffect(() => {
     const isOps = window.location.hostname.toLowerCase().startsWith("ops.");
     setPortalMode(isOps ? "ops" : "admin");
-    setDivisionFilter(isOps ? "OPERATIONS" : "IT_GOVERNANCE");
+    setDivisionFilter("ALL");
     const firstBlueprint = isOps
       ? ROLE_BLUEPRINTS.OPS_MANAGER
-      : ALL_BLUEPRINTS.find((bp) => bp.department === "IT");
+      : ROLE_BLUEPRINTS.CLIENT_PORTAL;
     if (firstBlueprint) {
       setSelectedBlueprintId(firstBlueprint.id);
       setCustomPermissions(firstBlueprint.permissions);
@@ -115,7 +118,10 @@ export function AccessKeysStudio() {
   }, []);
 
   const blueprintList = React.useMemo(
-    () => ALL_BLUEPRINTS.filter((bp) => portalMode === "ops" ? bp.department !== "IT" && bp.department !== "EXECUTIVE" : bp.department === "IT"),
+    () =>
+      portalMode === "ops"
+        ? ALL_BLUEPRINTS.filter((bp) => bp.department !== "IT" && bp.department !== "EXECUTIVE")
+        : ALL_BLUEPRINTS,
     [portalMode]
   );
 
@@ -199,9 +205,16 @@ export function AccessKeysStudio() {
         body: JSON.stringify({
           fullName: fullName.trim(),
           email: email.trim().toLowerCase(),
-          targetDomain: bp.department === "IT" ? "admin.dextafrica.org" : "ops.dextaafrica.org",
+          targetDomain: bp.department === "IT" ? "admin.dextaafrica.com" : "ops.dextaafrica.com",
           department: bp.department,
-          role: bp.positionTier === "EXECUTIVE" && bp.id === "EXECUTIVE_MD" ? "SUPER_ADMIN" : "ADMIN",
+          role:
+            bp.positionTier === "CLIENT"
+              ? bp.department === "INVESTOR"
+                ? "INVESTOR"
+                : "CLIENT"
+              : bp.positionTier === "EXECUTIVE" && bp.id === "EXECUTIVE_MD"
+                ? "SUPER_ADMIN"
+                : "ADMIN",
           seniorityLevel: seniority,
           jobTitle: bp.label,
           phone,
@@ -216,8 +229,14 @@ export function AccessKeysStudio() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not create team account");
 
-      const loginPath = bp.department === "IT" ? "/login" : "/ops/login";
-      const loginUrl = `${typeof window !== "undefined" ? window.location.origin : ""}${loginPath}`;
+      const origin = typeof window !== "undefined" ? window.location.origin : "";
+      const opsOrigin = origin.includes("admin.")
+        ? origin.replace("admin.", "ops.")
+        : origin;
+      const loginUrl =
+        bp.department === "IT"
+          ? `${origin}/login`
+          : `${opsOrigin}/login`;
 
       setCreatedCredentials({
         fullName: fullName.trim(),
@@ -383,18 +402,30 @@ export function AccessKeysStudio() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Input
-                label="Staff Full Name *"
+                label={
+                  selectedBlueprint.positionTier === "CLIENT"
+                    ? "Client / Investor Full Name *"
+                    : "Staff Full Name *"
+                }
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="e.g. Chidinma Okafor"
                 required
               />
               <Input
-                label="Corporate Work Email *"
+                label={
+                  selectedBlueprint.positionTier === "CLIENT"
+                    ? "Client / Partner Email *"
+                    : "Corporate Work Email *"
+                }
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="chidinma@dextaafrica.com"
+                placeholder={
+                  selectedBlueprint.positionTier === "CLIENT"
+                    ? "client@gmail.com"
+                    : "chidinma@dextaafrica.com"
+                }
                 required
               />
             </div>
@@ -406,14 +437,14 @@ export function AccessKeysStudio() {
               <div className="flex flex-wrap gap-1.5 pb-1">
                 <button
                   type="button"
-                  onClick={() => setDivisionFilter(portalMode === "ops" ? "OPERATIONS" : "IT_GOVERNANCE")}
+                  onClick={() => setDivisionFilter("ALL")}
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
-                    divisionFilter === "ALL" || divisionFilter === (portalMode === "ops" ? "OPERATIONS" : "IT_GOVERNANCE")
+                    divisionFilter === "ALL"
                       ? "bg-[#ED2618] text-white border-[#ED2618]"
                       : "border-slate-200 dark:border-white/10 text-slate-500 hover:text-slate-900"
                   }`}
                 >
-                  {portalMode === "ops" ? "Operations Roles" : "Systems IT Roles"} ({blueprintList.length})
+                  All Roles ({blueprintList.length})
                 </button>
                 {(Object.keys(DIVISION_LABELS) as OrganogramDivision[]).filter((divKey) => blueprintList.some((bp) => bp.division === divKey)).map((divKey) => (
                   <button

@@ -3,12 +3,13 @@ import { getCurrentSession } from "@/lib/auth/session";
 import { logAuditEvent } from "@/lib/auth/audit";
 import {
   getCampaignBatchStatus,
+  kickCampaignWorker,
   pauseCampaignBatches,
-  processNextBatch,
   resumeCampaignBatches,
   retryFailedCampaignRecipients,
 } from "@/lib/email/batch-engine";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(
@@ -21,15 +22,13 @@ export async function GET(
 
     const { id } = await params;
 
-    // Advance any due batch automatically when polled
-    try {
-      await processNextBatch(id, false);
-    } catch (err) {
-      console.warn("[Batch Poll] Non-fatal batch advance error:", err);
-    }
+    // Trigger any due batch asynchronously without blocking the HTTP/2 poll response
+    kickCampaignWorker(id, false);
 
     const status = await getCampaignBatchStatus(id);
-    return NextResponse.json(status);
+    return NextResponse.json(status, {
+      headers: { "Cache-Control": "no-store, no-cache, must-revalidate, private" },
+    });
   } catch (err: unknown) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Failed to load batch status" },
@@ -58,7 +57,7 @@ export async function POST(
 
     let result;
     if (action === "send_next") {
-      await processNextBatch(id, true);
+      kickCampaignWorker(id, true);
       result = await getCampaignBatchStatus(id);
     } else if (action === "pause") {
       result = await pauseCampaignBatches(id);

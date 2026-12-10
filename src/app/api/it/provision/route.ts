@@ -164,13 +164,16 @@ export async function POST(req: NextRequest) {
       assignedModules,
     });
 
+    const normalizedDepartment = (department || "IT").toUpperCase().trim();
+    const isExternalPortalUser = ["CLIENT", "INVESTOR"].includes(normalizedDepartment);
+
     // 5. Create Provisioned User Account in Database
     const newUser = await prisma.user.create({
       data: {
         email: normalizedEmail,
         fullName: fullName.trim(),
         passwordHash,
-        department: isOpsMode ? department : "IT",
+        department: normalizedDepartment,
         role: role || "ADMIN",
         roleBlueprint: resolvedWorkspace.roleBlueprint,
         permissionsJSON: resolvedWorkspace.permissionsJSON,
@@ -186,36 +189,38 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    // 6. Link or Create EmployeeProfile in HR Records
-    try {
-      const empCount = await db.employeeProfile.count();
-      const deptPrefix = "IT";
-      const empNumber = `DXT-${deptPrefix}-${String(empCount + 101).padStart(3, "0")}`;
+    // 6. Link or Create EmployeeProfile in HR Records (internal staff only; never external clients/investors)
+    if (!isExternalPortalUser) {
+      try {
+        const empCount = await db.employeeProfile.count();
+        const deptPrefix = normalizedDepartment.slice(0, 3) || "DXT";
+        const empNumber = `DXT-${deptPrefix}-${String(empCount + 101).padStart(3, "0")}`;
 
-      await db.employeeProfile.upsert({
-        where: { workEmail: normalizedEmail },
-        update: {
-          userId: newUser.id,
-          department: isOpsMode ? department : "IT",
-          jobTitle: jobTitle || "Systems IT Administrator",
-          phone: phone || "+234 800 000 0000",
-        },
-        create: {
-          userId: newUser.id,
-          employeeNumber: empNumber,
-          fullName: fullName.trim(),
-          workEmail: normalizedEmail,
-          phone: phone || "+234 800 000 0000",
-          department: isOpsMode ? department : "IT",
-          jobTitle: jobTitle || "Systems IT Administrator",
-          employmentType: "FULL_TIME",
-          status: "ACTIVE",
-          startDate: new Date(),
-          location: "Lagos Executive Hub, Nigeria",
-        },
-      });
-    } catch (hrErr) {
-      console.warn("Auto HR employee record creation deferred:", hrErr);
+        await db.employeeProfile.upsert({
+          where: { workEmail: normalizedEmail },
+          update: {
+            userId: newUser.id,
+            department: normalizedDepartment,
+            jobTitle: jobTitle || "Systems IT Administrator",
+            phone: phone || "+234 800 000 0000",
+          },
+          create: {
+            userId: newUser.id,
+            employeeNumber: empNumber,
+            fullName: fullName.trim(),
+            workEmail: normalizedEmail,
+            phone: phone || "+234 800 000 0000",
+            department: normalizedDepartment,
+            jobTitle: jobTitle || "Systems IT Administrator",
+            employmentType: "FULL_TIME",
+            status: "ACTIVE",
+            startDate: new Date(),
+            location: "Lagos Executive Hub, Nigeria",
+          },
+        });
+      } catch (hrErr) {
+        console.warn("Auto HR employee record creation deferred:", hrErr);
+      }
     }
 
     // 7. Synchronize with Go Core Backend
@@ -266,7 +271,7 @@ export async function POST(req: NextRequest) {
 
     // 9. Construct Subdomain Activation URL
     const host = req.headers.get("host") || "";
-    const targetSub = isOpsMode ? "ops" : "admin";
+    const targetSub = normalizedDepartment === "IT" && !isOpsMode ? "admin" : "ops";
     const activationPath = `/register?action=activate&email=${encodeURIComponent(normalizedEmail)}&key=${encodeURIComponent(activationKey)}`;
     const activationUrl = getSubdomainUrl(targetSub, activationPath, host);
 

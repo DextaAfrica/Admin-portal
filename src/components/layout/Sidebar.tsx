@@ -46,7 +46,7 @@ import { cn } from "@/lib/utils";
 import { DextaLogo } from "@/components/ui/DextaLogo";
 import { resolveUserCapabilities } from "@/lib/auth/rbac";
 
-export type PortalType = "operations" | "systems" | "executive" | "hr" | "finance" | "crm" | "clan";
+export type PortalType = "operations" | "systems" | "executive" | "hr" | "finance" | "crm" | "clan" | "client_portal";
 
 interface NavItem {
   title: string;
@@ -333,6 +333,24 @@ const PORTALS: Record<PortalType, PortalConfig> = {
     icon: GraduationCap,
     sections: CLAN_NAV,
   },
+  client_portal: {
+    id: "client_portal",
+    title: "Dexta Client & Investor Portal",
+    shortTitle: "Client Portal",
+    badge: "CLIENT",
+    subdomain: "ops.dextaafrica.com",
+    description: "Isolated client property tracking, documents, and concierge support",
+    icon: Building2,
+    sections: [
+      {
+        label: "Client Workspace",
+        items: [
+          { title: "My Portal Overview", href: "/client-portal", icon: LayoutDashboard },
+          { title: "Account & Security", href: "/security", icon: ShieldCheck },
+        ],
+      },
+    ],
+  },
 };
 
 export function Sidebar({
@@ -379,6 +397,14 @@ export function Sidebar({
       // SUPER_ADMIN on admin.* → Systems IT portal (not Executive cockpit)
       // SUPER_ADMIN on ops.* or root → Executive cockpit
       return isAdminHost ? "systems" : "executive";
+    }
+    if (
+      dept === "CLIENT" ||
+      dept === "INVESTOR" ||
+      workspace === "client_portal" ||
+      userCaps.blueprint.division === "CLIENT_PORTAL"
+    ) {
+      return "client_portal";
     }
     if (workspace === "crm") return "crm";
     if (workspace === "clan") return "clan";

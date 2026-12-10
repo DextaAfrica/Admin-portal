@@ -200,8 +200,19 @@ export async function startBatchedCampaign(
 ) {
   const campaign = await prisma.emailCampaign.findUnique({
     where: { id: campaignId },
+    include: { batches: { select: { id: true, status: true } } },
   });
   if (!campaign) throw new Error("Campaign not found");
+
+  // Idempotency guard: if this campaign is already actively dispatching with
+  // pending/sending batches, return the live state instead of wiping & re-sending.
+  const hasActiveBatches = campaign.batches.some(
+    (b) => b.status === "PENDING" || b.status === "SENDING"
+  );
+  if (campaign.status === "SENDING" && hasActiveBatches) {
+    kickCampaignWorker(campaignId);
+    return getCampaignBatchStatus(campaignId);
+  }
 
   const recipients = await resolveCampaignRecipients(targetCategory, customRecipients);
   if (recipients.length === 0) {
@@ -276,8 +287,8 @@ export async function startBatchedCampaign(
     }
   });
 
-  // Dispatch Batch #1 immediately
-  await processNextBatch(campaignId, true);
+  // Dispatch Batch #1 asynchronously via guarded worker so HTTP/2 returns immediately
+  kickCampaignWorker(campaignId);
 
   return getCampaignBatchStatus(campaignId);
 }
@@ -485,7 +496,47 @@ export async function processNextBatch(campaignId: string, forceImmediate = fals
   return executeBatch(nextBatch.id);
 }
 
+const activeCampaignKicks = new Set<string>();
+
+/**
+ * Triggers non-blocking background execution of the next batch for a campaign,
+ * deduplicating concurrent kicks for the same campaign ID.
+ */
+export function kickCampaignWorker(campaignId: string, forceImmediate = true): void {
+  if (activeCampaignKicks.has(campaignId)) return;
+  activeCampaignKicks.add(campaignId);
+
+  void processNextBatch(campaignId, forceImmediate)
+    .catch((err) => {
+      console.error(`[Campaign Batch Engine] Worker error for ${campaignId}:`, err);
+    })
+    .finally(() => {
+      activeCampaignKicks.delete(campaignId);
+    });
+}
+
+/**
+ * Recovers batches left in SENDING state for >5 minutes (e.g. after a container
+ * restart or crash) back to PENDING so remaining PENDING recipients resume safely.
+ */
+export async function recoverStaleBatches(staleMinutes = 5): Promise<number> {
+  const cutoff = new Date(Date.now() - staleMinutes * 60 * 1000);
+  const res = await prisma.emailCampaignBatch.updateMany({
+    where: {
+      status: "SENDING",
+      startedAt: { lt: cutoff },
+    },
+    data: { status: "PENDING" },
+  });
+  if (res.count > 0) {
+    console.warn(`[Campaign Batch Engine] Recovered ${res.count} stale SENDING batch(es) back to PENDING.`);
+  }
+  return res.count;
+}
+
 export async function processAllDueCampaignBatches() {
+  await recoverStaleBatches(5);
+
   const now = new Date();
   const dueBatches = await prisma.emailCampaignBatch.findMany({
     where: {
@@ -546,7 +597,9 @@ export async function resumeCampaignBatches(campaignId: string) {
   });
 
   if (pausedBatches.length > 0 && !config.manualStep) {
-    await processNextBatch(campaignId, true);
+    void processNextBatch(campaignId, true).catch((err) => {
+      console.error(`[Campaign Batch Engine] Background resume error for ${campaignId}:`, err);
+    });
   }
 
   return getCampaignBatchStatus(campaignId);
@@ -576,7 +629,9 @@ export async function retryFailedCampaignRecipients(campaignId: string) {
     data: { status: "SENDING" },
   });
 
-  await processNextBatch(campaignId, true);
+  void processNextBatch(campaignId, true).catch((err) => {
+    console.error(`[Campaign Batch Engine] Background retry error for ${campaignId}:`, err);
+  });
   return getCampaignBatchStatus(campaignId);
 }
 
