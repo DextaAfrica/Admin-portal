@@ -57,6 +57,13 @@ export type EmailOccasionId =
   | "seasonal"
   | "blank";
 
+export interface CustomBlockImageItem {
+  id: string;
+  url: string;
+  caption?: string;
+  linkUrl?: string;
+}
+
 export interface CustomEmailBlock {
   id: string;
   type: "text" | "image" | "two_column" | "divider";
@@ -69,8 +76,12 @@ export interface CustomEmailBlock {
   rightBody?: string;
   imageUrl?: string;
   imageCaption?: string;
+  imageLinkUrl?: string;
   imageFit?: "cover" | "contain";
   imageHeight?: "compact" | "standard" | "large";
+  images?: CustomBlockImageItem[];
+  imageLayout?: "grid_2" | "grid_3" | "stack";
+  imageClickBehavior?: "open_image" | "custom_link" | "none";
 }
 
 export interface EmailStudioState {
@@ -621,18 +632,95 @@ export function compileStudioEmailHtml(
           }
         </div>`;
     }
-    if (block.type === "image" && block.imageUrl) {
-      const imageMaxHeight = block.imageHeight === "compact" ? 200 : block.imageHeight === "large" ? 520 : 340;
-      return `<div style="margin:22px 0;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0;background:#f8fafc;">
-          <img src="${toEmailSafeUrl(block.imageUrl)}" alt="${block.imageCaption || "Email visual"}" style="width:100%;max-width:100%;height:auto;max-height:${imageMaxHeight}px;object-fit:${block.imageFit || "cover"};display:block;border:0;outline:none;" />
-          ${
-            block.imageCaption
-              ? `<div style="padding:10px 14px;font-size:12px;color:#64748b;border-top:1px solid #e2e8f0;text-align:${textAlign};">${replaceVars(
-                  block.imageCaption
+    if (block.type === "image") {
+      const items: CustomBlockImageItem[] =
+        block.images && block.images.length > 0
+          ? block.images.filter((img) => Boolean(img.url && img.url.trim()))
+          : block.imageUrl
+            ? [
+                {
+                  id: "primary",
+                  url: block.imageUrl,
+                  caption: block.imageCaption,
+                  linkUrl: block.imageLinkUrl,
+                },
+              ]
+            : [];
+
+      if (items.length === 0) return "";
+
+      const imageMaxHeight =
+        block.imageHeight === "compact" ? 200 : block.imageHeight === "large" ? 520 : 340;
+      const clickBehavior = block.imageClickBehavior || "open_image";
+
+      const renderSingleImageCard = (item: CustomBlockImageItem, maxH: number) => {
+        const safeSrc = toEmailSafeUrl(item.url);
+        const rawHref =
+          clickBehavior === "none"
+            ? ""
+            : clickBehavior === "custom_link"
+              ? item.linkUrl?.trim() || block.imageLinkUrl?.trim() || safeSrc
+              : item.linkUrl?.trim() || safeSrc;
+        const imgTag = `<img src="${safeSrc}" alt="${replaceVars(
+          item.caption || "Email visual"
+        )}" style="width:100%;max-width:100%;height:auto;max-height:${maxH}px;object-fit:${
+          block.imageFit || "cover"
+        };display:block;border:0;outline:none;" />`;
+        const linkedImg = rawHref
+          ? `<a href="${rawHref}" target="_blank" rel="noopener noreferrer" style="display:block;text-decoration:none;border:0;">${imgTag}</a>`
+          : imgTag;
+        const captionHtml = item.caption
+          ? `<div style="padding:10px 14px;font-size:12px;color:#64748b;border-top:1px solid #e2e8f0;text-align:${textAlign};">${replaceVars(
+              item.caption
+            )}</div>`
+          : "";
+        return `<div style="border-radius:12px;overflow:hidden;border:1px solid #e2e8f0;background:#f8fafc;">${linkedImg}${captionHtml}</div>`;
+      };
+
+      const layout =
+        items.length === 1
+          ? "stack"
+          : block.imageLayout || (items.length >= 3 ? "grid_2" : "grid_2");
+
+      if (layout === "stack") {
+        return `<div style="margin:22px 0;">
+          ${items
+            .map(
+              (item, idx) =>
+                `<div style="${idx > 0 ? "margin-top:14px;" : ""}">${renderSingleImageCard(
+                  item,
+                  imageMaxHeight
                 )}</div>`
-              : ""
-          }
+            )
+            .join("")}
         </div>`;
+      }
+
+      const cols = layout === "grid_3" ? 3 : 2;
+      const colWidth = cols === 3 ? "33.33%" : "50%";
+      const gridMaxHeight = Math.min(imageMaxHeight, cols === 3 ? 210 : 260);
+      const rows: CustomBlockImageItem[][] = [];
+      for (let i = 0; i < items.length; i += cols) {
+        rows.push(items.slice(i, i + cols));
+      }
+
+      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="dexta-two-col" style="margin:22px 0;border-collapse:collapse;">
+        ${rows
+          .map(
+            (row, rIdx) => `<tr>
+              ${row
+                .map(
+                  (item, cIdx) => `<td class="dexta-col" width="${colWidth}" valign="top" style="padding:${
+                    rIdx > 0 ? "12px " : "0 "
+                  }${cIdx < row.length - 1 ? "6px " : "0 "}0 ${cIdx > 0 ? "6px" : "0"};">
+                    ${renderSingleImageCard(item, gridMaxHeight)}
+                  </td>`
+                )
+                .join("")}
+            </tr>`
+          )
+          .join("")}
+      </table>`;
     }
     if (block.type === "two_column") {
       return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="dexta-two-col" style="margin:22px 0;border-collapse:collapse;">
@@ -1338,6 +1426,19 @@ export function EmailComposerStudio({
       if (assetVaultTarget === "heroImageUrl" && state.heroLayout === "none") {
         updateField("heroLayout", "top_full");
       }
+    } else if (assetVaultTarget.includes("::")) {
+      const [bId, itemId] = assetVaultTarget.split("::");
+      const targetBlock = state.customBlocks.find((b) => b.id === bId);
+      if (targetBlock) {
+        const currentImages = getBlockImages(targetBlock);
+        const nextImages = currentImages.map((img) =>
+          img.id === itemId ? { ...img, url } : img
+        );
+        updateCustomBlock(bId, {
+          images: nextImages,
+          imageUrl: nextImages[0]?.url || targetBlock.imageUrl,
+        });
+      }
     } else {
       updateCustomBlock(assetVaultTarget, { imageUrl: url });
     }
@@ -1535,8 +1636,74 @@ async function optimizeImageBeforeUpload(file: File): Promise<File> {
       imageCaption: type === "image" ? "Dexta Africa Project Highlight" : undefined,
       imageFit: type === "image" ? "cover" : undefined,
       imageHeight: type === "image" ? "standard" : undefined,
+      imageLayout: type === "image" ? "grid_2" : undefined,
+      imageClickBehavior: type === "image" ? "open_image" : undefined,
+      images:
+        type === "image"
+          ? [
+              {
+                id: `img-${Date.now()}`,
+                url: "/images/team-dexta.jpg",
+                caption: "Dexta Africa Project Highlight",
+                linkUrl: "",
+              },
+            ]
+          : undefined,
     };
     updateField("customBlocks", [...state.customBlocks, newBlock]);
+  };
+
+  const getBlockImages = (block: CustomEmailBlock): CustomBlockImageItem[] => {
+    if (block.images && block.images.length > 0) return block.images;
+    return [
+      {
+        id: "primary",
+        url: block.imageUrl || "",
+        caption: block.imageCaption || "",
+        linkUrl: block.imageLinkUrl || "",
+      },
+    ];
+  };
+
+  const updateBlockImageItem = (
+    block: CustomEmailBlock,
+    itemId: string,
+    patch: Partial<CustomBlockImageItem>
+  ) => {
+    const current = getBlockImages(block);
+    const next = current.map((item) => (item.id === itemId ? { ...item, ...patch } : item));
+    updateCustomBlock(block.id, {
+      images: next,
+      imageUrl: next[0]?.url || "",
+      imageCaption: next[0]?.caption || "",
+      imageLinkUrl: next[0]?.linkUrl || "",
+    });
+  };
+
+  const addBlockImageItem = (block: CustomEmailBlock) => {
+    const current = getBlockImages(block);
+    const next = [
+      ...current,
+      {
+        id: `img-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        url: "",
+        caption: "",
+        linkUrl: "",
+      },
+    ];
+    updateCustomBlock(block.id, { images: next });
+  };
+
+  const removeBlockImageItem = (block: CustomEmailBlock, itemId: string) => {
+    const current = getBlockImages(block);
+    if (current.length <= 1) return;
+    const next = current.filter((item) => item.id !== itemId);
+    updateCustomBlock(block.id, {
+      images: next,
+      imageUrl: next[0]?.url || "",
+      imageCaption: next[0]?.caption || "",
+      imageLinkUrl: next[0]?.linkUrl || "",
+    });
   };
 
   const updateCustomBlock = (id: string, patch: Partial<CustomEmailBlock>) => {
@@ -1564,20 +1731,22 @@ async function optimizeImageBeforeUpload(file: File): Promise<File> {
 
   const handleCustomBlockImageUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
-    blockId: string
+    block: CustomEmailBlock,
+    itemId: string
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    setIsUploadingImage(blockId);
+    const uploadKey = `${block.id}::${itemId}`;
+    setIsUploadingImage(uploadKey);
     try {
       const uploadedUrl = await uploadFileToStorage(file, "campaigns");
-      updateCustomBlock(blockId, { imageUrl: uploadedUrl });
+      updateBlockImageItem(block, itemId, { url: uploadedUrl });
     } catch (err: unknown) {
       console.error("Custom block image upload failed, falling back to local file preview:", err);
       try {
         const localPreview = URL.createObjectURL(file);
-        updateCustomBlock(blockId, { imageUrl: localPreview });
+        updateBlockImageItem(block, itemId, { url: localPreview });
       } catch {
         // Silent recovery
       }
@@ -2170,88 +2339,169 @@ async function optimizeImageBeforeUpload(file: File): Promise<File> {
                           </div>
                         )}
 
-                        {block.type === "image" && (
-                          <div className="space-y-2">
-                            <div className="flex items-center gap-2">
-                              <input
-                                type="text"
-                                value={
-                                  block.imageUrl?.startsWith("data:")
-                                    ? ""
-                                    : block.imageUrl || ""
-                                }
-                                onChange={(e) =>
-                                  updateCustomBlock(block.id, { imageUrl: e.target.value })
-                                }
-                                placeholder="Paste image URL or upload file ->"
-                                className="flex-1 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#121318] px-3 py-1.5 text-xs"
-                              />
-                              <label className="rounded-lg border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-white/10 px-2.5 py-1.5 text-xs font-semibold cursor-pointer hover:bg-slate-200 flex items-center gap-1.5">
-                                {isUploadingImage === block.id ? (
-                                  <>
-                                    <Loader2 className="h-3.5 w-3.5 animate-spin text-red-600" />
-                                    <span>Uploading...</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <ImagePlus className="h-3.5 w-3.5" />
-                                    <span>Upload Photo</span>
-                                  </>
-                                )}
-                                <input
-                                  type="file"
-                                  accept="image/*"
-                                  disabled={isUploadingImage === block.id}
-                                  onChange={(e) => handleCustomBlockImageUpload(e, block.id)}
-                                  className="hidden"
-                                />
-                              </label>
+                        {block.type === "image" && (() => {
+                          const blockImages = getBlockImages(block);
+                          return (
+                            <div className="space-y-3">
+                              {blockImages.map((imgItem, imgIdx) => {
+                                const uploadKey = `${block.id}::${imgItem.id}`;
+                                return (
+                                  <div
+                                    key={imgItem.id}
+                                    className="rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/60 dark:bg-white/[0.02] p-3 space-y-2"
+                                  >
+                                    <div className="flex items-center justify-between">
+                                      <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                                        Photo #{imgIdx + 1}
+                                      </span>
+                                      {blockImages.length > 1 && (
+                                        <button
+                                          type="button"
+                                          onClick={() => removeBlockImageItem(block, imgItem.id)}
+                                          className="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer"
+                                        >
+                                          Remove
+                                        </button>
+                                      )}
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <input
+                                        type="text"
+                                        value={imgItem.url.startsWith("data:") ? "" : imgItem.url}
+                                        onChange={(e) =>
+                                          updateBlockImageItem(block, imgItem.id, { url: e.target.value })
+                                        }
+                                        placeholder="Paste image URL or upload file ->"
+                                        className="flex-1 min-w-[160px] rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121318] px-3 py-1.5 text-xs"
+                                      />
+                                      <label className="rounded-lg border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-white/10 px-2.5 py-1.5 text-xs font-semibold cursor-pointer hover:bg-slate-200 flex items-center gap-1.5">
+                                        {isUploadingImage === uploadKey ? (
+                                          <>
+                                            <Loader2 className="h-3.5 w-3.5 animate-spin text-red-600" />
+                                            <span>Uploading...</span>
+                                          </>
+                                        ) : (
+                                          <>
+                                            <ImagePlus className="h-3.5 w-3.5" />
+                                            <span>Upload Photo</span>
+                                          </>
+                                        )}
+                                        <input
+                                          type="file"
+                                          accept="image/*"
+                                          disabled={isUploadingImage === uploadKey}
+                                          onChange={(e) => handleCustomBlockImageUpload(e, block, imgItem.id)}
+                                          className="hidden"
+                                        />
+                                      </label>
+                                      <button
+                                        type="button"
+                                        onClick={() => openAssetVault(uploadKey)}
+                                        className="rounded-lg border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-white/10 px-2 py-1.5 text-xs font-semibold hover:bg-slate-200 flex items-center gap-1 cursor-pointer"
+                                        title="Browse R2 media vault"
+                                      >
+                                        <FolderOpen className="h-3.5 w-3.5 text-slate-500" />
+                                        <span>Vault</span>
+                                      </button>
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                      <input
+                                        type="text"
+                                        value={imgItem.caption || ""}
+                                        onChange={(e) =>
+                                          updateBlockImageItem(block, imgItem.id, { caption: e.target.value })
+                                        }
+                                        placeholder="Optional image caption..."
+                                        className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121318] px-3 py-1.5 text-xs"
+                                      />
+                                      <input
+                                        type="url"
+                                        value={imgItem.linkUrl || ""}
+                                        onChange={(e) =>
+                                          updateBlockImageItem(block, imgItem.id, { linkUrl: e.target.value })
+                                        }
+                                        placeholder="Click URL (blank = opens full image)"
+                                        className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121318] px-3 py-1.5 text-xs"
+                                      />
+                                    </div>
+                                  </div>
+                                );
+                              })}
+
                               <button
                                 type="button"
-                                onClick={() => openAssetVault(block.id)}
-                                className="rounded-lg border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-white/10 px-2 py-1.5 text-xs font-semibold hover:bg-slate-200 flex items-center gap-1 cursor-pointer"
-                                title="Browse corporate media vault"
+                                onClick={() => addBlockImageItem(block)}
+                                className="w-full rounded-xl border border-dashed border-slate-300 dark:border-white/15 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#ED2618] hover:text-[#ED2618] transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                               >
-                                <FolderOpen className="h-3.5 w-3.5 text-slate-500" />
-                                <span>Vault</span>
+                                <Plus className="h-3.5 w-3.5" />
+                                <span>Add Another Image to Block</span>
                               </button>
+
+                              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                {blockImages.length > 1 && (
+                                  <label className="space-y-1 text-[10px] font-semibold text-slate-500">
+                                    Gallery layout
+                                    <select
+                                      value={block.imageLayout || "grid_2"}
+                                      onChange={(e) =>
+                                        updateCustomBlock(block.id, {
+                                          imageLayout: e.target.value as "grid_2" | "grid_3" | "stack",
+                                        })
+                                      }
+                                      className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#121318] px-2.5 py-2 text-xs text-slate-700 dark:text-slate-200"
+                                    >
+                                      <option value="grid_2">2-Column Grid</option>
+                                      <option value="grid_3">3-Column Grid</option>
+                                      <option value="stack">Stacked Full-Width</option>
+                                    </select>
+                                  </label>
+                                )}
+                                <label className="space-y-1 text-[10px] font-semibold text-slate-500">
+                                  When clicked
+                                  <select
+                                    value={block.imageClickBehavior || "open_image"}
+                                    onChange={(e) =>
+                                      updateCustomBlock(block.id, {
+                                        imageClickBehavior: e.target.value as
+                                          | "open_image"
+                                          | "custom_link"
+                                          | "none",
+                                      })
+                                    }
+                                    className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#121318] px-2.5 py-2 text-xs text-slate-700 dark:text-slate-200"
+                                  >
+                                    <option value="open_image">Open full image</option>
+                                    <option value="custom_link">Open click URL</option>
+                                    <option value="none">Not clickable</option>
+                                  </select>
+                                </label>
+                                <label className="space-y-1 text-[10px] font-semibold text-slate-500">
+                                  Image fit
+                                  <select
+                                    value={block.imageFit || "cover"}
+                                    onChange={(e) => updateCustomBlock(block.id, { imageFit: e.target.value as "cover" | "contain" })}
+                                    className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#121318] px-2.5 py-2 text-xs text-slate-700 dark:text-slate-200"
+                                  >
+                                    <option value="cover">Fill frame</option>
+                                    <option value="contain">Show full image</option>
+                                  </select>
+                                </label>
+                                <label className="space-y-1 text-[10px] font-semibold text-slate-500">
+                                  Image height
+                                  <select
+                                    value={block.imageHeight || "standard"}
+                                    onChange={(e) => updateCustomBlock(block.id, { imageHeight: e.target.value as "compact" | "standard" | "large" })}
+                                    className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#121318] px-2.5 py-2 text-xs text-slate-700 dark:text-slate-200"
+                                  >
+                                    <option value="compact">Compact</option>
+                                    <option value="standard">Standard</option>
+                                    <option value="large">Large</option>
+                                  </select>
+                                </label>
+                              </div>
                             </div>
-                            <input
-                              type="text"
-                              value={block.imageCaption || ""}
-                              onChange={(e) =>
-                                updateCustomBlock(block.id, { imageCaption: e.target.value })
-                              }
-                              placeholder="Optional image caption..."
-                              className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#121318] px-3 py-1.5 text-xs"
-                            />
-                            <div className="grid grid-cols-2 gap-2">
-                              <label className="space-y-1 text-[10px] font-semibold text-slate-500">
-                                Image fit
-                                <select
-                                  value={block.imageFit || "cover"}
-                                  onChange={(e) => updateCustomBlock(block.id, { imageFit: e.target.value as "cover" | "contain" })}
-                                  className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#121318] px-2.5 py-2 text-xs text-slate-700 dark:text-slate-200"
-                                >
-                                  <option value="cover">Fill frame</option>
-                                  <option value="contain">Show full image</option>
-                                </select>
-                              </label>
-                              <label className="space-y-1 text-[10px] font-semibold text-slate-500">
-                                Image height
-                                <select
-                                  value={block.imageHeight || "standard"}
-                                  onChange={(e) => updateCustomBlock(block.id, { imageHeight: e.target.value as "compact" | "standard" | "large" })}
-                                  className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#121318] px-2.5 py-2 text-xs text-slate-700 dark:text-slate-200"
-                                >
-                                  <option value="compact">Compact</option>
-                                  <option value="standard">Standard</option>
-                                  <option value="large">Large</option>
-                                </select>
-                              </label>
-                            </div>
-                          </div>
-                        )}
+                          );
+                        })()}
 
                         {block.type === "two_column" && (
                           <div className="grid grid-cols-2 gap-2">
