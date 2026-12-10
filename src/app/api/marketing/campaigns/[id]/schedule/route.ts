@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { logAuditEvent } from "@/lib/auth/audit";
+import { resolveCampaignRecipients } from "@/lib/email/batch-engine";
 import { ensureEmailCampaignsSchema } from "@/lib/email/campaign-schema";
 
 export const dynamic = "force-dynamic";
@@ -49,33 +50,11 @@ export async function POST(
       return NextResponse.json({ error: "Campaign not found" }, { status: 404 });
     }
 
-    // Determine target recipient count accurately across Custom List, CustomForm, and AudienceSubscriber
-    let recipientCount = 0;
+    // Determine target recipient count accurately across multi-segments, CustomForms, and additive customRecipients
     const hasCustomList = Array.isArray(customRecipients) && customRecipients.length > 0;
     const cleanTarget = targetCategory || (hasCustomList ? "CUSTOM_LIST" : "ALL");
-
-    if (hasCustomList) {
-      recipientCount = customRecipients.length;
-    } else if (cleanTarget.startsWith("FORM:")) {
-      const slug = cleanTarget.replace("FORM:", "").trim();
-      const form = await prisma.customForm.findUnique({
-        where: { slug },
-        include: { submissions: true },
-      });
-      recipientCount = form
-        ? form.submissions.filter((s) => s.status !== "ARCHIVED" && Boolean(s.email)).length
-        : 0;
-    } else if (cleanTarget !== "ALL") {
-      recipientCount = await prisma.audienceSubscriber.count({
-        where: { status: "SUBSCRIBED", category: cleanTarget },
-      });
-    } else {
-      const subCount = await prisma.audienceSubscriber.count({
-        where: { status: "SUBSCRIBED" },
-      });
-      const formSubCount = await prisma.formSubmission.count();
-      recipientCount = subCount > 0 ? subCount : formSubCount;
-    }
+    const resolvedRecipients = await resolveCampaignRecipients(cleanTarget, customRecipients);
+    const recipientCount = resolvedRecipients.length;
 
     const updated = await prisma.emailCampaign.update({
       where: { id: campaignId },

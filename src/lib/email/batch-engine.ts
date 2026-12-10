@@ -98,74 +98,76 @@ export async function resolveCampaignRecipients(
 ): Promise<ResolvedRecipient[]> {
   const recipientMap = new Map<string, ResolvedRecipient>();
 
-  if (customRecipients && Array.isArray(customRecipients) && customRecipients.length > 0) {
-    for (const item of customRecipients) {
-      if (item.email && item.email.includes("@")) {
-        const cleanEmail = item.email.trim().toLowerCase();
-        const parts = (item.fullName || "").trim().split(/\s+/);
-        recipientMap.set(cleanEmail, {
-          email: cleanEmail,
-          firstName: item.firstName || parts[0] || item.fullName || "Valued Partner",
-          lastName: item.lastName || parts.slice(1).join(" ") || "",
-          fullName:
-            item.fullName ||
-            [item.firstName, item.lastName].filter(Boolean).join(" ") ||
-            "Valued Partner",
-          company: item.company || "Partner",
-          category: item.category || "Custom List",
-        });
+  const tokens = (targetCategory || "ALL")
+    .split(",")
+    .map((t) => t.trim())
+    .filter(Boolean);
+
+  const hasNone = tokens.includes("NONE") || tokens.includes("CUSTOM_LIST");
+  const hasAll = !hasNone && (tokens.length === 0 || tokens.includes("ALL"));
+
+  if (!hasNone) {
+    const formSlugs = tokens
+      .filter((t) => t.startsWith("FORM:"))
+      .map((t) => t.replace("FORM:", "").trim())
+      .filter(Boolean);
+    const categories = tokens.filter((t) => !t.startsWith("FORM:") && t !== "ALL");
+
+    // 1. Query AudienceSubscriber directory for ALL or selected categories
+    if (hasAll || categories.length > 0) {
+      const whereClause: any = { status: "SUBSCRIBED" };
+      if (!hasAll) {
+        whereClause.category = categories.length === 1 ? categories[0] : { in: categories };
       }
-    }
-  } else if (targetCategory && targetCategory.startsWith("FORM:")) {
-    const formSlug = targetCategory.replace("FORM:", "").trim();
-    const form = await prisma.customForm.findUnique({
-      where: { slug: formSlug },
-      include: { submissions: true },
-    });
-    if (form) {
-      for (const sub of form.submissions) {
+
+      const subscribers = await prisma.audienceSubscriber.findMany({
+        where: whereClause,
+      });
+
+      for (const sub of subscribers) {
         if (sub.email) {
           const cleanEmail = sub.email.trim().toLowerCase();
-          const parts = (sub.fullName || "").trim().split(/\s+/);
           recipientMap.set(cleanEmail, {
             email: cleanEmail,
-            firstName: parts[0] || sub.fullName || "Valued Partner",
-            lastName: parts.slice(1).join(" ") || "",
-            fullName: sub.fullName || "Valued Partner",
+            firstName: sub.firstName || sub.company || "Valued Partner",
+            lastName: sub.lastName || "",
+            fullName:
+              [sub.firstName, sub.lastName].filter(Boolean).join(" ") ||
+              sub.company ||
+              "Valued Partner",
             company: sub.company || "Partner",
-            category: sub.category || "Attendee",
+            category: sub.category || "General",
           });
         }
       }
     }
-  } else {
-    const whereClause: any = { status: "SUBSCRIBED" };
-    if (targetCategory && targetCategory !== "ALL") {
-      whereClause.category = targetCategory;
-    }
 
-    const subscribers = await prisma.audienceSubscriber.findMany({
-      where: whereClause,
-    });
-
-    for (const sub of subscribers) {
-      if (sub.email) {
-        const cleanEmail = sub.email.trim().toLowerCase();
-        recipientMap.set(cleanEmail, {
-          email: cleanEmail,
-          firstName: sub.firstName || sub.company || "Valued Partner",
-          lastName: sub.lastName || "",
-          fullName:
-            [sub.firstName, sub.lastName].filter(Boolean).join(" ") ||
-            sub.company ||
-            "Valued Partner",
-          company: sub.company || "Partner",
-          category: sub.category || "General",
-        });
+    // 2. Query selected Registration Forms
+    for (const formSlug of formSlugs) {
+      const form = await prisma.customForm.findUnique({
+        where: { slug: formSlug },
+        include: { submissions: true },
+      });
+      if (form) {
+        for (const sub of form.submissions) {
+          if (sub.email && !recipientMap.has(sub.email.trim().toLowerCase())) {
+            const cleanEmail = sub.email.trim().toLowerCase();
+            const parts = (sub.fullName || "").trim().split(/\s+/);
+            recipientMap.set(cleanEmail, {
+              email: cleanEmail,
+              firstName: parts[0] || sub.fullName || "Valued Partner",
+              lastName: parts.slice(1).join(" ") || "",
+              fullName: sub.fullName || "Valued Partner",
+              company: sub.company || "Partner",
+              category: sub.category || "Attendee",
+            });
+          }
+        }
       }
     }
 
-    if (!targetCategory || targetCategory === "ALL") {
+    // 3. Fallback/inclusion of form submissions when targeting ALL
+    if (hasAll) {
       const submissions = await prisma.formSubmission.findMany({
         select: { email: true, fullName: true, company: true, category: true },
       });
@@ -182,6 +184,27 @@ export async function resolveCampaignRecipients(
             category: sub.category || "Attendee",
           });
         }
+      }
+    }
+  }
+
+  // 4. Additively merge any uploaded/pasted/external custom recipients (deduplicated by email)
+  if (customRecipients && Array.isArray(customRecipients) && customRecipients.length > 0) {
+    for (const item of customRecipients) {
+      if (item.email && item.email.includes("@")) {
+        const cleanEmail = item.email.trim().toLowerCase();
+        const parts = (item.fullName || "").trim().split(/\s+/);
+        recipientMap.set(cleanEmail, {
+          email: cleanEmail,
+          firstName: item.firstName || parts[0] || item.fullName || "Valued Partner",
+          lastName: item.lastName || parts.slice(1).join(" ") || "",
+          fullName:
+            item.fullName ||
+            [item.firstName, item.lastName].filter(Boolean).join(" ") ||
+            "Valued Partner",
+          company: item.company || "Partner",
+          category: item.category || "Custom List",
+        });
       }
     }
   }
