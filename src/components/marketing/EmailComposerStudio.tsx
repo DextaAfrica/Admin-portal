@@ -1166,6 +1166,61 @@ export function EmailComposerStudio({
     }
   };
 
+  const selectedSegments = React.useMemo(() => {
+    if (!selectedAudience || selectedAudience === "NONE") return [];
+    return selectedAudience
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }, [selectedAudience]);
+
+  const toggleAudienceSegment = (segId: string) => {
+    if (segId === "ALL") {
+      handleAudienceChange("ALL");
+      return;
+    }
+    if (segId === "NONE") {
+      handleAudienceChange("NONE");
+      return;
+    }
+    const base = selectedSegments.filter((s) => s !== "ALL" && s !== "NONE");
+    const exists = base.includes(segId);
+    const next = exists ? base.filter((s) => s !== segId) : [...base, segId];
+    handleAudienceChange(next.length > 0 ? next.join(",") : "NONE");
+  };
+
+  const estimatedDbCount = React.useMemo(() => {
+    if (selectedSegments.length === 0) return 0;
+    if (selectedSegments.includes("ALL")) return audienceCounts.total || 0;
+    return selectedSegments.reduce((acc, seg) => {
+      if (seg.startsWith("FORM:")) {
+        return acc + (availableForms.find((f) => `FORM:${f.slug}` === seg)?.submissionsCount || 0);
+      }
+      return acc + (audienceCounts.categories[seg] || 0);
+    }, 0);
+  }, [selectedSegments, audienceCounts, availableForms]);
+
+  const totalEstimatedRecipients = estimatedDbCount + customRecipients.length;
+
+  const audienceSummaryLabel = React.useMemo(() => {
+    const parts: string[] = [];
+    if (selectedSegments.includes("ALL")) {
+      parts.push(`All Database (${audienceCounts.total || 0})`);
+    } else if (selectedSegments.length > 0) {
+      const segNames = selectedSegments.map((seg) => {
+        if (seg.startsWith("FORM:")) {
+          return availableForms.find((f) => `FORM:${f.slug}` === seg)?.title || seg;
+        }
+        return seg;
+      });
+      parts.push(`${segNames.join(" + ")} (${estimatedDbCount})`);
+    }
+    if (customRecipients.length > 0) {
+      parts.push(`${customRecipients.length} Extra / Document`);
+    }
+    return parts.length > 0 ? parts.join(" + ") : "No recipients selected";
+  }, [selectedSegments, audienceCounts.total, availableForms, estimatedDbCount, customRecipients.length]);
+
   const handleSendTestEmail = async () => {
     if (!testEmailAddress.trim()) {
       setTestSendResult({ success: false, message: "Please provide a valid test recipient email address." });
@@ -1271,9 +1326,57 @@ export function EmailComposerStudio({
     }
   };
 
-  const handleFileUploadRecipients = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const [isExtractingRecipientsDoc, setIsExtractingRecipientsDoc] = React.useState(false);
+
+  const handleFileUploadRecipients = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const lower = file.name.toLowerCase();
+
+    if (
+      lower.endsWith(".pdf") ||
+      lower.endsWith(".xlsx") ||
+      lower.endsWith(".xls") ||
+      lower.endsWith(".docx")
+    ) {
+      setIsExtractingRecipientsDoc(true);
+      try {
+        const fd = new FormData();
+        fd.append("file", file);
+        const res = await fetch("/api/marketing/audience/extract-document", {
+          method: "POST",
+          body: fd,
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Could not extract contacts from document");
+        const extracted: Array<{ email: string; fullName?: string }> =
+          (data.extracted || []).map((c: any) => ({
+            email: c.email,
+            fullName: [c.firstName, c.lastName].filter(Boolean).join(" ").trim() || undefined,
+          }));
+        setCustomRecipients((prev) => {
+          const map = new Map<string, { email: string; fullName?: string }>();
+          for (const item of [...prev, ...extracted]) {
+            if (item.email) map.set(item.email.toLowerCase(), item);
+          }
+          return Array.from(map.values());
+        });
+        setExternalFetchFeedback({
+          success: true,
+          message: `Extracted ${extracted.length} contact(s) from "${file.name}" and added to this broadcast.`,
+          count: extracted.length,
+        });
+      } catch (err: unknown) {
+        setExternalFetchFeedback({
+          success: false,
+          message: err instanceof Error ? err.message : `Failed to extract contacts from "${file.name}".`,
+        });
+      } finally {
+        setIsExtractingRecipientsDoc(false);
+        e.target.value = "";
+      }
+      return;
+    }
 
     const reader = new FileReader();
     reader.onload = (event) => {
@@ -1357,10 +1460,7 @@ export function EmailComposerStudio({
     setIsDispatching(true);
     try {
       const compiledHtml = compileStudioEmailHtml(state, false, true);
-      const customList =
-        recipientSource === "custom_list" || recipientSource === "external_link"
-          ? customRecipients
-          : undefined;
+      const customList = customRecipients.length > 0 ? customRecipients : undefined;
 
       await onDispatchNow({
         id: initialData?.id,
@@ -1393,10 +1493,7 @@ export function EmailComposerStudio({
     setIsScheduling(true);
     try {
       const compiledHtml = compileStudioEmailHtml(state, false, true);
-      const customList =
-        recipientSource === "custom_list" || recipientSource === "external_link"
-          ? customRecipients
-          : undefined;
+      const customList = customRecipients.length > 0 ? customRecipients : undefined;
 
       await onSchedule({
         id: initialData?.id,
@@ -1955,11 +2052,7 @@ async function optimizeImageBeforeUpload(file: File): Promise<File> {
                   <Users className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">Audience</span>
                   <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full bg-red-100 dark:bg-red-950/60 text-red-600 dark:text-red-400 shrink-0">
-                    {recipientSource === "custom_list" || recipientSource === "external_link"
-                      ? `${customRecipients.length}`
-                      : selectedAudience.startsWith("FORM:")
-                      ? `${availableForms.find((f) => `FORM:${f.slug}` === selectedAudience)?.submissionsCount || 0}`
-                      : `${selectedAudience === "ALL" ? audienceCounts.total : (audienceCounts.categories[selectedAudience] || 0)}`}
+                    {totalEstimatedRecipients}
                   </span>
                 </button>
               )}
@@ -3342,334 +3435,247 @@ async function optimizeImageBeforeUpload(file: File): Promise<File> {
           {/* TAB 4: AUDIENCE & RECIPIENT DISPATCH (Campaign Mode) */}
           {mode === "campaign" && studioTab === "audience" && (
             <div className="space-y-5 animate-fade-in">
-              <div className="rounded-2xl bg-gradient-to-br from-slate-50 to-slate-100/60 dark:from-white/[0.04] dark:to-white/[0.02] p-4 sm:p-5 border border-slate-200/80 dark:border-white/10 space-y-3">
-                <div className="flex items-center justify-between">
+              <div className="rounded-2xl bg-gradient-to-br from-slate-50 to-slate-100/60 dark:from-white/[0.04] dark:to-white/[0.02] p-4 sm:p-5 border border-slate-200/80 dark:border-white/10 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                       <Users className="h-4 w-4 text-red-600" />
-                      Recipient &amp; Audience Targeting
+                      Multi-Source Audience Targeting
                     </h3>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Choose your email delivery source: platform directory, attached custom list, or live external link
+                      Pick one or multiple database segments AND add extra emails or external documents (PDF, Excel, Word, CSV) — all combined and deduplicated automatically.
                     </p>
                   </div>
-                  <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-full bg-red-100 dark:bg-red-950/80 text-red-600 dark:text-red-400 border border-red-200/60 dark:border-red-800/40">
-                    {recipientSource === "custom_list" || recipientSource === "external_link"
-                      ? `${customRecipients.length} Recipient(s)`
-                      : selectedAudience.startsWith("FORM:")
-                      ? `${availableForms.find((f) => `FORM:${f.slug}` === selectedAudience)?.submissionsCount || 0} Registrant(s)`
-                      : `${selectedAudience === "ALL" ? audienceCounts.total : (audienceCounts.categories[selectedAudience] || 0)} Contact(s)`}
+                  <span className="text-xs font-mono font-bold px-3 py-1 rounded-full bg-red-100 dark:bg-red-950/80 text-red-600 dark:text-red-400 border border-red-200/60 dark:border-red-800/40">
+                    {totalEstimatedRecipients} Total Recipient(s)
                   </span>
                 </div>
-
-                {/* 3 Source Options Toggle */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setRecipientSource("directory")}
-                    className={`flex items-center gap-2 p-2.5 rounded-xl border text-left text-xs font-bold transition-all cursor-pointer ${
-                      recipientSource === "directory"
-                        ? "border-red-600 bg-white dark:bg-[#1a1c24] text-red-600 dark:text-red-400 shadow-xs ring-1 ring-red-600/30"
-                        : "border-slate-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.02] text-slate-700 dark:text-slate-300 hover:border-slate-300"
-                    }`}
-                  >
-                    <Building2 className="h-4 w-4 shrink-0 text-red-600" />
-                    <div>
-                      <div className="leading-tight">Platform Directory</div>
-                      <div className="text-[10px] font-normal text-slate-400">Database &amp; Forms</div>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setRecipientSource("custom_list")}
-                    className={`flex items-center gap-2 p-2.5 rounded-xl border text-left text-xs font-bold transition-all cursor-pointer ${
-                      recipientSource === "custom_list"
-                        ? "border-red-600 bg-white dark:bg-[#1a1c24] text-red-600 dark:text-red-400 shadow-xs ring-1 ring-red-600/30"
-                        : "border-slate-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.02] text-slate-700 dark:text-slate-300 hover:border-slate-300"
-                    }`}
-                  >
-                    <FileSpreadsheet className="h-4 w-4 shrink-0 text-red-600" />
-                    <div>
-                      <div className="leading-tight">Attach Custom List</div>
-                      <div className="text-[10px] font-normal text-slate-400">CSV, TXT, or Paste</div>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setRecipientSource("external_link")}
-                    className={`flex items-center gap-2 p-2.5 rounded-xl border text-left text-xs font-bold transition-all cursor-pointer ${
-                      recipientSource === "external_link"
-                        ? "border-red-600 bg-white dark:bg-[#1a1c24] text-red-600 dark:text-red-400 shadow-xs ring-1 ring-red-600/30"
-                        : "border-slate-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.02] text-slate-700 dark:text-slate-300 hover:border-slate-300"
-                    }`}
-                  >
-                    <Globe className="h-4 w-4 shrink-0 text-red-600" />
-                    <div>
-                      <div className="leading-tight">Fetch External Link</div>
-                      <div className="text-[10px] font-normal text-slate-400">API, Webhook, URL</div>
-                    </div>
-                  </button>
-                </div>
+                <p className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                  Active Target: <span className="text-[#ED2618]">{audienceSummaryLabel}</span>
+                </p>
               </div>
 
-              {/* Source Panel 1: Platform Directory & Forms */}
-              {recipientSource === "directory" && (
-                <div className="rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#171821] p-5 space-y-4">
-                  <div className="space-y-2.5">
+              {/* Panel 1: Multi-Select Database Segments & Forms */}
+              <div className="rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#171821] p-5 space-y-4">
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
                     <label className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                      <Users className="h-3.5 w-3.5 text-red-600" />
-                      Quick-Select Saved Database Segment
+                      <Building2 className="h-3.5 w-3.5 text-red-600" />
+                      1. Saved Stakeholder Databases (Click to combine multiple)
+                    </label>
+                    {selectedSegments.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => toggleAudienceSegment("NONE")}
+                        className="text-[11px] font-semibold text-slate-500 hover:text-red-600 cursor-pointer"
+                      >
+                        Clear database selection
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      { id: "ALL", label: "All Database", count: audienceCounts.total },
+                      { id: "REALTOR", label: "Realtors", count: audienceCounts.categories.REALTOR || 0 },
+                      { id: "LEAD", label: "Leads (Clients)", count: audienceCounts.categories.LEAD || 0 },
+                      { id: "INVESTOR", label: "Investors", count: audienceCounts.categories.INVESTOR || 0 },
+                      { id: "PARTNER", label: "Partners", count: audienceCounts.categories.PARTNER || 0 },
+                      { id: "CLIENT", label: "Active Clients", count: audienceCounts.categories.CLIENT || 0 },
+                      { id: "CONTRACTOR", label: "Contractors", count: audienceCounts.categories.CONTRACTOR || 0 },
+                      { id: "NEWSLETTER", label: "Newsletter", count: audienceCounts.categories.NEWSLETTER || 0 },
+                    ].map((seg) => {
+                      const isActive = selectedSegments.includes(seg.id);
+                      return (
+                        <button
+                          key={seg.id}
+                          type="button"
+                          onClick={() => toggleAudienceSegment(seg.id)}
+                          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+                            isActive
+                              ? "border-[#ED2618] bg-[#ED2618] text-white shadow-xs"
+                              : "border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.03] text-slate-700 dark:text-slate-200 hover:border-[#ED2618]"
+                          }`}
+                        >
+                          {isActive && <Check className="h-3 w-3 shrink-0" />}
+                          <span>{seg.label}</span>
+                          <span
+                            className={`rounded-full px-1.5 py-0.5 text-[10px] font-mono ${
+                              isActive
+                                ? "bg-white/20 text-white"
+                                : "bg-slate-200/80 dark:bg-white/10 text-slate-600 dark:text-slate-300"
+                            }`}
+                          >
+                            {seg.count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {availableForms.length > 0 && (
+                  <div className="space-y-2 pt-3 border-t border-slate-100 dark:border-white/[0.06]">
+                    <label className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <FileText className="h-3.5 w-3.5 text-red-600" />
+                      Registration Forms &amp; Event Lists (Optional — click to include)
                     </label>
                     <div className="flex flex-wrap gap-2">
-                      {[
-                        { id: "ALL", label: "All Database", count: audienceCounts.total },
-                        { id: "REALTOR", label: "Realtors", count: audienceCounts.categories.REALTOR || 0 },
-                        { id: "LEAD", label: "Leads (Clients)", count: audienceCounts.categories.LEAD || 0 },
-                        { id: "INVESTOR", label: "Investors", count: audienceCounts.categories.INVESTOR || 0 },
-                        { id: "PARTNER", label: "Partners", count: audienceCounts.categories.PARTNER || 0 },
-                        { id: "CLIENT", label: "Active Clients", count: audienceCounts.categories.CLIENT || 0 },
-                        { id: "NEWSLETTER", label: "Newsletter", count: audienceCounts.categories.NEWSLETTER || 0 },
-                      ].map((seg) => {
-                        const isActive = selectedAudience === seg.id;
+                      {availableForms.map((form) => {
+                        const segId = `FORM:${form.slug}`;
+                        const isActive = selectedSegments.includes(segId);
                         return (
                           <button
-                            key={seg.id}
+                            key={form.id}
                             type="button"
-                            onClick={() => handleAudienceChange(seg.id)}
-                            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+                            onClick={() => toggleAudienceSegment(segId)}
+                            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
                               isActive
-                                ? "border-[#ED2618] bg-[#ED2618] text-white shadow-xs"
+                                ? "border-[#ED2618] bg-[#ED2618] text-white"
                                 : "border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.03] text-slate-700 dark:text-slate-200 hover:border-[#ED2618]"
                             }`}
                           >
-                            <span>{seg.label}</span>
-                            <span
-                              className={`rounded-full px-1.5 py-0.5 text-[10px] font-mono ${
-                                isActive
-                                  ? "bg-white/20 text-white"
-                                  : "bg-slate-200/80 dark:bg-white/10 text-slate-600 dark:text-slate-300"
-                              }`}
-                            >
-                              {seg.count}
+                            {isActive && <Check className="h-3 w-3 shrink-0" />}
+                            <span>{form.title}</span>
+                            <span className="text-[10px] font-mono opacity-80">
+                              ({form.submissionsCount})
                             </span>
                           </button>
                         );
                       })}
                     </div>
                   </div>
+                )}
+              </div>
 
-                  <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-white/[0.06]">
-                    <label className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                      <Users className="h-3.5 w-3.5 text-red-600" />
-                      Or Select Audience Segment / Registration Form
-                    </label>
-                    <select
-                      value={selectedAudience}
-                      onChange={(e) => handleAudienceChange(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1a1c24] px-3.5 py-2.5 text-xs font-medium text-slate-900 dark:text-slate-100 focus:border-red-500 focus:outline-none"
-                    >
-                      <optgroup label="Saved Stakeholder Databases">
-                        <option value="ALL">All Contacts (Subscribers &amp; Form Registrants)</option>
-                        <option value="REALTOR">Realtor Database (Agents &amp; Network)</option>
-                        <option value="LEAD">Leads &amp; Prospective Clients</option>
-                        <option value="INVESTOR">Investors &amp; Capital Partners</option>
-                        <option value="PARTNER">Strategic Partners</option>
-                        <option value="CLIENT">Active Clients &amp; Contracts</option>
-                        <option value="CONTRACTOR">Contractors &amp; Site Squads</option>
-                        <option value="NEWSLETTER">Official Newsletter Subscribers</option>
-                      </optgroup>
-                      {availableForms.length > 0 && (
-                        <optgroup label="Active Forms &amp; Landing Pages">
-                          {availableForms.map((form) => (
-                            <option key={form.id} value={`FORM:${form.slug}`}>
-                              Form: {form.title} ({form.submissionsCount} registrants)
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-                    </select>
-                    <p className="text-[11px] text-slate-500">
-                      {selectedAudience.startsWith("FORM:")
-                        ? "Delivers this broadcast exclusively to all respondents who completed this registration form."
-                        : "Delivers this campaign to all verified contacts matching this audience segment."}
+              {/* Panel 2: Always-Available Extra Emails / External Document Upload */}
+              <div className="rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#171821] p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <UploadCloud className="h-3.5 w-3.5 text-red-600" />
+                      2. Add Extra Emails or External Document (Optional — Adds to Selected Database)
+                    </h4>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Upload PDF, Excel (.xlsx/.xls), Word (.docx), CSV, or TXT, or paste additional emails below.
                     </p>
                   </div>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    isLoading={isExtractingRecipientsDoc}
+                    onClick={() => recipientsFileInputRef.current?.click()}
+                    leftIcon={<UploadCloud className="h-3.5 w-3.5" />}
+                  >
+                    {isExtractingRecipientsDoc ? "Extracting..." : "Upload Document / CSV"}
+                  </Button>
                 </div>
-              )}
 
-              {/* Source Panel 2: Attach Custom List (CSV / TXT / Paste) */}
-              {recipientSource === "custom_list" && (
-                <div className="rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#171821] p-5 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h4 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                        <UploadCloud className="h-3.5 w-3.5 text-red-600" />
-                        Upload or Paste Custom Email List
-                      </h4>
-                      <p className="text-[11px] text-slate-500 mt-0.5">
-                        Accepts CSV, TXT, or direct pasted text. Duplicates and invalid formats are cleaned automatically.
-                      </p>
-                    </div>
+                <div className="space-y-2">
+                  <textarea
+                    rows={3}
+                    value={pastedEmailsText}
+                    onChange={(e) => setPastedEmailsText(e.target.value)}
+                    placeholder="Paste extra emails separated by commas or line breaks:&#10;investor@dexta.com, John Doe <john.doe@partner.org>"
+                    className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#1a1c24] p-3 text-xs font-mono leading-relaxed focus:border-red-500 focus:outline-none"
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <Button
                       type="button"
                       size="xs"
-                      variant="outline"
-                      onClick={() => recipientsFileInputRef.current?.click()}
-                      leftIcon={<UploadCloud className="h-3.5 w-3.5" />}
+                      variant="secondary"
+                      onClick={handleParsePastedEmails}
+                      disabled={!pastedEmailsText.trim()}
+                      leftIcon={<CheckCircle2 className="h-3.5 w-3.5" />}
                     >
-                      Upload CSV / TXT
+                      Add Pasted Emails
+                    </Button>
+                    {customRecipients.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setCustomRecipients([])}
+                        className="text-[11px] font-semibold text-red-600 hover:underline cursor-pointer"
+                      >
+                        Clear Extra List ({customRecipients.length})
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* External URL Fetcher */}
+                <div className="pt-3 border-t border-slate-100 dark:border-white/[0.06] space-y-2">
+                  <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                    <Globe className="h-3.5 w-3.5 text-red-600" />
+                    Or Fetch Extra Contacts from External URL / Webhook
+                  </label>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="url"
+                      value={externalUrl}
+                      onChange={(e) => setExternalUrl(e.target.value)}
+                      placeholder="https://api.yourdomain.com/contacts.json"
+                      className="flex-1 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#1a1c24] px-3 py-2 text-xs font-mono focus:border-red-500 focus:outline-none"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      isLoading={isFetchingExternal}
+                      onClick={handleFetchExternalLink}
+                      leftIcon={<Globe className="h-3.5 w-3.5" />}
+                    >
+                      Fetch &amp; Add
                     </Button>
                   </div>
+                </div>
 
-                  <div className="space-y-2">
-                    <textarea
-                      rows={4}
-                      value={pastedEmailsText}
-                      onChange={(e) => setPastedEmailsText(e.target.value)}
-                      placeholder="Paste emails separated by commas or line breaks:&#10;investor@dexta.com&#10;John Doe <john.doe@partner.org>&#10;procurement@enterprise.com"
-                      className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#1a1c24] p-3 text-xs font-mono leading-relaxed focus:border-red-500 focus:outline-none"
-                    />
-                    <div className="flex items-center justify-between">
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant="secondary"
-                        onClick={handleParsePastedEmails}
-                        disabled={!pastedEmailsText.trim()}
-                        leftIcon={<CheckCircle2 className="h-3.5 w-3.5" />}
-                      >
-                        Parse &amp; Validate Emails
-                      </Button>
-                      {customRecipients.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setCustomRecipients([])}
-                          className="text-[11px] font-semibold text-red-600 hover:underline cursor-pointer"
+                {externalFetchFeedback && (
+                  <div
+                    className={`p-3 rounded-xl text-xs flex items-center gap-2 ${
+                      externalFetchFeedback.success
+                        ? "bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400"
+                        : "bg-red-500/10 border border-red-500/20 text-red-700 dark:text-red-400"
+                    }`}
+                  >
+                    <AlertCircle className="h-4 w-4 shrink-0" />
+                    <span>{externalFetchFeedback.message}</span>
+                  </div>
+                )}
+
+                {customRecipients.length > 0 && (
+                  <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/60 dark:bg-white/[0.02] p-3 space-y-2">
+                    <div className="flex items-center justify-between text-xs font-bold text-slate-800 dark:text-slate-200">
+                      <span>Extra Added Recipients ({customRecipients.length})</span>
+                      <span className="text-[10px] font-normal text-slate-400">Showing first 25 entries</span>
+                    </div>
+                    <div className="max-h-36 overflow-y-auto space-y-1 pr-1 font-mono text-[11px]">
+                      {customRecipients.slice(0, 25).map((rec, i) => (
+                        <div
+                          key={i}
+                          className="flex items-center justify-between py-1 px-2 rounded-md bg-white dark:bg-[#121318] border border-slate-100 dark:border-white/5"
                         >
-                          Clear Attached List ({customRecipients.length})
-                        </button>
+                          <span className="text-slate-800 dark:text-slate-200 truncate">
+                            {rec.fullName ? `${rec.fullName} <${rec.email}>` : rec.email}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setCustomRecipients((prev) => prev.filter((_, idx) => idx !== i))}
+                            className="text-slate-400 hover:text-red-600 ml-2 cursor-pointer"
+                            title="Remove recipient"
+                          >
+                            &times;
+                          </button>
+                        </div>
+                      ))}
+                      {customRecipients.length > 25 && (
+                        <p className="text-[10px] text-slate-400 text-center pt-1">
+                          ...and {customRecipients.length - 25} more recipient(s)
+                        </p>
                       )}
                     </div>
                   </div>
-
-                  {/* Attached Custom Recipients Live List */}
-                  {customRecipients.length > 0 && (
-                    <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/60 dark:bg-white/[0.02] p-3 space-y-2">
-                      <div className="flex items-center justify-between text-xs font-bold text-slate-800 dark:text-slate-200">
-                        <span>Attached Recipients ({customRecipients.length})</span>
-                        <span className="text-[10px] font-normal text-slate-400">Showing first 25 entries</span>
-                      </div>
-                      <div className="max-h-40 overflow-y-auto space-y-1 pr-1 font-mono text-[11px]">
-                        {customRecipients.slice(0, 25).map((rec, i) => (
-                          <div
-                            key={i}
-                            className="flex items-center justify-between py-1 px-2 rounded-md bg-white dark:bg-[#121318] border border-slate-100 dark:border-white/5"
-                          >
-                            <span className="text-slate-800 dark:text-slate-200 truncate">
-                              {rec.fullName ? `${rec.fullName} <${rec.email}>` : rec.email}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => setCustomRecipients((prev) => prev.filter((_, idx) => idx !== i))}
-                              className="text-slate-400 hover:text-red-600 ml-2"
-                              title="Remove recipient"
-                            >
-                              &times;
-                            </button>
-                          </div>
-                        ))}
-                        {customRecipients.length > 25 && (
-                          <p className="text-[10px] text-slate-400 text-center pt-1">
-                            ...and {customRecipients.length - 25} more verified recipient(s)
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Source Panel 3: Fetch from External Link */}
-              {recipientSource === "external_link" && (
-                <div className="rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#171821] p-5 space-y-4">
-                  <div>
-                    <h4 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                      <Globe className="h-3.5 w-3.5 text-red-600" />
-                      Fetch Contacts from External URL / Webhook
-                    </h4>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
-                      Enter any public or authenticated endpoint, Google Sheet CSV export link, or webhook returning contacts.
-                    </p>
-                  </div>
-
-                  <div className="space-y-2">
-                    <div className="flex gap-2">
-                      <input
-                        type="url"
-                        value={externalUrl}
-                        onChange={(e) => setExternalUrl(e.target.value)}
-                        placeholder="https://api.domain.com/contacts or Google Sheet CSV link"
-                        className="flex-1 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1a1c24] px-3.5 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-red-500 focus:outline-none"
-                      />
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="primary"
-                        isLoading={isFetchingExternal}
-                        onClick={handleFetchExternalLink}
-                        leftIcon={<ExternalLink className="h-3.5 w-3.5" />}
-                        className="bg-red-600 hover:bg-red-700 text-white shrink-0 font-bold"
-                      >
-                        Fetch Contacts
-                      </Button>
-                    </div>
-
-                    {externalFetchFeedback && (
-                      <div
-                        className={`flex items-start gap-1.5 text-[11px] p-2.5 rounded-xl border ${
-                          externalFetchFeedback.success
-                            ? "bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/40"
-                            : "bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-400 border-red-200 dark:border-red-800/40"
-                        }`}
-                      >
-                        {externalFetchFeedback.success ? (
-                          <Check className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-                        ) : (
-                          <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-                        )}
-                        <span>{externalFetchFeedback.message}</span>
-                      </div>
-                    )}
-                  </div>
-
-                  {customRecipients.length > 0 && (
-                    <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/60 dark:bg-white/[0.02] p-3 space-y-2">
-                      <div className="flex items-center justify-between text-xs font-bold text-slate-800 dark:text-slate-200">
-                        <span>Imported Contacts ({customRecipients.length})</span>
-                        <button
-                          type="button"
-                          onClick={() => setCustomRecipients([])}
-                          className="text-[11px] text-red-600 hover:underline cursor-pointer"
-                        >
-                          Clear
-                        </button>
-                      </div>
-                      <div className="max-h-36 overflow-y-auto space-y-1 font-mono text-[11px]">
-                        {customRecipients.slice(0, 15).map((rec, i) => (
-                          <div
-                            key={i}
-                            className="py-1 px-2 rounded-md bg-white dark:bg-[#121318] border border-slate-100 dark:border-white/5 truncate"
-                          >
-                            {rec.fullName ? `${rec.fullName} <${rec.email}>` : rec.email}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
+                )}
+              </div>
 
               {/* Instant Test Preview Dispatch */}
               <div className="rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#171821] p-5 space-y-3">
@@ -3779,7 +3785,7 @@ async function optimizeImageBeforeUpload(file: File): Promise<File> {
                 <input
                   ref={recipientsFileInputRef}
                   type="file"
-                  accept=".csv,.txt,.tsv"
+                  accept=".pdf,.xlsx,.xls,.docx,.csv,.txt,.tsv"
                   onChange={handleFileUploadRecipients}
                   className="hidden"
                 />
@@ -4618,16 +4624,8 @@ async function optimizeImageBeforeUpload(file: File): Promise<File> {
             </div>
             <div className="flex items-center justify-between">
               <span className="font-semibold text-slate-700 dark:text-slate-300">Target Segment:</span>
-              <span className="font-bold text-red-600 dark:text-red-400">
-                {recipientSource === "custom_list"
-                  ? `Custom Attached List (${customRecipients.length} recipients)`
-                  : recipientSource === "external_link"
-                  ? `Imported External Link (${customRecipients.length} contacts)`
-                  : selectedAudience.startsWith("FORM:")
-                  ? `Form: ${availableForms.find((f) => `FORM:${f.slug}` === selectedAudience)?.title || selectedAudience}`
-                  : selectedAudience === "ALL"
-                  ? `All Verified Contacts (${audienceCounts.total})`
-                  : `${selectedAudience} (${audienceCounts.categories[selectedAudience] || 0})`}
+              <span className="font-bold text-red-600 dark:text-red-400 text-right">
+                {audienceSummaryLabel}
               </span>
             </div>
             <div className="flex items-center justify-between">
@@ -4726,16 +4724,7 @@ async function optimizeImageBeforeUpload(file: File): Promise<File> {
               variant="primary"
               size="md"
               isLoading={isDispatching}
-              disabled={
-                isDispatching ||
-                (recipientSource === "custom_list" || recipientSource === "external_link"
-                  ? customRecipients.length === 0
-                  : selectedAudience.startsWith("FORM:")
-                  ? (availableForms.find((f) => `FORM:${f.slug}` === selectedAudience)?.submissionsCount ?? 0) === 0
-                  : selectedAudience === "ALL"
-                  ? (audienceCounts.total || 0) === 0
-                  : (audienceCounts.categories[selectedAudience] ?? 0) === 0)
-              }
+              disabled={isDispatching || totalEstimatedRecipients === 0}
               onClick={handleConfirmBroadcast}
               leftIcon={<Send className="h-4 w-4" />}
               className="bg-red-600 hover:bg-red-700 text-white font-semibold disabled:opacity-50"
@@ -4755,16 +4744,8 @@ async function optimizeImageBeforeUpload(file: File): Promise<File> {
             </div>
             <div className="flex items-center justify-between">
               <span className="font-semibold text-slate-700 dark:text-slate-300">Target Segment:</span>
-              <span className="font-bold text-red-600 dark:text-red-400">
-                {recipientSource === "custom_list"
-                  ? `Custom Attached List (${customRecipients.length} recipients)`
-                  : recipientSource === "external_link"
-                  ? `Imported External Link (${customRecipients.length} contacts)`
-                  : selectedAudience.startsWith("FORM:")
-                  ? `Form: ${availableForms.find((f) => `FORM:${f.slug}` === selectedAudience)?.title || selectedAudience} (${availableForms.find((f) => `FORM:${f.slug}` === selectedAudience)?.submissionsCount ?? 0})`
-                  : selectedAudience === "ALL"
-                  ? `All Verified Contacts (${audienceCounts.total || 0} recipients)`
-                  : `${selectedAudience} (${audienceCounts.categories[selectedAudience] ?? 0} recipients)`}
+              <span className="font-bold text-red-600 dark:text-red-400 text-right">
+                {audienceSummaryLabel}
               </span>
             </div>
             <div className="flex items-center justify-between">
@@ -4775,13 +4756,7 @@ async function optimizeImageBeforeUpload(file: File): Promise<File> {
             </div>
           </div>
 
-          {(recipientSource === "custom_list" || recipientSource === "external_link"
-            ? customRecipients.length === 0
-            : selectedAudience.startsWith("FORM:")
-            ? (availableForms.find((f) => `FORM:${f.slug}` === selectedAudience)?.submissionsCount ?? 0) === 0
-            : selectedAudience === "ALL"
-            ? (audienceCounts.total || 0) === 0
-            : (audienceCounts.categories[selectedAudience] ?? 0) === 0) ? (
+          {totalEstimatedRecipients === 0 ? (
             <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs space-y-1.5">
               <p className="font-bold flex items-center gap-1.5">
                 <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
