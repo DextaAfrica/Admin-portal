@@ -28,6 +28,9 @@ export const emailTransporter = isEmailConfigured
         pool: true,
         maxConnections: 3,
         maxMessages: 50,
+        connectionTimeout: 10000,
+        greetingTimeout: 10000,
+        socketTimeout: 15000,
       })
     : nodemailer.createTransport({
         host: smtpHost,
@@ -38,6 +41,9 @@ export const emailTransporter = isEmailConfigured
         maxMessages: 50,
         rateDelta: 1000,
         rateLimit: 5,
+        connectionTimeout: 10000,
+        greetingTimeout: 10000,
+        socketTimeout: 15000,
         auth: {
           user: smtpUser,
           pass: smtpPass,

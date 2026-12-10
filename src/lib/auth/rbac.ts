@@ -1,10 +1,11 @@
-export type PositionTier = "EXECUTIVE" | "MANAGER" | "OFFICER" | "ASSISTANT";
+export type PositionTier = "EXECUTIVE" | "MANAGER" | "OFFICER" | "ASSISTANT" | "CLIENT";
 
 export type OrganogramDivision =
   | "TOP_LEADERSHIP"
   | "OPERATIONS"
   | "PROJECTS_DEVELOPMENTS"
   | "CLIENT_RELATIONS"
+  | "CLIENT_PORTAL"
   | "FINANCE"
   | "HUMAN_RESOURCES"
   | "SALES_MARKETING"
@@ -57,7 +58,10 @@ export type RoleBlueprintId =
   | "LEGAL_COMPLIANCE_OFFICER"
   // IT & Governance
   | "IT_ADMIN"
-  | "IT_SUPPORT";
+  | "IT_SUPPORT"
+  // External Client & Investor Portal
+  | "CLIENT_PORTAL"
+  | "INVESTOR_PORTAL";
 
 export type GranularPermission =
   | "hr.view_directory"
@@ -98,7 +102,10 @@ export type GranularPermission =
   | "legal.approve_docs"
   | "it.provision_users"
   | "it.approve_password_resets"
-  | "it.security_policies";
+  | "it.security_policies"
+  | "client.view_projects"
+  | "client.view_documents"
+  | "client.submit_enquiries";
 
 export interface RoleBlueprint {
   id: RoleBlueprintId;
@@ -670,6 +677,36 @@ export const ROLE_BLUEPRINTS: Record<RoleBlueprintId, RoleBlueprint> = {
     permissions: ["it.approve_password_resets"],
     summary: "Password reset triage and session support without policy override powers.",
   },
+
+  // ─── 10. CLIENT & INVESTOR PORTAL ─────────────────────────────────────────
+  CLIENT_PORTAL: {
+    id: "CLIENT_PORTAL",
+    label: "Client / Property Buyer",
+    division: "CLIENT_PORTAL",
+    department: "CLIENT",
+    positionTier: "CLIENT",
+    primaryWorkspace: "client_portal",
+    homeRoute: "/client-portal",
+    dashboardTitle: "Client Property & Project Portal",
+    dashboardSubtitle: "Track your property milestones, allocation documents, and support requests.",
+    assignedModules: ["client_portal"],
+    permissions: ["client.view_projects", "client.view_documents", "client.submit_enquiries"],
+    summary: "Strictly isolated external client portal with zero access to internal company modules.",
+  },
+  INVESTOR_PORTAL: {
+    id: "INVESTOR_PORTAL",
+    label: "Investor / Capital Partner",
+    division: "CLIENT_PORTAL",
+    department: "INVESTOR",
+    positionTier: "CLIENT",
+    primaryWorkspace: "client_portal",
+    homeRoute: "/client-portal",
+    dashboardTitle: "Investor & Capital Partner Portal",
+    dashboardSubtitle: "View project delivery updates, investment briefs, and partner documents.",
+    assignedModules: ["client_portal"],
+    permissions: ["client.view_projects", "client.view_documents", "client.submit_enquiries"],
+    summary: "Strictly isolated external investor portal with zero access to internal company modules.",
+  },
 };
 
 export const DIVISION_LABELS: Record<OrganogramDivision, string> = {
@@ -677,6 +714,7 @@ export const DIVISION_LABELS: Record<OrganogramDivision, string> = {
   OPERATIONS: "Operations Division",
   PROJECTS_DEVELOPMENTS: "Projects & Developments",
   CLIENT_RELATIONS: "Client Relations",
+  CLIENT_PORTAL: "Client & Investor Portal",
   FINANCE: "Finance Division",
   HUMAN_RESOURCES: "Human Resources",
   SALES_MARKETING: "Sales & Marketing",
@@ -730,12 +768,13 @@ export function inferRoleBlueprint(user: RbacUserInput): RoleBlueprint {
     SALES: "crm", MARKETING: "marketing", CLAN: "clan", LEGAL: "legal",
     "IT": "systems", "IT GOVERNANCE": "systems", TECHNOLOGY: "systems",
     SUPPORT: "support", RECEPTION: "reception",
+    CLIENT: "client_portal", INVESTOR: "client_portal",
   };
   const workspaceDomain: Record<string, string> = {
     operations: "operations", projects: "projects", hr: "hr", finance: "finance",
     crm: "crm", marketing: "marketing", content: "content", clan: "clan",
     legal: "legal", systems: "systems", support: "support", reception: "reception",
-    executive: "executive",
+    executive: "executive", client_portal: "client_portal",
   };
   // Department is the security boundary. Workspace is a fallback for older
   // records that predate department normalization; titles never grant a domain.
@@ -745,6 +784,13 @@ export function inferRoleBlueprint(user: RbacUserInput): RoleBlueprint {
     const explicitBlueprint = ROLE_BLUEPRINTS[explicitId];
     const blueprintDomain = departmentDomain[explicitBlueprint.department.toUpperCase()] || "operations";
     if (blueprintDomain === domain) return explicitBlueprint;
+  }
+
+  if (domain === "client_portal") {
+    if (dept === "INVESTOR" || title.includes("INVESTOR") || title.includes("PARTNER")) {
+      return ROLE_BLUEPRINTS.INVESTOR_PORTAL;
+    }
+    return ROLE_BLUEPRINTS.CLIENT_PORTAL;
   }
 
   if (domain === "executive") {
