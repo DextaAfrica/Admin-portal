@@ -1103,6 +1103,18 @@ export function EmailComposerStudio({
   }, [targetAudience]);
 
   React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const urlAudience = new URLSearchParams(window.location.search).get("audience");
+    if (urlAudience) {
+      const normalized = urlAudience.toUpperCase();
+      setSelectedAudience(normalized);
+      setRecipientSource("directory");
+      if (onTargetAudienceChange) onTargetAudienceChange(normalized);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  React.useEffect(() => {
     fetch("/api/forms")
       .then((res) => res.json())
       .then((data) => {
@@ -3369,20 +3381,67 @@ async function optimizeImageBeforeUpload(file: File): Promise<File> {
               {/* Source Panel 1: Platform Directory & Forms */}
               {recipientSource === "directory" && (
                 <div className="rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#171821] p-5 space-y-4">
-                  <div className="space-y-2">
+                  <div className="space-y-2.5">
                     <label className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                       <Users className="h-3.5 w-3.5 text-red-600" />
-                      Select Audience Segment or Registration Form
+                      Quick-Select Saved Database Segment
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      {[
+                        { id: "ALL", label: "All Database", count: audienceCounts.total },
+                        { id: "REALTOR", label: "Realtors", count: audienceCounts.categories.REALTOR || 0 },
+                        { id: "LEAD", label: "Leads (Clients)", count: audienceCounts.categories.LEAD || 0 },
+                        { id: "INVESTOR", label: "Investors", count: audienceCounts.categories.INVESTOR || 0 },
+                        { id: "PARTNER", label: "Partners", count: audienceCounts.categories.PARTNER || 0 },
+                        { id: "CLIENT", label: "Active Clients", count: audienceCounts.categories.CLIENT || 0 },
+                        { id: "NEWSLETTER", label: "Newsletter", count: audienceCounts.categories.NEWSLETTER || 0 },
+                      ].map((seg) => {
+                        const isActive = selectedAudience === seg.id;
+                        return (
+                          <button
+                            key={seg.id}
+                            type="button"
+                            onClick={() => handleAudienceChange(seg.id)}
+                            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+                              isActive
+                                ? "border-[#ED2618] bg-[#ED2618] text-white shadow-xs"
+                                : "border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.03] text-slate-700 dark:text-slate-200 hover:border-[#ED2618]"
+                            }`}
+                          >
+                            <span>{seg.label}</span>
+                            <span
+                              className={`rounded-full px-1.5 py-0.5 text-[10px] font-mono ${
+                                isActive
+                                  ? "bg-white/20 text-white"
+                                  : "bg-slate-200/80 dark:bg-white/10 text-slate-600 dark:text-slate-300"
+                              }`}
+                            >
+                              {seg.count}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-white/[0.06]">
+                    <label className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <Users className="h-3.5 w-3.5 text-red-600" />
+                      Or Select Audience Segment / Registration Form
                     </label>
                     <select
                       value={selectedAudience}
                       onChange={(e) => handleAudienceChange(e.target.value)}
                       className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1a1c24] px-3.5 py-2.5 text-xs font-medium text-slate-900 dark:text-slate-100 focus:border-red-500 focus:outline-none"
                     >
-                      <optgroup label="General Platform Directory">
+                      <optgroup label="Saved Stakeholder Databases">
                         <option value="ALL">All Contacts (Subscribers &amp; Form Registrants)</option>
-                        <option value="CLIENT">Clients &amp; Corporate Partners</option>
-                        <option value="LEAD">Prospective Inquiries &amp; Commercial Leads</option>
+                        <option value="REALTOR">Realtor Database (Agents &amp; Network)</option>
+                        <option value="LEAD">Leads &amp; Prospective Clients</option>
+                        <option value="INVESTOR">Investors &amp; Capital Partners</option>
+                        <option value="PARTNER">Strategic Partners</option>
+                        <option value="CLIENT">Active Clients &amp; Contracts</option>
+                        <option value="CONTRACTOR">Contractors &amp; Site Squads</option>
                         <option value="NEWSLETTER">Official Newsletter Subscribers</option>
                       </optgroup>
                       {availableForms.length > 0 && (

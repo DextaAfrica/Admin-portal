@@ -1,8 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentSession } from "@/lib/auth/session";
 import * as XLSX from "xlsx";
+import zlib from "node:zlib";
 
 export const dynamic = "force-dynamic";
+
+export type AudienceSegment =
+  | "REALTOR"
+  | "LEAD"
+  | "CLIENT"
+  | "INVESTOR"
+  | "PARTNER"
+  | "CONTRACTOR"
+  | "NEWSLETTER";
 
 export interface ExtractedAudienceContact {
   firstName: string;
@@ -10,13 +20,17 @@ export interface ExtractedAudienceContact {
   email: string;
   phone: string;
   company: string;
-  category: "INVESTOR" | "PARTNER" | "CLIENT" | "NEWSLETTER";
+  databaseId: string;
+  category: AudienceSegment;
 }
 
-function normalizeCategory(raw: unknown, fallback: ExtractedAudienceContact["category"]): ExtractedAudienceContact["category"] {
+function normalizeCategory(raw: unknown, fallback: AudienceSegment): AudienceSegment {
   const s = String(raw || "").toUpperCase();
+  if (s.includes("REALTOR") || s.includes("AGENT") || s.includes("BROKER")) return "REALTOR";
+  if (s.includes("LEAD") || s.includes("PROSPECT")) return "LEAD";
   if (s.includes("INVESTOR")) return "INVESTOR";
   if (s.includes("PARTNER")) return "PARTNER";
+  if (s.includes("CONTRACTOR") || s.includes("VENDOR")) return "CONTRACTOR";
   if (s.includes("CLIENT")) return "CLIENT";
   if (s.includes("NEWSLETTER")) return "NEWSLETTER";
   return fallback;
@@ -40,9 +54,60 @@ function pickColumn(row: Record<string, unknown>, candidates: string[]): string 
   return "";
 }
 
+/**
+ * Pure-Node DOCX text extractor: reads word/document.xml from PKZIP local headers
+ * and converts Word paragraphs/table rows into newline/tab-delimited text.
+ */
+function extractDocxText(buffer: Buffer): string {
+  let offset = 0;
+  while (offset + 30 <= buffer.length) {
+    if (buffer.readUInt32LE(offset) !== 0x04034b50) break;
+    const compressionMethod = buffer.readUInt16LE(offset + 8);
+    const compressedSize = buffer.readUInt32LE(offset + 18);
+    const fileNameLen = buffer.readUInt16LE(offset + 26);
+    const extraLen = buffer.readUInt16LE(offset + 28);
+    const nameStart = offset + 30;
+    const fileName = buffer.toString("utf8", nameStart, nameStart + fileNameLen);
+    const dataStart = nameStart + fileNameLen + extraLen;
+    const dataEnd = dataStart + compressedSize;
+
+    if (fileName === "word/document.xml" && compressedSize > 0 && dataEnd <= buffer.length) {
+      const rawSlice = buffer.subarray(dataStart, dataEnd);
+      const xmlBuf =
+        compressionMethod === 0
+          ? rawSlice
+          : compressionMethod === 8
+            ? zlib.inflateRawSync(rawSlice)
+            : Buffer.alloc(0);
+      const xml = xmlBuf.toString("utf8");
+      return xml
+        .replace(/<\/w:tc>/g, "\t")
+        .replace(/<\/w:tr>/g, "\n")
+        .replace(/<\/w:p>/g, "\n")
+        .replace(/<w:tab\/>/g, "\t")
+        .replace(/<[^>]+>/g, "")
+        .replace(/&amp;/g, "&")
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'");
+    }
+
+    if (compressedSize === 0 && (buffer.readUInt16LE(offset + 6) & 0x08) !== 0) {
+      // Data descriptor present; scan for next PK signature
+      const nextSig = buffer.indexOf(Buffer.from([0x50, 0x4b, 0x03, 0x04]), dataStart);
+      if (nextSig === -1) break;
+      offset = nextSig;
+    } else {
+      offset = dataEnd;
+    }
+  }
+  return "";
+}
+
 function extractContactsFromText(
   text: string,
-  defaultCategory: ExtractedAudienceContact["category"]
+  defaultCategory: AudienceSegment
 ): ExtractedAudienceContact[] {
   const lines = text
     .replace(/\r/g, "\n")
@@ -60,10 +125,20 @@ function extractContactsFromText(
     if (seen.has(email)) continue;
     seen.add(email);
 
+    const dbIdMatch = line.match(/\b([A-Z]{1,4}-\d{2,6})\b/);
     const phoneMatch = line.match(/(\+?\d[\d\s-]{7,15}\d)/);
+
     let cleaned = line.replace(emailMatch[0], "");
+    if (dbIdMatch) cleaned = cleaned.replace(dbIdMatch[0], "");
     if (phoneMatch) cleaned = cleaned.replace(phoneMatch[0], "");
-    cleaned = cleaned.replace(/[<>(),;\t|]+/g, " ").replace(/\s+/g, " ").trim();
+
+    // Strip contact type keywords from the name segment
+    const category = normalizeCategory(line, defaultCategory);
+    cleaned = cleaned
+      .replace(/\b(Realtor|Agent|Broker|Lead|Client|Investor|Partner|Contractor|Newsletter)\b/gi, "")
+      .replace(/[<>(),;\t|]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
 
     const parts = cleaned.split(/\s*-\s*|\s{2,}/).filter(Boolean);
     const rawName = parts[0] || email.split("@")[0].replace(/[._-]+/g, " ");
@@ -76,7 +151,8 @@ function extractContactsFromText(
       email,
       phone: phoneMatch?.[1]?.trim() || "",
       company,
-      category: normalizeCategory(line, defaultCategory),
+      databaseId: dbIdMatch?.[1] || "",
+      category,
     });
   }
 
@@ -90,17 +166,17 @@ export async function POST(req: NextRequest) {
 
     const formData = await req.formData();
     const file = formData.get("file");
-    const defaultCategory = normalizeCategory(formData.get("defaultCategory"), "INVESTOR");
+    const defaultCategory = normalizeCategory(formData.get("defaultCategory"), "REALTOR");
 
     if (!file || !(file instanceof File)) {
       return NextResponse.json(
-        { error: "Please upload a PDF, Excel (.xlsx/.xls), CSV, or TXT file." },
+        { error: "Please upload a PDF, Excel (.xlsx/.xls), Word (.docx), CSV, or TXT file." },
         { status: 400 }
       );
     }
 
-    if (file.size > 10 * 1024 * 1024) {
-      return NextResponse.json({ error: "File size must be under 10MB." }, { status: 400 });
+    if (file.size > 15 * 1024 * 1024) {
+      return NextResponse.json({ error: "File size must be under 15MB." }, { status: 400 });
     }
 
     const buffer = Buffer.from(await file.arrayBuffer());
@@ -124,7 +200,16 @@ export async function POST(req: NextRequest) {
 
         let firstName = pickColumn(row, ["firstname", "first"]);
         let lastName = pickColumn(row, ["lastname", "last", "surname"]);
-        const fullName = pickColumn(row, ["fullname", "name", "investorname", "partnername", "contactname"]);
+        const fullName = pickColumn(row, [
+          "fullname",
+          "name",
+          "investorname",
+          "partnername",
+          "realtorname",
+          "clientname",
+          "leadname",
+          "contactname",
+        ]);
         if (!firstName && fullName) {
           const split = splitFullName(fullName);
           firstName = split.firstName;
@@ -136,15 +221,39 @@ export async function POST(req: NextRequest) {
           lastName = lastName || fallback.lastName;
         }
 
+        const databaseId = pickColumn(row, [
+          "databaseid",
+          "dbid",
+          "memberid",
+          "realtorid",
+          "clientid",
+          "contactid",
+          "uniqueid",
+          "code",
+          "id",
+        ]);
+        const rawType = pickColumn(row, [
+          "contacttype",
+          "category",
+          "segment",
+          "type",
+          "role",
+        ]);
+
         extracted.push({
           firstName,
           lastName,
           email,
           phone: pickColumn(row, ["phone", "phonenumber", "mobile", "tel"]),
-          company: pickColumn(row, ["company", "organization", "organisation", "firm", "fund"]),
-          category: normalizeCategory(pickColumn(row, ["category", "segment", "type", "role"]), defaultCategory),
+          company: pickColumn(row, ["company", "organization", "organisation", "firm", "fund", "brokerage"]),
+          databaseId,
+          category: normalizeCategory(rawType, defaultCategory),
         });
       }
+    } else if (lowerName.endsWith(".docx")) {
+      sourceType = "WORD";
+      const text = extractDocxText(buffer);
+      extracted = extractContactsFromText(text, defaultCategory);
     } else if (lowerName.endsWith(".pdf")) {
       sourceType = "PDF";
       const pdfParseModule = await import("pdf-parse");

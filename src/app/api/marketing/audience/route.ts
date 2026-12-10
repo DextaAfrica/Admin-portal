@@ -2,40 +2,53 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { MarketingAudienceSubscriberSchema, formatZodError } from "@/lib/validation/schemas";
+import { ensureColumn } from "@/lib/db/ensure-column";
+
+let audienceSchemaReady: Promise<void> | null = null;
 
 /**
- * Ensures AudienceSubscriber table exists on SQLite in production.
+ * Ensures AudienceSubscriber table and databaseId column exist without dropping data.
  */
 async function ensureAudienceSchema(): Promise<void> {
-  try {
-    await prisma.$executeRawUnsafe(`
-      CREATE TABLE IF NOT EXISTS "AudienceSubscriber" (
-        "id" TEXT NOT NULL PRIMARY KEY,
-        "email" TEXT NOT NULL,
-        "firstName" TEXT,
-        "lastName" TEXT,
-        "phone" TEXT,
-        "company" TEXT,
-        "category" TEXT NOT NULL DEFAULT 'NEWSLETTER',
-        "notes" TEXT,
-        "status" TEXT NOT NULL DEFAULT 'SUBSCRIBED',
-        "tags" TEXT NOT NULL DEFAULT '[]',
-        "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-      );
-    `);
-    await prisma.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS "AudienceSubscriber_email_key" ON "AudienceSubscriber"("email");`);
-    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "AudienceSubscriber_status_idx" ON "AudienceSubscriber"("status");`);
-    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "AudienceSubscriber_category_idx" ON "AudienceSubscriber"("category");`);
-  } catch (schemaErr) {
-    console.warn("⚠️  [Audience] Schema self-healing note:", schemaErr);
+  if (!audienceSchemaReady) {
+    audienceSchemaReady = (async () => {
+      try {
+        await prisma.$executeRawUnsafe(`
+          CREATE TABLE IF NOT EXISTS "AudienceSubscriber" (
+            "id" TEXT NOT NULL PRIMARY KEY,
+            "email" TEXT NOT NULL,
+            "firstName" TEXT,
+            "lastName" TEXT,
+            "phone" TEXT,
+            "company" TEXT,
+            "databaseId" TEXT,
+            "category" TEXT NOT NULL DEFAULT 'NEWSLETTER',
+            "notes" TEXT,
+            "status" TEXT NOT NULL DEFAULT 'SUBSCRIBED',
+            "tags" TEXT NOT NULL DEFAULT '[]',
+            "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+          );
+        `);
+        await ensureColumn("AudienceSubscriber", "databaseId", "TEXT");
+        await prisma.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS "AudienceSubscriber_email_key" ON "AudienceSubscriber"("email");`);
+        await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "AudienceSubscriber_status_idx" ON "AudienceSubscriber"("status");`);
+        await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "AudienceSubscriber_category_idx" ON "AudienceSubscriber"("category");`);
+        await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "AudienceSubscriber_databaseId_idx" ON "AudienceSubscriber"("databaseId");`);
+      } catch (schemaErr) {
+        console.warn("⚠️  [Audience] Schema self-healing note:", schemaErr);
+      }
+    })();
   }
+  return audienceSchemaReady;
 }
 
 export async function GET(req: NextRequest) {
   try {
     const { user } = await getCurrentSession();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    await ensureAudienceSchema();
 
     const { searchParams } = new URL(req.url);
     const q = searchParams.get("q")?.trim() || "";
@@ -53,6 +66,7 @@ export async function GET(req: NextRequest) {
         { lastName: { contains: q } },
         { company: { contains: q } },
         { phone: { contains: q } },
+        { databaseId: { contains: q } },
       ];
     }
 
@@ -86,11 +100,12 @@ export async function GET(req: NextRequest) {
     // Compute category aggregations
     const categoryCounts: Record<string, number> = {
       ALL: allSubscribers.length,
+      REALTOR: 0,
+      LEAD: 0,
       CLIENT: 0,
       INVESTOR: 0,
       PARTNER: 0,
       CONTRACTOR: 0,
-      LEAD: 0,
       NEWSLETTER: 0,
     };
 
@@ -130,6 +145,8 @@ export async function POST(req: NextRequest) {
     const { user } = await getCurrentSession();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+    await ensureAudienceSchema();
+
     const body = await req.json();
     const parsed = MarketingAudienceSubscriberSchema.safeParse(body);
     if (!parsed.success) {
@@ -137,7 +154,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(err, { status: 400 });
     }
 
-    const { email, firstName, lastName, phone, company, category, notes, tags } = parsed.data;
+    const { email, firstName, lastName, phone, company, databaseId, category, notes, tags } = parsed.data;
 
     let subscriber;
     try {
@@ -148,6 +165,7 @@ export async function POST(req: NextRequest) {
           lastName,
           phone,
           company,
+          databaseId: databaseId || undefined,
           category,
           notes,
           tags: JSON.stringify(tags),
@@ -158,6 +176,7 @@ export async function POST(req: NextRequest) {
           lastName,
           phone,
           company,
+          databaseId: databaseId || null,
           category,
           notes,
           status: "SUBSCRIBED",
@@ -173,6 +192,7 @@ export async function POST(req: NextRequest) {
           lastName,
           phone,
           company,
+          databaseId: databaseId || undefined,
           category,
           notes,
           tags: JSON.stringify(tags),
@@ -183,6 +203,7 @@ export async function POST(req: NextRequest) {
           lastName,
           phone,
           company,
+          databaseId: databaseId || null,
           category,
           notes,
           status: "SUBSCRIBED",
