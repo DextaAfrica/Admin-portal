@@ -8,28 +8,29 @@ export async function POST(req: NextRequest) {
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     const body = await req.json();
-    const { to, subject, contentHtml } = body;
+    const { to, subject, contentHtml, replyTo } = body;
     const recipient = to?.trim() || user.email;
 
     if (!recipient) {
       return NextResponse.json({ error: "Recipient email is required" }, { status: 400 });
     }
 
-    const portalUrl = process.env.NEXT_PUBLIC_APP_URL || "https://admin.dextaafrica.com";
-    const personalizedHtml = compileTemplate(contentHtml || "<p>Email campaign test preview.</p>", {
+    const portalUrl = process.env.NEXT_PUBLIC_APP_URL || "https://ops.dextaafrica.com";
+    const personalizedHtml = compileTemplate(contentHtml || "<p>Email campaign preview.</p>", {
       firstName: user.fullName?.split(" ")[0] || "Team Member",
       lastName: user.fullName?.split(" ").slice(1).join(" ") || "",
       fullName: user.fullName || "Team Member",
       company: "Dexta Africa",
-      category: "Internal Test",
+      category: "Direct Message",
       portalUrl,
       unsubscribeLink: `${portalUrl}/unsubscribe?email=${encodeURIComponent(recipient)}`,
     });
 
     const result = await sendEmail({
       to: recipient,
-      subject: `[TEST PREVIEW] ${subject || "Email Campaign Preview"}`,
+      subject: (subject || "Message from Dexta Africa").trim(),
       html: personalizedHtml,
+      replyTo: typeof replyTo === "string" && replyTo.includes("@") ? replyTo.trim() : user.email,
     });
 
     if (!result.success) {
@@ -41,7 +42,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: `Test email dispatched to ${recipient}`,
+      message: `Email dispatched to ${recipient}`,
       messageId: result.messageId,
     });
   } catch (err: unknown) {

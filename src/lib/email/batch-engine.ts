@@ -373,13 +373,14 @@ export async function executeBatch(batchId: string) {
     let attempts = rec.attempts;
 
     // Up to 2 automatic retries on transient SMTP/network errors
+    const isPrimaryInboxMode = batch.campaign.contentHtml.includes("DEXTA_PRIMARY_INBOX");
     for (let attempt = 1; attempt <= 3; attempt++) {
       attempts++;
       const res = await sendEmail({
         to: rec.email,
         subject: batch.campaign.subject,
         html: personalizedHtml,
-        unsubscribeUrl: unsubscribeLink,
+        ...(isPrimaryInboxMode ? {} : { unsubscribeUrl: unsubscribeLink }),
       });
       if (res.success) {
         delivered = true;

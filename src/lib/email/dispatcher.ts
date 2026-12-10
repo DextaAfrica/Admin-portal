@@ -77,16 +77,36 @@ export function compileTemplate(html: string, variables: Record<string, string>)
   return ensureAbsoluteEmailUrls(result, variables.portalUrl);
 }
 
+function htmlToPlainText(html: string): string {
+  return html
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<style[\s\S]*?<\/style>/gi, "")
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<\/(p|div|h[1-6]|tr|li)>/gi, "\n")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 export async function sendEmail({
   to,
   subject,
   html,
+  replyTo,
   unsubscribeUrl,
   attachments,
 }: {
   to: string | string[];
   subject: string;
   html: string;
+  replyTo?: string;
   unsubscribeUrl?: string;
   attachments?: Array<{ filename: string; content: Buffer; contentType?: string }>;
 }): Promise<{ success: boolean; messageId?: string; error?: string }> {
@@ -99,7 +119,10 @@ export async function sendEmail({
   }
 
   try {
-    const finalHtml = ensureAbsoluteEmailUrls(html);
+    // Strip internal studio metadata comments before transmission so emails stay lightweight
+    const cleanedHtml = html.replace(/<!--\s*DEXTA_STUDIO_STATE:[\s\S]*?-->/g, "").trim();
+    const finalHtml = ensureAbsoluteEmailUrls(cleanedHtml);
+    const plainText = htmlToPlainText(finalHtml);
     const headers: Record<string, string> = {};
     if (unsubscribeUrl) {
       headers["List-Unsubscribe"] = `<${unsubscribeUrl}>`;
@@ -107,8 +130,10 @@ export async function sendEmail({
     }
     const info = await emailTransporter.sendMail({
       from: emailFrom,
+      ...(replyTo ? { replyTo } : {}),
       to: recipients,
       subject,
+      text: plainText,
       html: finalHtml,
       headers,
       ...(attachments && attachments.length > 0 ? { attachments } : {}),
