@@ -565,6 +565,20 @@ function CampaignsPageContent() {
     }
   };
 
+  const handleReuseCampaign = (camp: EmailCampaign) => {
+    setEditingCampaign({
+      ...camp,
+      id: "",
+      title: camp.title.endsWith("(Copy)") ? camp.title : `${camp.title} (Copy)`,
+      status: "DRAFT",
+    });
+    setActiveTab("compose");
+    toastSuccess(
+      "Campaign Loaded in Composer",
+      "Adjust your message or pick a new audience segment, then send."
+    );
+  };
+
   // Delete Campaign
   const handleDeleteCampaign = async (campaignId: string) => {
     setIsDeleting(true);
@@ -1094,6 +1108,15 @@ function CampaignsPageContent() {
                             )}
                             <Button
                               size="sm"
+                              variant="primary"
+                              onClick={() => handleReuseCampaign(camp)}
+                              leftIcon={<Copy className="h-3.5 w-3.5" />}
+                              className="text-xs bg-[#ED2618] hover:bg-[#d01f12] text-white font-bold"
+                            >
+                              Reuse &amp; Resend
+                            </Button>
+                            <Button
+                              size="sm"
                               variant="ghost"
                               onClick={() => setPreviewCampaign(camp)}
                               leftIcon={<Eye className="h-3.5 w-3.5" />}
@@ -1115,14 +1138,37 @@ function CampaignsPageContent() {
 
       {/* 5. TAB CONTENT: STUDIO COMPOSER */}
       {activeTab === "compose" && (
-        <div className="rounded-3xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] p-6 sm:p-8 shadow-sm">
+        <div className="rounded-3xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] p-6 sm:p-8 shadow-sm space-y-5">
+          {sentCampaigns.length > 0 && !editingCampaign && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/80 dark:bg-white/[0.03] px-4 py-3 text-xs">
+              <div className="min-w-0">
+                <span className="font-bold text-slate-900 dark:text-white">
+                  Need to resend your last email to another audience?
+                </span>
+                <span className="text-slate-500 dark:text-slate-400 ml-1.5 truncate">
+                  Last sent: &ldquo;{sentCampaigns[0].title}&rdquo;
+                </span>
+              </div>
+              <Button
+                size="sm"
+                variant="secondary"
+                type="button"
+                onClick={() => handleReuseCampaign(sentCampaigns[0])}
+                leftIcon={<RotateCcw className="h-3.5 w-3.5 text-[#ED2618]" />}
+                className="text-xs font-bold shrink-0"
+              >
+                Load Last Sent Email
+              </Button>
+            </div>
+          )}
           <EmailComposerStudio
+            key={editingCampaign ? `${editingCampaign.id || "clone"}-${editingCampaign.title}` : "new-compose"}
             mode="campaign"
             initialPreset={selectedPreset}
             initialData={
               editingCampaign
                 ? {
-                    id: editingCampaign.id,
+                    id: editingCampaign.id || undefined,
                     title: editingCampaign.title,
                     subject: editingCampaign.subject,
                     contentHtml: editingCampaign.contentHtml,
@@ -1509,6 +1555,22 @@ function CampaignsPageContent() {
       >
         {previewCampaign && (
           <div className="pt-2 space-y-3">
+            <div className="flex items-center justify-end">
+              <Button
+                size="sm"
+                variant="primary"
+                type="button"
+                onClick={() => {
+                  const target = previewCampaign;
+                  setPreviewCampaign(null);
+                  handleReuseCampaign(target);
+                }}
+                leftIcon={<Copy className="h-3.5 w-3.5" />}
+                className="text-xs bg-[#ED2618] hover:bg-[#d01f12] text-white font-bold"
+              >
+                Load into Composer to Adjust &amp; Resend
+              </Button>
+            </div>
             <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-black/40 p-4 max-h-[500px] overflow-y-auto">
               <div
                 dangerouslySetInnerHTML={{ __html: previewCampaign.contentHtml }}

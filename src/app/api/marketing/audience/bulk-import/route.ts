@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { logAuditEvent } from "@/lib/auth/audit";
+import { ensureColumn } from "@/lib/db/ensure-column";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "No contacts provided to save." }, { status: 400 });
     }
 
+    await ensureColumn("AudienceSubscriber", "databaseId", "TEXT");
+
     let createdCount = 0;
     let updatedCount = 0;
     let skippedCount = 0;
@@ -33,7 +36,8 @@ export async function POST(req: NextRequest) {
       const lastName = String(item.lastName || "").trim();
       const company = String(item.company || "").trim();
       const phone = String(item.phone || "").trim();
-      const category = String(item.category || "INVESTOR").toUpperCase();
+      const databaseId = String(item.databaseId || "").trim();
+      const category = String(item.category || "REALTOR").toUpperCase();
 
       const existing = await prisma.audienceSubscriber.findUnique({
         where: { email },
@@ -48,6 +52,7 @@ export async function POST(req: NextRequest) {
             lastName: lastName || undefined,
             company: company || undefined,
             phone: phone || undefined,
+            databaseId: databaseId || undefined,
             category,
             notes: `Updated via ${sourceLabel}`,
           },
@@ -61,9 +66,10 @@ export async function POST(req: NextRequest) {
             lastName: lastName || null,
             company: company || null,
             phone: phone || null,
+            databaseId: databaseId || null,
             category,
             status: "SUBSCRIBED",
-            tags: JSON.stringify([category, sourceLabel]),
+            tags: JSON.stringify([category, sourceLabel, ...(databaseId ? [databaseId] : [])]),
             notes: `Imported via ${sourceLabel}`,
           },
         });

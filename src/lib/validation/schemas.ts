@@ -414,8 +414,9 @@ export const MarketingAudienceSubscriberSchema = z.object({
   lastName: optionalTrimString(100, "Last Name"),
   phone: optionalTrimString(50, "Phone Number"),
   company: optionalTrimString(150, "Company / Organization"),
+  databaseId: optionalTrimString(60, "Database ID"),
   category: z
-    .enum(["CLIENT", "INVESTOR", "PARTNER", "CONTRACTOR", "LEAD", "NEWSLETTER"])
+    .enum(["CLIENT", "INVESTOR", "PARTNER", "REALTOR", "CONTRACTOR", "LEAD", "NEWSLETTER"])
     .default("NEWSLETTER"),
   notes: optionalTrimString(1000, "Notes"),
   tags: z.array(z.string().max(50)).default([]),

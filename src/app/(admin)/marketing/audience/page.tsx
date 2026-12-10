@@ -45,11 +45,12 @@ import { MarketingAudienceSubscriberSchema, formatZodError } from "@/lib/validat
 
 export type ContactCategory =
   | "ALL"
+  | "REALTOR"
+  | "LEAD"
   | "CLIENT"
   | "INVESTOR"
   | "PARTNER"
   | "CONTRACTOR"
-  | "LEAD"
   | "NEWSLETTER";
 
 interface Contact {
@@ -59,6 +60,7 @@ interface Contact {
   lastName?: string | null;
   phone?: string | null;
   company?: string | null;
+  databaseId?: string | null;
   category?: string | null;
   notes?: string | null;
   status: "SUBSCRIBED" | "UNSUBSCRIBED" | "BOUNCED";
@@ -100,6 +102,12 @@ const CATEGORY_META: Record<
     dotClass: "bg-orange-500",
     barColor: "#f97316",
   },
+  REALTOR: {
+    label: "Realtor",
+    badgeClass: "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20",
+    dotClass: "bg-rose-500",
+    barColor: "#e11d48",
+  },
   NEWSLETTER: {
     label: "Newsletter",
     badgeClass: "bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-500/20",
@@ -113,11 +121,12 @@ export default function AudiencePage() {
   const [contacts, setContacts] = React.useState<Contact[]>([]);
   const [categoryCounts, setCategoryCounts] = React.useState<Record<string, number>>({
     ALL: 0,
+    REALTOR: 0,
+    LEAD: 0,
     CLIENT: 0,
     INVESTOR: 0,
     PARTNER: 0,
     CONTRACTOR: 0,
-    LEAD: 0,
     NEWSLETTER: 0,
   });
   const [isLoading, setIsLoading] = React.useState(true);
@@ -138,6 +147,7 @@ export default function AudiencePage() {
   const [lastName, setLastName] = React.useState("");
   const [phone, setPhone] = React.useState("");
   const [company, setCompany] = React.useState("");
+  const [databaseId, setDatabaseId] = React.useState("");
   const [category, setCategory] = React.useState<string>("CLIENT");
   const [notes, setNotes] = React.useState("");
   const [tagInput, setTagInput] = React.useState("VIP, Infrastructure");
@@ -153,7 +163,9 @@ export default function AudiencePage() {
   // Bulk PDF / Excel / Paste Import State
   const [isBulkImportOpen, setIsBulkImportOpen] = React.useState(false);
   const [importMode, setImportMode] = React.useState<"file" | "paste">("file");
-  const [importDefaultCategory, setImportDefaultCategory] = React.useState<"INVESTOR" | "PARTNER" | "CLIENT" | "NEWSLETTER">("INVESTOR");
+  const [importDefaultCategory, setImportDefaultCategory] = React.useState<
+    "REALTOR" | "LEAD" | "INVESTOR" | "PARTNER" | "CLIENT" | "NEWSLETTER"
+  >("REALTOR");
   const [extractingDoc, setExtractingDoc] = React.useState(false);
   const [savingBulk, setSavingBulk] = React.useState(false);
   const [importedContacts, setImportedContacts] = React.useState<any[]>([]);
@@ -218,6 +230,7 @@ export default function AudiencePage() {
     setLastName("");
     setPhone("");
     setCompany("");
+    setDatabaseId("");
     setCategory("CLIENT");
     setNotes("");
     setTagInput("VIP, Infrastructure");
@@ -233,6 +246,7 @@ export default function AudiencePage() {
     setLastName(contact.lastName || "");
     setPhone(contact.phone || "");
     setCompany(contact.company || "");
+    setDatabaseId(contact.databaseId || "");
     setCategory(contact.category || "CLIENT");
     setNotes(contact.notes || "");
     let tagsList: string[] = [];
@@ -262,6 +276,7 @@ export default function AudiencePage() {
       lastName: lastName.trim() || undefined,
       phone: phone.trim() || undefined,
       company: company.trim() || undefined,
+      databaseId: databaseId.trim() || undefined,
       category: category || "CLIENT",
       notes: notes.trim() || undefined,
       tags,
@@ -499,6 +514,14 @@ export default function AudiencePage() {
             Refresh
           </Button>
 
+          <Link
+            href={`/marketing/campaigns?audience=${encodeURIComponent(selectedCategory)}`}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-white/[0.04] px-3 py-2 text-xs font-bold text-slate-800 dark:text-slate-100 hover:border-[#ED2618] transition-colors"
+          >
+            <Send className="h-3.5 w-3.5 text-[#ED2618]" />
+            <span>Send Email to {selectedCategory === "ALL" ? "Database" : selectedCategory}</span>
+          </Link>
+
           <Button
             size="sm"
             variant="secondary"
@@ -512,7 +535,7 @@ export default function AudiencePage() {
             leftIcon={<Upload className="h-3.5 w-3.5" />}
             className="text-xs font-bold"
           >
-            Import PDF / Excel
+            Import Document
           </Button>
 
           <Button
@@ -887,6 +910,11 @@ export default function AudiencePage() {
                                 <p className="font-bold text-slate-900 dark:text-white truncate group-hover:text-[#ED2618] transition-colors text-sm">
                                   {displayName}
                                 </p>
+                                {sub.databaseId && (
+                                  <span className="inline-flex items-center font-mono text-[10px] font-bold text-[#ED2618] bg-red-500/10 border border-red-500/20 px-2 py-0.5 rounded-md">
+                                    {sub.databaseId}
+                                  </span>
+                                )}
                                 {sub.company && (
                                   <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-white/[0.06] border border-slate-200/60 dark:border-white/[0.06] px-2 py-0.5 rounded-md truncate max-w-[200px]">
                                     <Building2 className="h-3 w-3 text-slate-400 shrink-0" />
@@ -1523,23 +1551,32 @@ export default function AudiencePage() {
             />
           </div>
 
-          {/* Category Selector */}
-          <div className="space-y-1.5">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-              Contact Group / Category
-            </label>
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="flex h-10 w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] px-3 py-1 text-xs text-slate-900 dark:text-slate-100 focus:border-[#ED2618] focus:outline-none focus:ring-2 focus:ring-red-500/20"
-            >
-              <option value="CLIENT">Client (Active Customer / Contract)</option>
-              <option value="LEAD">Prospective Lead (Inquiry / Deal Prospect)</option>
-              <option value="INVESTOR">Investor / Capital Partner</option>
-              <option value="PARTNER">Strategic Partner</option>
-              <option value="CONTRACTOR">Contractor / Site Squad</option>
-              <option value="NEWSLETTER">Newsletter Subscriber</option>
-            </select>
+          {/* Category & Database ID */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                Contact Group / Category
+              </label>
+              <select
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className="flex h-10 w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] px-3 py-1 text-xs text-slate-900 dark:text-slate-100 focus:border-[#ED2618] focus:outline-none focus:ring-2 focus:ring-red-500/20"
+              >
+                <option value="REALTOR">Realtor (Agent / Network)</option>
+                <option value="LEAD">Lead (Client / Inquiry)</option>
+                <option value="CLIENT">Active Client / Contract</option>
+                <option value="INVESTOR">Investor / Capital Partner</option>
+                <option value="PARTNER">Strategic Partner</option>
+                <option value="CONTRACTOR">Contractor / Site Squad</option>
+                <option value="NEWSLETTER">Newsletter Subscriber</option>
+              </select>
+            </div>
+            <Input
+              label="Database ID (Optional)"
+              value={databaseId}
+              onChange={(e) => setDatabaseId(e.target.value)}
+              placeholder="e.g. R-0837"
+            />
           </div>
 
           {/* Tags */}
@@ -1629,8 +1666,8 @@ export default function AudiencePage() {
       <Modal
         isOpen={isBulkImportOpen}
         onClose={() => setIsBulkImportOpen(false)}
-        title="Import Investors & Partners (PDF / Excel / CSV)"
-        description="Upload a spreadsheet or PDF of investors and partners, or paste names and emails directly. Everything is saved straight to your Audience database for personalized bulk newsletters."
+        title="Import Contacts (PDF / Excel / Word / CSV)"
+        description="Upload a PDF, Excel, Word (.docx), or CSV file of realtors, leads, investors, or partners. Existing records update cleanly without losing data."
         maxWidth="2xl"
       >
         <div className="space-y-4 text-xs">
@@ -1645,7 +1682,7 @@ export default function AudiencePage() {
                     : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
                 }`}
               >
-                Upload PDF / Excel / CSV
+                Upload PDF / Excel / Word / CSV
               </button>
               <button
                 type="button"
@@ -1667,9 +1704,11 @@ export default function AudiencePage() {
                 onChange={(e) => setImportDefaultCategory(e.target.value as any)}
                 className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#12141C] px-3 py-1.5 text-xs font-bold"
               >
+                <option value="REALTOR">Realtors</option>
+                <option value="LEAD">Leads (Clients)</option>
                 <option value="INVESTOR">Investors</option>
                 <option value="PARTNER">Partners</option>
-                <option value="CLIENT">Clients</option>
+                <option value="CLIENT">Active Clients</option>
                 <option value="NEWSLETTER">Newsletter</option>
               </select>
             </div>
@@ -1680,15 +1719,15 @@ export default function AudiencePage() {
               <Upload className="h-7 w-7 text-[#ED2618] mb-2" />
               <span className="font-bold text-slate-900 dark:text-white">
                 {extractingDoc
-                  ? "Extracting investors & partners..."
-                  : "Click to upload PDF, Excel (.xlsx/.xls), or CSV"}
+                  ? "Extracting contacts & Database IDs..."
+                  : "Click to upload PDF, Excel (.xlsx/.xls), Word (.docx), or CSV"}
               </span>
               <span className="text-[11px] text-slate-400 mt-1">
-                Automatically extracts First Name, Last Name, Email, Company, Phone &amp; Segment
+                Extracts Name, Email, Contact Type (Realtor, Lead, Investor, Partner) &amp; Database ID (e.g. R-0837)
               </span>
               <input
                 type="file"
-                accept=".pdf,.xlsx,.xls,.csv,.txt"
+                accept=".pdf,.xlsx,.xls,.csv,.docx,.txt"
                 className="hidden"
                 disabled={extractingDoc}
                 onChange={async (e) => {
@@ -1781,7 +1820,7 @@ export default function AudiencePage() {
                       <th className="py-2 px-2.5">First Name</th>
                       <th className="py-2 px-2.5">Last Name</th>
                       <th className="py-2 px-2.5">Email</th>
-                      <th className="py-2 px-2.5">Company</th>
+                      <th className="py-2 px-2.5">Database ID</th>
                       <th className="py-2 px-2.5">Segment</th>
                     </tr>
                   </thead>
@@ -1820,12 +1859,13 @@ export default function AudiencePage() {
                         </td>
                         <td className="py-1.5 px-2">
                           <input
-                            value={c.company || ""}
+                            value={c.databaseId || ""}
                             onChange={(e) => {
                               const val = e.target.value;
-                              setImportedContacts((prev) => prev.map((r, i) => (i === idx ? { ...r, company: val } : r)));
+                              setImportedContacts((prev) => prev.map((r, i) => (i === idx ? { ...r, databaseId: val } : r)));
                             }}
-                            className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#12141C] px-2 py-1 text-xs"
+                            placeholder="e.g. R-0837"
+                            className="w-full rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#12141C] px-2 py-1 text-xs font-mono"
                           />
                         </td>
                         <td className="py-1.5 px-2">
@@ -1837,9 +1877,12 @@ export default function AudiencePage() {
                             }}
                             className="rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#12141C] px-2 py-1 text-xs"
                           >
+                            <option value="REALTOR">REALTOR</option>
+                            <option value="LEAD">LEAD</option>
                             <option value="INVESTOR">INVESTOR</option>
                             <option value="PARTNER">PARTNER</option>
                             <option value="CLIENT">CLIENT</option>
+                            <option value="CONTRACTOR">CONTRACTOR</option>
                             <option value="NEWSLETTER">NEWSLETTER</option>
                           </select>
                         </td>
