@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { compileTemplate, sendEmail } from "./dispatcher";
+import { ensureEmailCampaignsSchema } from "./campaign-schema";
 
 export interface BatchConfig {
   mode: "count" | "size";
@@ -198,6 +199,8 @@ export async function startBatchedCampaign(
   customRecipients?: Array<any>,
   rawConfig?: Partial<BatchConfig>
 ) {
+  await ensureEmailCampaignsSchema();
+
   const campaign = await prisma.emailCampaign.findUnique({
     where: { id: campaignId },
     include: { batches: { select: { id: true, status: true } } },
@@ -335,8 +338,23 @@ export async function executeBatch(batchId: string) {
   let batchSent = 0;
   let batchFailed = 0;
   let lastError = "";
+  let abortedStatus: "CANCELLED" | "PAUSED" | null = null;
 
   for (let i = 0; i < batch.recipients.length; i++) {
+    // Mid-flight kill-switch / pause check before every single email
+    const liveCampaign = await prisma.emailCampaign.findUnique({
+      where: { id: batch.campaignId },
+      select: { status: true },
+    });
+    if (liveCampaign?.status === "CANCELLED") {
+      abortedStatus = "CANCELLED";
+      break;
+    }
+    if (liveCampaign?.status === "PAUSED") {
+      abortedStatus = "PAUSED";
+      break;
+    }
+
     const rec = batch.recipients[i];
     const unsubscribeLink = `${portalUrl}/unsubscribe?email=${encodeURIComponent(rec.email)}`;
     const personalizedHtml = compileTemplate(batch.campaign.contentHtml, {
@@ -400,10 +418,26 @@ export async function executeBatch(batchId: string) {
       });
     }
 
+    // Live progress checkpoint so the UI task bar updates smoothly mid-batch
+    await prisma.emailCampaign.update({
+      where: { id: batch.campaignId },
+      data: {
+        sentCount: { increment: delivered ? 1 : 0 },
+        failedCount: { increment: delivered ? 0 : 1 },
+      },
+    }).catch(() => {});
+
     // Small randomized micro-jitter (120–280ms) to avoid burst flagging
     if (i < batch.recipients.length - 1) {
       await sleep(120 + Math.floor(Math.random() * 160));
     }
+  }
+
+  if (abortedStatus === "CANCELLED") {
+    await prisma.emailCampaignRecipient.updateMany({
+      where: { batchId: batch.id, status: "PENDING" },
+      data: { status: "CANCELLED" },
+    });
   }
 
   // Recompute batch totals from DB
@@ -412,12 +446,13 @@ export async function executeBatch(batchId: string) {
     prisma.emailCampaignRecipient.count({ where: { batchId: batch.id, status: "FAILED" } }),
   ]);
 
-  const batchStatus =
-    failedTotal === 0
-      ? "COMPLETED"
-      : sentTotal === 0
-      ? "FAILED"
-      : "PARTIAL";
+  const batchStatus = abortedStatus
+    ? abortedStatus
+    : failedTotal === 0
+    ? "COMPLETED"
+    : sentTotal === 0
+    ? "FAILED"
+    : "PARTIAL";
 
   await prisma.emailCampaignBatch.update({
     where: { id: batch.id },
@@ -425,7 +460,7 @@ export async function executeBatch(batchId: string) {
       status: batchStatus,
       sentCount: sentTotal,
       failedCount: failedTotal,
-      completedAt: new Date(),
+      completedAt: abortedStatus === "PAUSED" ? null : new Date(),
       lastError: lastError || null,
     },
   });
@@ -435,6 +470,11 @@ export async function executeBatch(batchId: string) {
 }
 
 export async function syncCampaignProgress(campaignId: string) {
+  const existing = await prisma.emailCampaign.findUnique({
+    where: { id: campaignId },
+    select: { status: true },
+  });
+
   const batches = await prisma.emailCampaignBatch.findMany({
     where: { campaignId },
     orderBy: { batchNumber: "asc" },
@@ -442,7 +482,7 @@ export async function syncCampaignProgress(campaignId: string) {
 
   const totalBatches = batches.length;
   const completedBatches = batches.filter((b) =>
-    ["COMPLETED", "PARTIAL", "FAILED"].includes(b.status)
+    ["COMPLETED", "PARTIAL", "FAILED", "CANCELLED"].includes(b.status)
   ).length;
   const sentCount = batches.reduce((acc, b) => acc + b.sentCount, 0);
   const failedCount = batches.reduce((acc, b) => acc + b.failedCount, 0);
@@ -450,7 +490,9 @@ export async function syncCampaignProgress(campaignId: string) {
   const hasPaused = batches.some((b) => b.status === "PAUSED");
 
   let status = "SENDING";
-  if (hasPaused && !hasPending) {
+  if (existing?.status === "CANCELLED") {
+    status = "CANCELLED";
+  } else if (hasPaused && !hasPending) {
     status = "PAUSED";
   } else if (!hasPending) {
     if (failedCount === 0) status = "SENT";
@@ -535,6 +577,7 @@ export async function recoverStaleBatches(staleMinutes = 5): Promise<number> {
 }
 
 export async function processAllDueCampaignBatches() {
+  await ensureEmailCampaignsSchema();
   await recoverStaleBatches(5);
 
   const now = new Date();
@@ -563,6 +606,32 @@ export async function pauseCampaignBatches(campaignId: string) {
   await prisma.emailCampaign.update({
     where: { id: campaignId },
     data: { status: "PAUSED" },
+  });
+  return getCampaignBatchStatus(campaignId);
+}
+
+/**
+ * Immediately halts a live or paused campaign dispatch. Any in-flight batch
+ * aborts before the next recipient, and all remaining PENDING recipients are
+ * marked CANCELLED so zero additional emails are sent.
+ */
+export async function cancelCampaignBatches(campaignId: string) {
+  await prisma.$transaction(async (tx) => {
+    await tx.emailCampaign.update({
+      where: { id: campaignId },
+      data: { status: "CANCELLED" },
+    });
+    await tx.emailCampaignBatch.updateMany({
+      where: {
+        campaignId,
+        status: { in: ["PENDING", "SENDING", "PAUSED"] },
+      },
+      data: { status: "CANCELLED", completedAt: new Date() },
+    });
+    await tx.emailCampaignRecipient.updateMany({
+      where: { campaignId, status: "PENDING" },
+      data: { status: "CANCELLED" },
+    });
   });
   return getCampaignBatchStatus(campaignId);
 }

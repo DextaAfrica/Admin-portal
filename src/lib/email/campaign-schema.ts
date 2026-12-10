@@ -16,6 +16,14 @@ export async function ensureEmailCampaignsSchema() {
   await ensureColumn("EmailCampaign", "sentCount", "INTEGER DEFAULT 0");
   await ensureColumn("EmailCampaign", "failedCount", "INTEGER DEFAULT 0");
 
+  // Heal AudienceSubscriber columns added in recent releases (e.g. databaseId)
+  await ensureColumn("AudienceSubscriber", "firstName", "TEXT");
+  await ensureColumn("AudienceSubscriber", "lastName", "TEXT");
+  await ensureColumn("AudienceSubscriber", "phone", "TEXT");
+  await ensureColumn("AudienceSubscriber", "company", "TEXT");
+  await ensureColumn("AudienceSubscriber", "databaseId", "TEXT");
+  await ensureColumn("AudienceSubscriber", "notes", "TEXT");
+
   try {
     await prisma.$executeRawUnsafe(`
       CREATE TABLE IF NOT EXISTS "EmailCampaignBatch" (
@@ -54,9 +62,9 @@ export async function ensureEmailCampaignsSchema() {
         "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
     `);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "AudienceSubscriber_databaseId_idx" ON "AudienceSubscriber"("databaseId");`);
+    emailCampaignSchemaEnsured = true;
   } catch (err) {
     console.warn("[EmailCampaignBatch Schema Guard]:", err);
   }
-
-  emailCampaignSchemaEnsured = true;
 }

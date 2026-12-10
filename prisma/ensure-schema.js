@@ -7,6 +7,20 @@ const { PrismaClient } = require("@prisma/client");
 const bcrypt = require("bcryptjs");
 const prisma = new PrismaClient();
 
+async function ensureColumn(table, column, definition) {
+  try {
+    await prisma.$executeRawUnsafe(
+      `ALTER TABLE "${table}" ADD COLUMN "${column}" ${definition};`
+    );
+  } catch (err) {
+    const msg = String(err && err.message ? err.message : err).toLowerCase();
+    if (msg.includes("duplicate column") || msg.includes("already exists")) {
+      return;
+    }
+    console.warn(`[Schema ensureColumn ${table}.${column}]:`, msg);
+  }
+}
+
 async function ensureSchema() {
   try {
     // 1. VisitorLog Table (required by the public reception check-in API)
@@ -204,6 +218,13 @@ async function ensureSchema() {
       );
     `);
     await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "EmailCampaign_status_idx" ON "EmailCampaign"("status");`);
+    await ensureColumn("EmailCampaign", "scheduledTarget", "TEXT DEFAULT 'ALL'");
+    await ensureColumn("EmailCampaign", "scheduledRecipients", "TEXT");
+    await ensureColumn("EmailCampaign", "batchConfig", "TEXT");
+    await ensureColumn("EmailCampaign", "totalBatches", "INTEGER NOT NULL DEFAULT 0");
+    await ensureColumn("EmailCampaign", "completedBatches", "INTEGER NOT NULL DEFAULT 0");
+    await ensureColumn("EmailCampaign", "sentCount", "INTEGER NOT NULL DEFAULT 0");
+    await ensureColumn("EmailCampaign", "failedCount", "INTEGER NOT NULL DEFAULT 0");
 
     await prisma.$executeRawUnsafe(`
       CREATE TABLE IF NOT EXISTS "EmailCampaignBatch" (
@@ -264,17 +285,29 @@ async function ensureSchema() {
       CREATE TABLE IF NOT EXISTS "AudienceSubscriber" (
         "id" TEXT NOT NULL PRIMARY KEY,
         "email" TEXT NOT NULL,
-        "fullName" TEXT,
-        "category" TEXT NOT NULL DEFAULT 'CLIENT',
+        "firstName" TEXT,
+        "lastName" TEXT,
+        "phone" TEXT,
+        "company" TEXT,
+        "databaseId" TEXT,
+        "category" TEXT NOT NULL DEFAULT 'NEWSLETTER',
+        "notes" TEXT,
         "status" TEXT NOT NULL DEFAULT 'SUBSCRIBED',
         "tags" TEXT NOT NULL DEFAULT '[]',
-        "subscribedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        "unsubscribedAt" DATETIME,
         "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
     `);
+    await ensureColumn("AudienceSubscriber", "firstName", "TEXT");
+    await ensureColumn("AudienceSubscriber", "lastName", "TEXT");
+    await ensureColumn("AudienceSubscriber", "phone", "TEXT");
+    await ensureColumn("AudienceSubscriber", "company", "TEXT");
+    await ensureColumn("AudienceSubscriber", "databaseId", "TEXT");
+    await ensureColumn("AudienceSubscriber", "notes", "TEXT");
     await prisma.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS "AudienceSubscriber_email_key" ON "AudienceSubscriber"("email");`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "AudienceSubscriber_status_idx" ON "AudienceSubscriber"("status");`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "AudienceSubscriber_category_idx" ON "AudienceSubscriber"("category");`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "AudienceSubscriber_databaseId_idx" ON "AudienceSubscriber"("databaseId");`);
 
     // 11. CustomForm Table
     await prisma.$executeRawUnsafe(`

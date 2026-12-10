@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentSession } from "@/lib/auth/session";
 import { logAuditEvent } from "@/lib/auth/audit";
 import {
+  cancelCampaignBatches,
   getCampaignBatchStatus,
   kickCampaignWorker,
   pauseCampaignBatches,
@@ -65,6 +66,8 @@ export async function POST(
       result = await resumeCampaignBatches(id);
     } else if (action === "retry_failed") {
       result = await retryFailedCampaignRecipients(id);
+    } else if (action === "cancel") {
+      result = await cancelCampaignBatches(id);
     } else {
       return NextResponse.json({ error: "Unsupported batch action" }, { status: 400 });
     }

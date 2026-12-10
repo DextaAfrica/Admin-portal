@@ -492,7 +492,7 @@ function CampaignsPageContent() {
 
   const handleBatchAction = async (
     campaignId: string,
-    action: "send_next" | "pause" | "resume" | "retry_failed"
+    action: "send_next" | "pause" | "resume" | "retry_failed" | "cancel"
   ) => {
     setBatchActionLoading(action);
     try {
@@ -1692,6 +1692,18 @@ function CampaignsPageContent() {
                   className="text-xs font-bold"
                 >
                   Resume Delivery
+                </Button>
+              )}
+
+              {(batchMonitorCampaign.status === "SENDING" || batchMonitorCampaign.status === "PAUSED") && (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  isLoading={batchActionLoading === "cancel"}
+                  onClick={() => handleBatchAction(batchMonitorCampaign.id, "cancel")}
+                  className="bg-red-600 hover:bg-red-700 text-white text-xs font-bold"
+                >
+                  Stop &amp; Cancel Broadcast
                 </Button>
               )}
 
