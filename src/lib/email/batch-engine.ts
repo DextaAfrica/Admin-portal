@@ -380,7 +380,10 @@ export async function executeBatch(batchId: string) {
         to: rec.email,
         subject: batch.campaign.subject,
         html: personalizedHtml,
-        ...(isPrimaryInboxMode ? {} : { unsubscribeUrl: unsubscribeLink }),
+        replyTo: process.env.EMAIL_REPLY_TO || "communications@dextaafrica.com",
+        ...(isPrimaryInboxMode
+          ? { includeBulkHeaders: false }
+          : { unsubscribeUrl: unsubscribeLink, includeBulkHeaders: true }),
       });
       if (res.success) {
         delivered = true;
