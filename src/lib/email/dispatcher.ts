@@ -5,7 +5,12 @@ const smtpHost = process.env.SMTP_HOST || "127.0.0.1";
 const smtpPort = Number(process.env.SMTP_PORT) || 1025;
 const smtpUser = process.env.SMTP_USER || "";
 const smtpPass = process.env.SMTP_PASS || "";
-const emailFrom = process.env.EMAIL_FROM || "Dexta Operations <operations@dextaafrica.com>";
+const emailFrom = process.env.EMAIL_FROM || "Dexta Africa <communications@dextaafrica.com>";
+const defaultReplyTo =
+  process.env.EMAIL_REPLY_TO ||
+  (emailFrom.toLowerCase().includes("no-reply") || emailFrom.toLowerCase().includes("noreply")
+    ? "communications@dextaafrica.com"
+    : undefined);
 
 // Internal relays (Postfix, Mailpit, local daemon) do NOT require authentication credentials
 const isInternalRelay =
@@ -58,7 +63,7 @@ export const emailTransporter = isEmailConfigured
  */
 export function ensureAbsoluteEmailUrls(
   html: string,
-  baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://admin.dextaafrica.com"
+  baseUrl = process.env.OPS_APP_URL || process.env.NEXT_PUBLIC_APP_URL || "https://ops.dextaafrica.com"
 ): string {
   if (!html) return "";
   const cleanBase = baseUrl.replace(/\/+$/, "");
@@ -77,17 +82,39 @@ export function compileTemplate(html: string, variables: Record<string, string>)
   return ensureAbsoluteEmailUrls(result, variables.portalUrl);
 }
 
+function htmlToPlainText(html: string): string {
+  return html
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<style[\s\S]*?<\/style>/gi, "")
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<\/(p|div|h[1-6]|tr|li)>/gi, "\n")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 export async function sendEmail({
   to,
   subject,
   html,
+  replyTo,
   unsubscribeUrl,
+  includeBulkHeaders = false,
   attachments,
 }: {
   to: string | string[];
   subject: string;
   html: string;
+  replyTo?: string;
   unsubscribeUrl?: string;
+  includeBulkHeaders?: boolean;
   attachments?: Array<{ filename: string; content: Buffer; contentType?: string }>;
 }): Promise<{ success: boolean; messageId?: string; error?: string }> {
   const recipients = Array.isArray(to) ? to.join(", ") : to;
@@ -99,18 +126,24 @@ export async function sendEmail({
   }
 
   try {
-    const finalHtml = ensureAbsoluteEmailUrls(html);
+    // Strip internal studio metadata comments before transmission so emails stay lightweight
+    const cleanedHtml = html.replace(/<!--\s*DEXTA_STUDIO_STATE:[\s\S]*?-->/g, "").trim();
+    const finalHtml = ensureAbsoluteEmailUrls(cleanedHtml);
+    const plainText = htmlToPlainText(finalHtml);
     const headers: Record<string, string> = {};
-    if (unsubscribeUrl) {
+    if (includeBulkHeaders && unsubscribeUrl) {
       headers["List-Unsubscribe"] = `<${unsubscribeUrl}>`;
       headers["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click";
     }
+    const resolvedReplyTo = replyTo || defaultReplyTo;
     const info = await emailTransporter.sendMail({
       from: emailFrom,
+      ...(resolvedReplyTo ? { replyTo: resolvedReplyTo } : {}),
       to: recipients,
       subject,
+      text: plainText,
       html: finalHtml,
-      headers,
+      ...(Object.keys(headers).length > 0 ? { headers } : {}),
       ...(attachments && attachments.length > 0 ? { attachments } : {}),
     });
     console.log(`[Email Dispatcher] Dispatched email to "${recipients}" via SMTP on ${smtpHost}:${smtpPort} (Message ID: ${info.messageId})`);
@@ -249,7 +282,7 @@ export async function dispatchCampaign(
     },
   });
 
-  const portalUrl = process.env.NEXT_PUBLIC_APP_URL || "https://admin.dextaafrica.com";
+  const portalUrl = process.env.OPS_APP_URL || process.env.NEXT_PUBLIC_APP_URL || "https://ops.dextaafrica.com";
 
   let successfulDispatches = 0;
   let lastError = "";

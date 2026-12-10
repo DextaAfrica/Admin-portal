@@ -123,6 +123,7 @@ export interface EmailStudioState {
   brandLogoHeight: number;
   brandRightLabel: string;
   showFooter: boolean;
+  primaryInboxMode?: boolean;
   signatureImageUrl?: string;
   signOffName: string;
   signOffRole: string;
@@ -172,6 +173,7 @@ const BASE_DESIGN_DEFAULTS = {
   brandLogoHeight: 32,
   brandRightLabel: "",
   showFooter: true,
+  primaryInboxMode: true,
   signatureImageUrl: "",
   footerAddress: "Dexta Africa Limited • Victoria Island, Lagos, Nigeria",
   showSocialLinks: true,
@@ -804,8 +806,9 @@ export function compileStudioEmailHtml(
     { key: "website", label: "Website", icon: "/images/social/website.png", url: state.socialLinks?.website },
   ].filter((c) => Boolean(c.url && c.url.trim()));
 
+  const isPrimaryMode = state.primaryInboxMode !== false;
   const socialLinksHtml =
-    state.showSocialLinks !== false && socialChannels.length > 0
+    !isPrimaryMode && state.showSocialLinks !== false && socialChannels.length > 0
       ? `<tr>
            <td colspan="2" style="padding-top:14px;padding-bottom:14px;text-align:left;">
              <table role="presentation" border="0" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
@@ -856,7 +859,9 @@ export function compileStudioEmailHtml(
            </td>
          </tr>
          ${socialLinksHtml}
-         <tr>
+         ${
+           !isPrimaryMode
+             ? `<tr>
            <td colspan="2" style="border-top:1px solid ${footerBorderColor};padding-top:16px;text-align:left;">
              <p style="margin:0 0 6px 0;font-size:11px;color:${footerMutedColor};line-height:1.5;font-family:${fontStack};">
                ${state.footerAddress || "Dexta Africa Limited • Victoria Island, Lagos, Nigeria • communications@dextaafrica.com"}
@@ -871,7 +876,15 @@ export function compileStudioEmailHtml(
                <a href="https://dextaafrica.com/privacy" style="color:${footerMutedColor};text-decoration:none;">Privacy Policy</a>
              </p>
            </td>
-         </tr>
+         </tr>`
+             : `<tr>
+           <td colspan="2" style="border-top:1px solid ${footerBorderColor};padding-top:14px;text-align:left;">
+             <p style="margin:0;font-size:11px;color:${footerMutedColor};line-height:1.5;font-family:${fontStack};">
+               ${state.footerAddress || "Dexta Africa Limited • Victoria Island, Lagos, Nigeria"}
+             </p>
+           </td>
+         </tr>`
+         }
        </table>`
       : ""
   }`;
@@ -934,9 +947,10 @@ export function compileStudioEmailHtml(
   </tr>
 </table>`;
 
-  if (!includeMetadataComment) return bodyMarkup;
+  const primaryMarker = isPrimaryMode ? "<!-- DEXTA_PRIMARY_INBOX -->\n" : "";
+  if (!includeMetadataComment) return `${primaryMarker}${bodyMarkup}`;
   const encoded = encodeURIComponent(JSON.stringify(state));
-  return `${STUDIO_STATE_PREFIX}${encoded}${STUDIO_STATE_SUFFIX}\n${bodyMarkup}`;
+  return `${primaryMarker}${STUDIO_STATE_PREFIX}${encoded}${STUDIO_STATE_SUFFIX}\n${bodyMarkup}`;
 }
 
 /**
@@ -1168,6 +1182,7 @@ export function EmailComposerStudio({
           to: testEmailAddress.trim(),
           subject: state.subject || state.title || "Email Preview",
           contentHtml: compiledHtml,
+          replyTo: state.senderEmail,
         }),
       });
       const contentType = res.headers.get("content-type") || "";
@@ -2712,6 +2727,27 @@ async function optimizeImageBeforeUpload(file: File): Promise<File> {
                     placeholder="Dexta Africa Limited • Victoria Island, Lagos, Nigeria"
                     className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/50 dark:bg-[#171821] px-3 py-2 text-xs text-slate-900 dark:text-white"
                   />
+                </div>
+
+                {/* Inbox Placement Mode */}
+                <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3.5 flex items-center justify-between gap-3">
+                  <div>
+                    <h4 className="text-xs font-bold text-slate-900 dark:text-white">
+                      Primary Inbox Delivery Mode
+                    </h4>
+                    <p className="text-[11px] text-slate-500">
+                      Omits bulk promotional headers, social icon strips, and unsubscribe boilerplate so direct updates land in Gmail Primary instead of Promotions.
+                    </p>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                    <input
+                      type="checkbox"
+                      checked={state.primaryInboxMode !== false}
+                      onChange={(e) => updateField("primaryInboxMode", e.target.checked)}
+                      className="sr-only peer"
+                    />
+                    <div className="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-white/10 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600" />
+                  </label>
                 </div>
 
                 {/* Social Media Channels Management Card */}

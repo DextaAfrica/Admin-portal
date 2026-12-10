@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Header } from "@/components/layout/Header";
 import { SessionInactivityGuard } from "@/components/auth/SessionInactivityGuard";
+import { CampaignTaskBar } from "@/components/marketing/CampaignTaskBar";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -50,6 +51,7 @@ export default async function AdminLayout({
         <main className="relative z-10 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
           <div className="mx-auto max-w-7xl w-full min-w-0">{children}</div>
         </main>
+        <CampaignTaskBar />
       </div>
     </div>
   );

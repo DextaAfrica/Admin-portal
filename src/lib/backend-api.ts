@@ -598,5 +598,58 @@ export const backendApi = {
         timeoutMs: 5000,
       }),
   },
+
+  campaigns: {
+    queue: (
+      payload: {
+        title: string;
+        subject: string;
+        contentHtml: string;
+        recipients: Array<{ email: string; fullName?: string }>;
+      },
+      adminEmail?: string
+    ) =>
+      backendFetch<{ success: boolean; campaign: any }>("/admin/campaigns", {
+        method: "POST",
+        body: JSON.stringify(payload),
+        adminEmail,
+        timeoutMs: 10000,
+      }),
+    activeTasks: () =>
+      backendFetch<{ tasks: any[] }>("/admin/campaigns/active-tasks", {
+        timeoutMs: 5000,
+      }),
+    get: (id: string) =>
+      backendFetch<{ campaign: any }>(`/admin/campaigns/${encodeURIComponent(id)}`, {
+        timeoutMs: 5000,
+      }),
+    pause: (id: string, adminEmail?: string) =>
+      backendFetch<{ success: boolean; campaign: any }>(
+        `/admin/campaigns/${encodeURIComponent(id)}/pause`,
+        {
+          method: "POST",
+          adminEmail,
+          timeoutMs: 5000,
+        }
+      ),
+    resume: (id: string, adminEmail?: string) =>
+      backendFetch<{ success: boolean; campaign: any }>(
+        `/admin/campaigns/${encodeURIComponent(id)}/resume`,
+        {
+          method: "POST",
+          adminEmail,
+          timeoutMs: 5000,
+        }
+      ),
+    cancel: (id: string, adminEmail?: string) =>
+      backendFetch<{ success: boolean; campaign: any }>(
+        `/admin/campaigns/${encodeURIComponent(id)}/cancel`,
+        {
+          method: "POST",
+          adminEmail,
+          timeoutMs: 5000,
+        }
+      ),
+  },
 };
 

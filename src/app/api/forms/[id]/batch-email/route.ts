@@ -107,6 +107,7 @@ ${customizedMessage}
           to: sub.email,
           subject: customizedSubject,
           html: emailHtml,
+          replyTo: user.email || "communications@dextaafrica.com",
         });
         if (sent) successCount++;
         else failureCount++;
