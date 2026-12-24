@@ -589,6 +589,7 @@ export function kickCampaignWorker(campaignId: string, forceImmediate = true): v
  * restart or crash) back to PENDING so remaining PENDING recipients resume safely.
  */
 export async function recoverStaleBatches(staleMinutes = 5): Promise<number> {
+  if (!(prisma as any)?.emailCampaignBatch) return 0;
   const cutoff = new Date(Date.now() - staleMinutes * 60 * 1000);
   const res = await prisma.emailCampaignBatch.updateMany({
     where: {
@@ -604,6 +605,7 @@ export async function recoverStaleBatches(staleMinutes = 5): Promise<number> {
 }
 
 export async function processAllDueCampaignBatches() {
+  if (!(prisma as any)?.emailCampaignBatch) return [];
   await ensureEmailCampaignsSchema();
   await recoverStaleBatches(5);
 
