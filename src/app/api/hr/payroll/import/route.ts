@@ -115,6 +115,12 @@ export async function POST(req: NextRequest) {
           String(pickField(row, ["pensionPin", "rsaPin", "rsa", "pencomPin"]) || "").trim() || null;
         const taxId = String(pickField(row, ["taxId", "tin", "payeTin"]) || "").trim() || null;
         const annualRentPaid = parseMoney(pickField(row, ["annualRentPaid", "annualRent", "rentPaid", "rent"]));
+        const rawDob = pickField(row, ["dateOfBirth", "dob", "birthday", "birthDate"]);
+        const parsedDob = rawDob ? new Date(String(rawDob)) : null;
+        const validDob = parsedDob && !Number.isNaN(parsedDob.getTime()) ? parsedDob : null;
+        const rawStart = pickField(row, ["startDate", "resumptionDate", "hireDate", "employmentDate"]);
+        const parsedStart = rawStart ? new Date(String(rawStart)) : null;
+        const validStart = parsedStart && !Number.isNaN(parsedStart.getTime()) ? parsedStart : null;
 
         const rawCategory = String(
           pickField(row, ["employmentCategory", "category", "employmentType", "type"]) || ""
@@ -167,6 +173,8 @@ export async function POST(req: NextRequest) {
               ...(pensionPin ? { pensionPin } : {}),
               ...(taxId ? { taxId } : {}),
               ...(annualRentPaid > 0 ? { annualRentPaid } : {}),
+              ...(validDob ? { dateOfBirth: validDob } : {}),
+              ...(validStart ? { startDate: validStart } : {}),
               employmentCategory,
               whtEnabled,
               nhfEnabled,
@@ -197,7 +205,8 @@ export async function POST(req: NextRequest) {
               employmentType: employmentCategory === "CONTRACT" ? "CONTRACT" : "FULL_TIME",
               employmentCategory,
               status: "ACTIVE",
-              startDate: new Date(),
+              startDate: validStart || new Date(),
+              ...(validDob ? { dateOfBirth: validDob } : {}),
               monthlyGross: effectiveGross,
               baseSalary,
               allowances: computedAllowances,

@@ -31,6 +31,8 @@ export async function GET() {
             "Work Email": e.workEmail,
             Department: e.department,
             "Job Title": e.jobTitle,
+            "Date of Birth (YYYY-MM-DD)": e.dateOfBirth ? new Date(e.dateOfBirth).toISOString().slice(0, 10) : "",
+            "Start Date (YYYY-MM-DD)": e.startDate ? new Date(e.startDate).toISOString().slice(0, 10) : "",
             Category: e.employmentCategory || "STAFF",
             "Monthly Gross (NGN)":
               e.monthlyGross > 0 ? e.monthlyGross : (e.baseSalary || 0) + (e.allowances || 0),
@@ -50,6 +52,8 @@ export async function GET() {
               "Work Email": "staff@dextaafrica.com",
               Department: "Operations",
               "Job Title": "Operations Officer",
+              "Date of Birth (YYYY-MM-DD)": "1995-05-14",
+              "Start Date (YYYY-MM-DD)": "2024-01-15",
               Category: "STAFF",
               "Monthly Gross (NGN)": 350000,
               "Bank Name": "Zenith Bank",

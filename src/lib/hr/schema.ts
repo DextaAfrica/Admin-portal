@@ -9,6 +9,7 @@ export async function ensureHrSchema(): Promise<void> {
     // Expand EmployeeProfile columns
     await Promise.all([
       ensureColumn("EmployeeProfile", "probationEndDate", "DATETIME"),
+      ensureColumn("EmployeeProfile", "dateOfBirth", "DATETIME"),
       ensureColumn("EmployeeProfile", "confirmationStatus", "TEXT DEFAULT 'PENDING'"),
       ensureColumn("EmployeeProfile", "managerId", "TEXT"),
       ensureColumn("EmployeeProfile", "nextOfKinName", "TEXT"),
@@ -380,6 +381,22 @@ export async function ensureHrSchema(): Promise<void> {
         "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
     `);
+
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "HrCelebrationLog" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "employeeId" TEXT NOT NULL,
+        "employeeName" TEXT NOT NULL,
+        "email" TEXT NOT NULL,
+        "type" TEXT NOT NULL,
+        "year" INTEGER NOT NULL,
+        "yearsCount" INTEGER NOT NULL DEFAULT 0,
+        "status" TEXT NOT NULL DEFAULT 'SENT',
+        "error" TEXT,
+        "sentAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+    await prisma.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS "HrCelebrationLog_employeeId_type_year_key" ON "HrCelebrationLog"("employeeId", "type", "year");`);
 
     await prisma.$executeRawUnsafe(`
       DELETE FROM "EmployeeProfile"

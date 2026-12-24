@@ -1,8 +1,10 @@
 import { processAllDueCampaignBatches } from "./batch-engine";
+import { processDailyHrCelebrations } from "@/lib/hr/celebrations-engine";
 
 const globalForWorker = globalThis as typeof globalThis & {
   __dextaCampaignWorkerStarted?: boolean;
   __dextaCampaignWorkerBusy?: boolean;
+  __dextaLastCelebrationCheckAt?: number;
 };
 
 /**
@@ -19,6 +21,13 @@ export function startCampaignWorker(): void {
     globalForWorker.__dextaCampaignWorkerBusy = true;
     try {
       await processAllDueCampaignBatches();
+      const now = Date.now();
+      const lastCheck = globalForWorker.__dextaLastCelebrationCheckAt || 0;
+      // Check daily Birthdays & Work Anniversaries every 6 hours
+      if (now - lastCheck > 6 * 60 * 60 * 1000) {
+        globalForWorker.__dextaLastCelebrationCheckAt = now;
+        await processDailyHrCelebrations();
+      }
     } catch (err) {
       console.error("[Campaign Worker] Tick failed:", err);
     } finally {

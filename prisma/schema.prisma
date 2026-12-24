@@ -265,6 +265,7 @@ model EmployeeProfile {
   status             String             @default("ACTIVE") // "ACTIVE", "ONBOARDING", "ON_LEAVE", "PROBATION", "OFFBOARDING", "EXITED"
   startDate          DateTime
   endDate            DateTime?
+  dateOfBirth        DateTime?
   probationEndDate   DateTime?
   confirmationStatus String             @default("PENDING") // "PENDING", "CONFIRMED", "EXTENDED", "DECLINED"
   managerName        String?
@@ -583,6 +584,22 @@ model HrApprovalRequest {
 
   @@index([status])
   @@index([requestedById])
+}
+
+model HrCelebrationLog {
+  id           String   @id @default(uuid())
+  employeeId   String
+  employeeName String
+  email        String
+  type         String   // "BIRTHDAY", "WORK_ANNIVERSARY"
+  year         Int
+  yearsCount   Int      @default(0)
+  status       String   @default("SENT") // "SENT", "FAILED"
+  error        String?
+  sentAt       DateTime @default(now())
+
+  @@unique([employeeId, type, year])
+  @@index([year])
 }
 
 // ── 7. Performance Management ──────────────────────────────────────────────

@@ -154,6 +154,8 @@ export async function POST(req: NextRequest) {
       employmentType,
       status,
       startDate: new Date(startDate),
+      ...(body.dateOfBirth ? { dateOfBirth: new Date(body.dateOfBirth) } : {}),
+      ...(body.personalEmail ? { personalEmail: String(body.personalEmail).trim() } : {}),
       location,
       emergencyContact,
       notes,
@@ -243,6 +245,10 @@ export async function PATCH(req: NextRequest) {
 
     const {
       id,
+      fullName,
+      personalEmail,
+      dateOfBirth,
+      startDate,
       status,
       department,
       jobTitle,
@@ -271,6 +277,10 @@ export async function PATCH(req: NextRequest) {
     const grossNum = monthlyGross !== undefined ? Math.max(0, Number(monthlyGross) || 0) : undefined;
 
     const updateData = {
+      ...(fullName && { fullName }),
+      ...(personalEmail !== undefined && { personalEmail: personalEmail || null }),
+      ...(dateOfBirth !== undefined && { dateOfBirth: dateOfBirth ? new Date(dateOfBirth) : null }),
+      ...(startDate && { startDate: new Date(startDate) }),
       ...(status && { status }),
       ...(department && { department }),
       ...(jobTitle && { jobTitle }),
