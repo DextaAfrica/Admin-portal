@@ -1090,6 +1090,11 @@ model CareerOpening {
   requirements        String          // JSON stringified string[]
   benefits            String          @default("[]") // JSON stringified string[]
   description         String?         // JSON stringified details
+  flierUrl            String?
+  maxApplicants       Int             @default(0) // 0 = unlimited
+  autoAckSubject      String?
+  autoAckBody         String?
+  screeningQuestions  String          @default("[]")
   status              String          @default("PENDING_IT_APPROVAL") // PENDING_IT_APPROVAL, OPEN, FILLED_PENDING_TAKEDOWN, CLOSED
   published           Boolean         @default(false)
   initiatedById       String?
@@ -1123,6 +1128,17 @@ model CareerInquiry {
   applicantPhone  String?
   resumeUrl       String?
   coverLetter     String?
+  portfolioUrl    String?
+  yearsExperience Int           @default(0)
+  screeningAnswers String       @default("{}")
+  matchScore      Int           @default(0)
+  stage           String        @default("APPLIED") // APPLIED, SHORTLISTED, INTERVIEW_INVITED, INTERVIEWED, OFFER, REJECTED
+  autoAckStatus   String        @default("PENDING")
+  autoAckSentAt   DateTime?
+  interviewDate   DateTime?
+  interviewMode   String?
+  interviewVenue  String?
+  interviewInvitedAt DateTime?
   source          String        @default("WEBSITE_CLICK") // WEBSITE_CLICK, APPLICATION_FORM, LINKEDIN
   createdAt       DateTime      @default(now())
 

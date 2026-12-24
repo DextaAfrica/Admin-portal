@@ -21,6 +21,10 @@ import {
   ExternalLink,
   ChevronRight,
   Sparkles,
+  Copy,
+  Mail,
+  Upload,
+  Calendar,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { PageHero } from "@/components/ui/PageHero";
@@ -40,7 +44,13 @@ export interface CareerInquiryRecord {
   applicantEmail: string;
   applicantPhone?: string | null;
   resumeUrl?: string | null;
+  portfolioUrl?: string | null;
   coverLetter?: string | null;
+  yearsExperience?: number;
+  matchScore?: number;
+  stage?: string;
+  autoAckStatus?: string;
+  interviewDate?: string | null;
   source: string;
   createdAt: string;
 }
@@ -56,6 +66,12 @@ export interface CareerOpeningRecord {
   requirements: string[];
   benefits: string[];
   description?: Record<string, any>;
+  flierUrl?: string | null;
+  maxApplicants?: number;
+  autoAckSubject?: string | null;
+  autoAckBody?: string | null;
+  screeningQuestions?: Array<{ id: string; question: string; requiredKeywords?: string }>;
+  _count?: { inquiries: number };
   status:
     | "PENDING_IT_APPROVAL"
     | "OPEN"
@@ -146,6 +162,25 @@ export default function CareersPage() {
   const [summary, setSummary] = React.useState("");
   const [requirementsText, setRequirementsText] = React.useState("");
   const [benefitsText, setBenefitsText] = React.useState("");
+  const [flierUrl, setFlierUrl] = React.useState("");
+  const [maxApplicants, setMaxApplicants] = React.useState("20");
+  const [autoAckSubject, setAutoAckSubject] = React.useState("");
+  const [autoAckBody, setAutoAckBody] = React.useState("");
+  const [screeningQuestionsText, setScreeningQuestionsText] = React.useState("");
+  const [uploadingFlier, setUploadingFlier] = React.useState(false);
+
+  // Interview Invite Modal
+  const [inviteModal, setInviteModal] = React.useState<{
+    opening: CareerOpeningRecord;
+    inquiry: CareerInquiryRecord;
+  } | null>(null);
+  const [inviteForm, setInviteForm] = React.useState({
+    interviewDate: "",
+    interviewMode: "Google Meet (Virtual)",
+    interviewVenue: "",
+    notes: "",
+  });
+  const [sendingInvite, setSendingInvite] = React.useState(false);
 
   const fetchCareers = React.useCallback(async () => {
     setIsLoading(true);
@@ -187,6 +222,11 @@ export default function CareersPage() {
     setBenefitsText(
       "• Competitive executive remuneration\n• Comprehensive global health coverage\n• Performance bonus & equity incentives\n• Relocation & mobility support"
     );
+    setFlierUrl("");
+    setMaxApplicants("20");
+    setAutoAckSubject("");
+    setAutoAckBody("");
+    setScreeningQuestionsText("");
     setFieldErrors({});
     setIsFormOpen(true);
   };
@@ -201,6 +241,15 @@ export default function CareersPage() {
     setSummary(item.summary || "");
     setRequirementsText((item.requirements || []).join("\n"));
     setBenefitsText((item.benefits || []).join("\n"));
+    setFlierUrl(item.flierUrl || "");
+    setMaxApplicants(String(item.maxApplicants ?? 20));
+    setAutoAckSubject(item.autoAckSubject || "");
+    setAutoAckBody(item.autoAckBody || "");
+    setScreeningQuestionsText(
+      (item.screeningQuestions || [])
+        .map((q) => (q.requiredKeywords ? `${q.question} | ${q.requiredKeywords}` : q.question))
+        .join("\n")
+    );
     setFieldErrors({});
     setIsFormOpen(true);
   };
@@ -266,10 +315,26 @@ export default function CareersPage() {
       const url = editingItem ? `/api/careers/${editingItem.id}` : "/api/careers";
       const method = editingItem ? "PATCH" : "POST";
 
+      const screeningQuestions = screeningQuestionsText
+        .split("\n")
+        .map((line, idx) => {
+          const [q, kws] = line.split("|").map((s) => s.trim());
+          if (!q) return null;
+          return { id: `q_${idx + 1}`, question: q, requiredKeywords: kws || "" };
+        })
+        .filter(Boolean);
+
       const res = await fetch(url, {
         method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(parsed.data),
+        body: JSON.stringify({
+          ...parsed.data,
+          flierUrl: flierUrl.trim() || null,
+          maxApplicants: Math.max(0, Math.round(Number(maxApplicants) || 0)),
+          autoAckSubject: autoAckSubject.trim() || null,
+          autoAckBody: autoAckBody.trim() || null,
+          screeningQuestions,
+        }),
       });
 
       if (!res.ok) {
@@ -918,6 +983,26 @@ export default function CareersPage() {
                             <Button
                               size="xs"
                               variant="ghost"
+                              title="Copy Shareable Applicant Link"
+                              onClick={() => {
+                                const link = `${window.location.origin}/apply/${item.slug}`;
+                                navigator.clipboard?.writeText(link);
+                                toastSuccess("Apply Link Copied", link);
+                              }}
+                            >
+                              <Copy className="h-3 w-3 text-red-600" />
+                            </Button>
+                            <Button
+                              size="xs"
+                              variant="ghost"
+                              title="View Applicants & Send Invites"
+                              onClick={() => setInquiriesModalItem(item)}
+                            >
+                              <Users className="h-3 w-3 text-blue-600" />
+                            </Button>
+                            <Button
+                              size="xs"
+                              variant="ghost"
                               onClick={() => openEditModal(item)}
                             >
                               <Edit3 className="h-3 w-3" />
@@ -1077,9 +1162,100 @@ export default function CareersPage() {
             </div>
           </div>
 
+          {/* Greenhouse ATS: E-Flier, Max Applicant Cap, Screening & Auto-Reply */}
+          <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.02] p-4 space-y-3">
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-red-600">
+              Automation, E-Flier &amp; Applicant Cap
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="space-y-1.5">
+                <label className="block font-semibold text-slate-700 dark:text-slate-300">
+                  Max Applicants Cap (0 = Unlimited)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={maxApplicants}
+                  onChange={(e) => setMaxApplicants(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] px-3 py-2 font-mono"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="block font-semibold text-slate-700 dark:text-slate-300">
+                  Job E-Flier Image / URL
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="https://... or upload flier"
+                    value={flierUrl}
+                    onChange={(e) => setFlierUrl(e.target.value)}
+                    className="flex-1 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] px-3 py-2"
+                  />
+                  <label className="inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] px-3 py-2 font-bold cursor-pointer hover:bg-slate-50">
+                    <Upload className="w-3.5 h-3.5 text-red-600" />
+                    <span>{uploadingFlier ? "..." : "Upload"}</span>
+                    <input
+                      type="file"
+                      accept="image/*,.pdf"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const f = e.target.files?.[0];
+                        if (!f) return;
+                        setUploadingFlier(true);
+                        try {
+                          const fd = new FormData();
+                          fd.append("file", f);
+                          const res = await fetch("/api/storage/upload", { method: "POST", body: fd });
+                          const d = await res.json();
+                          if (res.ok && (d.url || d.fileUrl)) {
+                            setFlierUrl(d.url || d.fileUrl);
+                            toastSuccess("E-Flier Uploaded", f.name);
+                          }
+                        } finally {
+                          setUploadingFlier(false);
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-1.5 text-xs">
+              <label className="block font-semibold text-slate-700 dark:text-slate-300">
+                Role Screening Questions (Optional — one per line, format: Question | keyword1, keyword2)
+              </label>
+              <textarea
+                rows={2}
+                placeholder="How many years of real estate sales experience do you have? | sales, closing, client"
+                value={screeningQuestionsText}
+                onChange={(e) => setScreeningQuestionsText(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] p-2.5"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <input
+                type="text"
+                placeholder="Auto-Reply Email Subject (Optional)"
+                value={autoAckSubject}
+                onChange={(e) => setAutoAckSubject(e.target.value)}
+                className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] px-3 py-2"
+              />
+              <input
+                type="text"
+                placeholder="Auto-Reply Message Summary (Optional)"
+                value={autoAckBody}
+                onChange={(e) => setAutoAckBody(e.target.value)}
+                className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] px-3 py-2"
+              />
+            </div>
+          </div>
+
           <div className="rounded-xl bg-slate-50 dark:bg-white/[0.03] px-3.5 py-2.5 border border-slate-200/80 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-slate-500">
-            <span>Careers page link: <strong className="text-slate-700 dark:text-slate-300">/careers/{slug || "new-role"}</strong></span>
-            <span>Auto-generated from title</span>
+            <span>Shareable Applicant Link: <strong className="text-red-600">/apply/{slug || "new-role"}</strong></span>
+            <span>Auto-closes once applicant cap is reached</span>
           </div>
 
           <div className="flex justify-end gap-2.5 pt-2">
@@ -1166,54 +1342,195 @@ export default function CareersPage() {
       >
         {inquiriesModalItem && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between text-xs rounded-xl bg-slate-50 dark:bg-white/5 p-3 border border-slate-200 dark:border-white/10">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs rounded-xl bg-slate-50 dark:bg-white/5 p-3 border border-slate-200 dark:border-white/10">
               <div>
-                <span className="text-slate-500">Total Website Clicks:</span>{" "}
-                <strong className="text-slate-900 dark:text-white tabular-nums">
-                  {inquiriesModalItem.applicantClickCount || 0}
-                </strong>
-              </div>
-              <div>
-                <span className="text-slate-500">Applications Recorded:</span>{" "}
+                <span className="text-slate-500">Applicants / Cap:</span>{" "}
                 <strong className="text-slate-900 dark:text-white tabular-nums">
                   {inquiriesModalItem.inquiries?.length || 0}
+                  {inquiriesModalItem.maxApplicants ? ` / ${inquiriesModalItem.maxApplicants}` : " (Unlimited)"}
                 </strong>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const link = `${window.location.origin}/apply/${inquiriesModalItem.slug}`;
+                  navigator.clipboard?.writeText(link);
+                  toastSuccess("Apply Link Copied", link);
+                }}
+                className="inline-flex items-center gap-1 font-bold text-red-600 hover:underline cursor-pointer"
+              >
+                <Copy className="w-3 h-3" /> Copy /apply/{inquiriesModalItem.slug}
+              </button>
             </div>
 
             {(!inquiriesModalItem.inquiries || inquiriesModalItem.inquiries.length === 0) ? (
               <div className="p-8 text-center text-xs text-slate-500">
-                No formal candidate submissions logged yet. Clicks are tracked from the live website.
+                No candidate submissions logged yet. Share <strong>/apply/{inquiriesModalItem.slug}</strong> to collect screened applications.
               </div>
             ) : (
-              <div className="divide-y divide-slate-100 dark:divide-white/10 max-h-80 overflow-y-auto">
+              <div className="divide-y divide-slate-100 dark:divide-white/10 max-h-96 overflow-y-auto">
                 {inquiriesModalItem.inquiries.map((inq) => (
-                  <div key={inq.id} className="py-3 text-xs space-y-1">
-                    <div className="flex items-center justify-between">
-                      <p className="font-bold text-slate-900 dark:text-white">
-                        {inq.applicantName}
-                      </p>
+                  <div key={inq.id} className="py-3 text-xs space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <p className="font-bold text-slate-900 dark:text-white">
+                          {inq.applicantName}
+                        </p>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700">
+                          {inq.matchScore ?? 0}% Match
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-white/10">
+                          {inq.stage || "APPLIED"}
+                        </span>
+                      </div>
                       <span className="text-[10px] text-slate-400">
-                        {formatDate(inq.createdAt)}
+                        {formatDate(inq.createdAt)} • Auto-Reply: {inq.autoAckStatus || "PENDING"}
                       </span>
                     </div>
                     <p className="text-slate-600 dark:text-slate-300">
-                      {inq.applicantEmail} {inq.applicantPhone && `&bull; ${inq.applicantPhone}`}
+                      {inq.applicantEmail} {inq.applicantPhone && `• ${inq.applicantPhone}`}
+                      {typeof inq.yearsExperience === "number" ? ` • ${inq.yearsExperience} yrs exp` : ""}
                     </p>
                     {inq.coverLetter && (
                       <p className="text-[11px] text-slate-500 italic bg-slate-50 dark:bg-white/[0.02] p-2 rounded-lg">
                         &ldquo;{inq.coverLetter}&rdquo;
                       </p>
                     )}
-                    <span className="inline-block rounded-md bg-slate-100 dark:bg-white/10 px-2 py-0.5 text-[10px] font-mono text-slate-500">
-                      Source: {inq.source}
-                    </span>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <div className="flex items-center gap-2">
+                        {inq.resumeUrl && (
+                          <a
+                            href={inq.resumeUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:underline"
+                          >
+                            <ExternalLink className="w-3 h-3" /> View CV
+                          </a>
+                        )}
+                        {inq.portfolioUrl && (
+                          <a
+                            href={inq.portfolioUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 hover:underline"
+                          >
+                            <ExternalLink className="w-3 h-3" /> Portfolio
+                          </a>
+                        )}
+                      </div>
+                      {isHrStaff && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setInviteModal({ opening: inquiriesModalItem, inquiry: inq });
+                            setInviteForm({
+                              interviewDate: "",
+                              interviewMode: "Google Meet (Virtual)",
+                              interviewVenue: "",
+                              notes: "",
+                            });
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg bg-red-600 text-white px-2.5 py-1 text-[11px] font-bold hover:bg-red-700 cursor-pointer"
+                        >
+                          <Mail className="w-3 h-3" /> Send Interview Invite
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
             )}
           </div>
         )}
+      </Modal>
+
+      {/* Modal 5: Send Interview Invitation Email */}
+      <Modal
+        isOpen={Boolean(inviteModal)}
+        onClose={() => setInviteModal(null)}
+        title={`Invite ${inviteModal?.inquiry.applicantName || ""} to Interview`}
+        description={`Role: ${inviteModal?.opening.title || ""} • Sends a branded email & updates stage to INTERVIEW_INVITED.`}
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!inviteModal) return;
+            setSendingInvite(true);
+            try {
+              const res = await fetch(`/api/careers/${inviteModal.opening.id}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  action: "SEND_INTERVIEW_INVITE",
+                  inquiryId: inviteModal.inquiry.id,
+                  ...inviteForm,
+                }),
+              });
+              const d = await res.json();
+              if (!res.ok) throw new Error(d.error || "Failed to send invite");
+              toastSuccess("Interview Invite Sent", d.message);
+              setInviteModal(null);
+              fetchCareers();
+            } catch (err: any) {
+              toastError("Invite Failed", err.message);
+            } finally {
+              setSendingInvite(false);
+            }
+          }}
+          className="space-y-3 text-xs"
+        >
+          <label className="block space-y-1">
+            <span className="font-bold flex items-center gap-1">
+              <Calendar className="w-3.5 h-3.5 text-red-600" /> Interview Date &amp; Time *
+            </span>
+            <input
+              type="datetime-local"
+              required
+              value={inviteForm.interviewDate}
+              onChange={(e) => setInviteForm((p) => ({ ...p, interviewDate: e.target.value }))}
+              className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
+            />
+          </label>
+          <label className="block space-y-1">
+            <span className="font-bold">Interview Mode *</span>
+            <select
+              value={inviteForm.interviewMode}
+              onChange={(e) => setInviteForm((p) => ({ ...p, interviewMode: e.target.value }))}
+              className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
+            >
+              <option value="Google Meet (Virtual)">Google Meet (Virtual)</option>
+              <option value="Dexta Africa Lagos HQ (In-Person)">Dexta Africa Lagos HQ (In-Person)</option>
+              <option value="Phone Screening">Phone Screening</option>
+            </select>
+          </label>
+          <label className="block space-y-1">
+            <span className="font-bold">Meeting Link or Office Address *</span>
+            <input
+              type="text"
+              required
+              placeholder="https://meet.google.com/... or Lekki Peninsula II, Lagos"
+              value={inviteForm.interviewVenue}
+              onChange={(e) => setInviteForm((p) => ({ ...p, interviewVenue: e.target.value }))}
+              className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
+            />
+          </label>
+          <textarea
+            rows={2}
+            placeholder="Optional instructions for the candidate..."
+            value={inviteForm.notes}
+            onChange={(e) => setInviteForm((p) => ({ ...p, notes: e.target.value }))}
+            className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button size="sm" variant="ghost" type="button" onClick={() => setInviteModal(null)}>
+              Cancel
+            </Button>
+            <Button size="sm" variant="primary" type="submit" isLoading={sendingInvite}>
+              Send Interview Invitation
+            </Button>
+          </div>
+        </form>
       </Modal>
 
       {/* Modal 4: Delete Confirmation */}

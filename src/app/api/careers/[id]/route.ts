@@ -11,6 +11,8 @@ import {
   SaveCareerListingSchema,
   formatZodError,
 } from "@/lib/validation/schemas";
+import { ensureCareersSchema } from "@/lib/careers/schema";
+import { sendInterviewInviteEmail } from "@/lib/careers/ats-engine";
 
 export const dynamic = "force-dynamic";
 
@@ -92,6 +94,54 @@ export async function PATCH(
     const isSuperAdmin = userRole === "SUPER_ADMIN" || userRole === "ADMIN";
     const isIt = isSuperAdmin || userRole === "IT_ADMIN" || userDept === "IT";
     const isHr = isSuperAdmin || userRole === "HR_MANAGER" || userDept === "HR";
+
+    await ensureCareersSchema();
+
+    // -------------------------------------------------------------------------
+    // ATS Action A: Send Interview Invitation Email to Applicant
+    // -------------------------------------------------------------------------
+    if (body.action === "SEND_INTERVIEW_INVITE") {
+      if (!isHr) return NextResponse.json({ error: "Only HR can send interview invitations." }, { status: 403 });
+      const { inquiryId, interviewDate, interviewMode, interviewVenue, notes } = body;
+      if (!inquiryId || !interviewDate || !interviewVenue) {
+        return NextResponse.json(
+          { error: "Applicant, interview date/time, and venue/link are required." },
+          { status: 400 }
+        );
+      }
+      const inquiry = await db.careerInquiry.findUnique({ where: { id: inquiryId } });
+      if (!inquiry || inquiry.careerOpeningId !== existing.id) {
+        return NextResponse.json({ error: "Applicant not found for this role." }, { status: 404 });
+      }
+      const res = await sendInterviewInviteEmail({
+        opening: { title: existing.title, department: existing.department },
+        inquiry,
+        interviewDate,
+        interviewMode: interviewMode || "Google Meet (Virtual)",
+        interviewVenue,
+        notes,
+      });
+      if (!res.success) {
+        return NextResponse.json({ error: res.error || "Failed to send interview invite" }, { status: 500 });
+      }
+      return NextResponse.json({ success: true, message: `Interview invitation sent to ${inquiry.applicantEmail}.` });
+    }
+
+    // -------------------------------------------------------------------------
+    // ATS Action B: Update Applicant Stage
+    // -------------------------------------------------------------------------
+    if (body.action === "UPDATE_INQUIRY_STAGE") {
+      if (!isHr) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      const { inquiryId, stage } = body;
+      if (!inquiryId || !stage) {
+        return NextResponse.json({ error: "inquiryId and stage required." }, { status: 400 });
+      }
+      const updatedInq = await db.careerInquiry.update({
+        where: { id: inquiryId },
+        data: { stage },
+      });
+      return NextResponse.json({ success: true, inquiry: updatedInq });
+    }
 
     // -------------------------------------------------------------------------
     // Workflow Action 1: IT Department Approves & Publishes to Website
@@ -331,6 +381,11 @@ export async function PATCH(
         requirements: JSON.stringify(requirements),
         benefits: JSON.stringify(benefits || []),
         description: JSON.stringify(description || {}),
+        ...(body.flierUrl !== undefined && { flierUrl: body.flierUrl || null }),
+        ...(body.maxApplicants !== undefined && { maxApplicants: Math.max(0, Math.round(Number(body.maxApplicants) || 0)) }),
+        ...(body.autoAckSubject !== undefined && { autoAckSubject: body.autoAckSubject || null }),
+        ...(body.autoAckBody !== undefined && { autoAckBody: body.autoAckBody || null }),
+        ...(Array.isArray(body.screeningQuestions) && { screeningQuestions: JSON.stringify(body.screeningQuestions) }),
         status: normalizedStatus,
         published: typeof published === "boolean" ? published : existing.published,
       },
