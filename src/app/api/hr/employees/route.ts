@@ -215,10 +215,34 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { id, status, department, jobTitle, phone, location, notes } = await req.json();
+    const {
+      id,
+      status,
+      department,
+      jobTitle,
+      phone,
+      location,
+      notes,
+      monthlyGross,
+      employmentCategory,
+      bankName,
+      bankAccountNumber,
+      pfaName,
+      pensionPin,
+      taxId,
+      annualRentPaid,
+      nhfEnabled,
+      whtEnabled,
+      pensionExempt,
+      guarantorName,
+      guarantorPhone,
+      annualLeaveBalance,
+    } = await req.json();
     if (!id) {
       return NextResponse.json({ error: "Employee ID is required" }, { status: 400 });
     }
+
+    const grossNum = monthlyGross !== undefined ? Math.max(0, Number(monthlyGross) || 0) : undefined;
 
     const updated = await db.employeeProfile.update({
       where: { id },
@@ -229,6 +253,24 @@ export async function PATCH(req: NextRequest) {
         ...(phone && { phone }),
         ...(location && { location }),
         ...(notes !== undefined && { notes }),
+        ...(grossNum !== undefined && {
+          monthlyGross: grossNum,
+          baseSalary: Math.round(grossNum * 0.4 * 100) / 100,
+          allowances: Math.round(grossNum * 0.6 * 100) / 100,
+        }),
+        ...(employmentCategory && { employmentCategory }),
+        ...(bankName !== undefined && { bankName: bankName || null }),
+        ...(bankAccountNumber !== undefined && { bankAccountNumber: bankAccountNumber || null }),
+        ...(pfaName !== undefined && { pfaName: pfaName || null }),
+        ...(pensionPin !== undefined && { pensionPin: pensionPin || null }),
+        ...(taxId !== undefined && { taxId: taxId || null }),
+        ...(annualRentPaid !== undefined && { annualRentPaid: Math.max(0, Number(annualRentPaid) || 0) }),
+        ...(nhfEnabled !== undefined && { nhfEnabled: Boolean(nhfEnabled) }),
+        ...(whtEnabled !== undefined && { whtEnabled: Boolean(whtEnabled) }),
+        ...(pensionExempt !== undefined && { pensionExempt: Boolean(pensionExempt) }),
+        ...(guarantorName !== undefined && { guarantorName: guarantorName || null }),
+        ...(guarantorPhone !== undefined && { guarantorPhone: guarantorPhone || null }),
+        ...(annualLeaveBalance !== undefined && { annualLeaveBalance: Math.max(0, Math.round(Number(annualLeaveBalance) || 0)) }),
       },
     });
 

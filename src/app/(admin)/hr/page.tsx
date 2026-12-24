@@ -43,6 +43,7 @@ import { CreateHrEmployeeSchema, formatZodError } from "@/lib/validation/schemas
 import { HrSelfServicePanel } from "@/components/hr/HrSelfServicePanel";
 import { HrRecruitmentPanel } from "@/components/hr/HrRecruitmentPanel";
 import { HrAttendanceLeavePanel } from "@/components/hr/HrAttendanceLeavePanel";
+import { HrFormsHub } from "@/components/hr/HrFormsHub";
 import { HrPayrollCompliancePanel } from "@/components/hr/HrPayrollCompliancePanel";
 import { HrPerformanceRelationsPanel } from "@/components/hr/HrPerformanceRelationsPanel";
 import { HrReportsPanel } from "@/components/hr/HrReportsPanel";
@@ -121,6 +122,7 @@ export default function HrDashboardPage() {
     | "payroll_compliance"
     | "performance_relations"
     | "documents"
+    | "forms"
     | "reports"
   >("overview");
   const [hrScope, setHrScope] = React.useState<any>(null);
@@ -581,6 +583,21 @@ export default function HrDashboardPage() {
           </button>
         )}
 
+        {(hrScope?.isHr || hrScope?.isManagement) && (
+          <button
+            type="button"
+            onClick={() => setActiveTab("forms")}
+            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
+              activeTab === "forms"
+                ? "bg-[#ED2618] text-white shadow-sm"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
+            }`}
+          >
+            <FileText className="h-3.5 w-3.5" />
+            <span>HR Forms</span>
+          </button>
+        )}
+
         {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isFinance) && (
           <button
             type="button"
@@ -1003,6 +1020,9 @@ export default function HrDashboardPage() {
 
       {/* REPORTS & MANAGEMENT EXPORTS */}
       {activeTab === "reports" && <HrReportsPanel scope={hrScope} />}
+
+      {/* DIGITAL HR FORMS HUB */}
+      {activeTab === "forms" && <HrFormsHub scope={hrScope} employees={employees} />}
 
       {/* TAB 1: STAFF DIRECTORY */}
       {activeTab === "directory" && (

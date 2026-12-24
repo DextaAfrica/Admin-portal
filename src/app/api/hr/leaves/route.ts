@@ -5,6 +5,7 @@ import { logAuditEvent } from "@/lib/auth/audit";
 import { ensureHrSchema } from "@/lib/hr/schema";
 import { resolveHrScope } from "@/lib/hr/access";
 import { dispatchHrNotification } from "@/lib/hr/notifications";
+import { calculateWorkingDays, calculateLeaveDeductionBreakdown } from "@/lib/hr/leave-engine";
 import {
   CreateHrLeaveRequestSchema,
   formatZodError,
@@ -97,20 +98,61 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(err, { status: 400 });
     }
 
-    const { leaveType, startDate, endDate, daysCount, reason, handoverNotes } = parsed.data;
+    const { leaveType, startDate, endDate, daysCount: rawDays, reason, handoverNotes } = parsed.data;
+    const computedDays = calculateWorkingDays(startDate, endDate) || rawDays;
+
+    const profile = await db.employeeProfile.findFirst({
+      where: { userId: user.id },
+      select: {
+        employeeNumber: true,
+        jobTitle: true,
+        startDate: true,
+        annualLeaveBalance: true,
+        usedLeaveDays: true,
+        monthlyGross: true,
+        baseSalary: true,
+        allowances: true,
+      },
+    });
+
+    const availableBalance = Math.max(
+      0,
+      (profile?.annualLeaveBalance ?? 20) - (profile?.usedLeaveDays ?? 0)
+    );
+    const monthlyGross =
+      (profile?.monthlyGross ?? 0) > 0
+        ? profile!.monthlyGross
+        : (profile?.baseSalary ?? 0) + (profile?.allowances ?? 0);
+    const deductionPreview = calculateLeaveDeductionBreakdown({
+      leaveType,
+      daysCount: computedDays,
+      availableBalance,
+      monthlyGross,
+    });
 
     const leave = await db.leaveRequest.create({
       data: {
         userId: user.id,
         employeeName: user.fullName,
-        department: user.department || "Operations",
+        employeeNumber: profile?.employeeNumber || body.employeeNumber || null,
+        department: user.department || body.department || "Operations",
+        jobTitle: profile?.jobTitle || body.jobTitle || null,
+        employmentDate: profile?.startDate || null,
         leaveType,
         startDate: new Date(startDate),
         endDate: new Date(endDate),
-        daysCount,
+        daysCount: computedDays,
+        availableBalanceAtRequest: availableBalance,
         reason,
+        contactWhileAway: typeof body.contactWhileAway === "string" ? body.contactWhileAway : null,
         handoverNotes,
-        status: "PENDING",
+        reliefOfficerName: typeof body.reliefOfficerName === "string" ? body.reliefOfficerName : null,
+        reliefOfficerEmail: typeof body.reliefOfficerEmail === "string" ? body.reliefOfficerEmail : null,
+        unpaidDays: deductionPreview.unpaidDays,
+        payrollDeductionAmount: deductionPreview.payrollDeductionAmount,
+        executiveStatus:
+          deductionPreview.unpaidDays > 0 || leaveType === "UNPAID" ? "PENDING" : "NOT_REQUIRED",
+        status: "PENDING_MANAGER",
       },
     });
 
@@ -122,7 +164,7 @@ export async function POST(req: NextRequest) {
       entityId: leave.id,
       ipAddress: req.headers.get("x-forwarded-for") || "127.0.0.1",
       userAgent: req.headers.get("user-agent"),
-      metadata: { leaveType, daysCount, startDate, endDate },
+      metadata: { leaveType, daysCount: computedDays, startDate, endDate },
     });
 
     return NextResponse.json({ leave }, { status: 201 });
@@ -147,7 +189,17 @@ export async function PATCH(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { id, action, status: rawStatus, reviewerNotes, managerNotes } = body;
+    const {
+      id,
+      action,
+      status: rawStatus,
+      reviewerNotes,
+      managerNotes,
+      executiveNotes,
+      actualResumptionDate,
+      additionalDaysTaken,
+      payrollPeriodSynced,
+    } = body;
 
     if (!id) {
       return NextResponse.json({ error: "Leave request ID is required." }, { status: 400 });
@@ -165,7 +217,13 @@ export async function PATCH(req: NextRequest) {
     let updateData: any = {};
     let auditStatus = rawStatus || action;
 
-    if (action === "manager_recommend" || action === "manager_reject") {
+    if (action === "relief_accept") {
+      updateData = {
+        reliefAccepted: true,
+        reliefAcceptedAt: new Date(),
+      };
+      auditStatus = "RELIEF_ACCEPTED";
+    } else if (action === "manager_recommend" || action === "manager_reject") {
       if (!scope.isManager && !scope.isHr) {
         return NextResponse.json({ error: "Only Line Managers or HR can review at Stage 1." }, { status: 403 });
       }
@@ -178,6 +236,73 @@ export async function PATCH(req: NextRequest) {
         status: isRec ? "MANAGER_RECOMMENDED" : "REJECTED",
       };
       auditStatus = updateData.status;
+    } else if (action === "executive_approve" || action === "executive_reject") {
+      if (!scope.isManagement && !scope.isHr) {
+        return NextResponse.json({ error: "Only Executive / MD can grant Section G sign-off." }, { status: 403 });
+      }
+      const isOk = action === "executive_approve";
+      updateData = {
+        executiveStatus: isOk ? "APPROVED" : "REJECTED",
+        executiveReviewedById: user.id,
+        executiveNotes: executiveNotes || reviewerNotes || "",
+        executiveReviewedAt: new Date(),
+        status: isOk ? leave.status : "REJECTED",
+      };
+      auditStatus = `EXECUTIVE_${isOk ? "APPROVED" : "REJECTED"}`;
+    } else if (action === "confirm_resumption") {
+      if (!scope.isHr && !scope.isManager && !scope.isManagement) {
+        return NextResponse.json({ error: "Only HR, Manager, or Executive can confirm Section H resumption." }, { status: 403 });
+      }
+      const profile = await db.employeeProfile.findFirst({
+        where: { userId: leave.userId },
+        select: {
+          id: true,
+          annualLeaveBalance: true,
+          usedLeaveDays: true,
+          monthlyGross: true,
+          baseSalary: true,
+          allowances: true,
+        },
+      });
+      const availableBalance = Math.max(
+        0,
+        leave.availableBalanceAtRequest || (profile?.annualLeaveBalance ?? 20) - (profile?.usedLeaveDays ?? 0)
+      );
+      const monthlyGross =
+        (profile?.monthlyGross ?? 0) > 0
+          ? profile!.monthlyGross
+          : (profile?.baseSalary ?? 0) + (profile?.allowances ?? 0);
+      const extraDays = Math.max(0, Math.round(Number(additionalDaysTaken) || 0));
+      const calc = calculateLeaveDeductionBreakdown({
+        leaveType: leave.leaveType,
+        daysCount: leave.daysCount,
+        availableBalance,
+        additionalDaysTaken: extraDays,
+        monthlyGross,
+      });
+
+      const resumptionDt = actualResumptionDate ? new Date(actualResumptionDate) : new Date();
+      const autoPeriod =
+        typeof payrollPeriodSynced === "string" && /^\d{4}-\d{2}$/.test(payrollPeriodSynced)
+          ? payrollPeriodSynced
+          : `${resumptionDt.getUTCFullYear()}-${String(resumptionDt.getUTCMonth() + 1).padStart(2, "0")}`;
+
+      updateData = {
+        actualResumptionDate: resumptionDt,
+        additionalDaysTaken: extraDays,
+        unpaidDays: calc.unpaidDays,
+        payrollDeductionAmount: calc.payrollDeductionAmount,
+        payrollPeriodSynced: autoPeriod,
+        resumptionConfirmedById: user.id,
+        resumptionConfirmedAt: new Date(),
+      };
+      if (profile?.id) {
+        await db.employeeProfile.update({
+          where: { id: profile.id },
+          data: { status: "ACTIVE" },
+        });
+      }
+      auditStatus = "RESUMPTION_CONFIRMED";
     } else {
       if (!scope.isHr && !scope.isManagement) {
         return NextResponse.json({ error: "Only HR or Management can grant final leave approval." }, { status: 403 });
