@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
+import { PageHero } from "@/components/ui/PageHero";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
@@ -229,40 +230,32 @@ export default function JournalPage() {
   return (
     <div className="space-y-6 pb-12 animate-fade-in">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/80 dark:border-white/10 pb-5">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Journal &amp; Market Insights
-            </h1>
-            <Badge variant="outline" className="font-mono text-xs">
-              Go Core API
-            </Badge>
-          </div>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Publish thought-leadership articles, African real estate trend reports, and press releases.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2.5">
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => fetchArticles()}
-            leftIcon={<RefreshCw className={isLoading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />}
-          >
-            Sync
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            onClick={openCreateModal}
-            leftIcon={<Plus className="h-4 w-4" />}
-          >
-            New Article
-          </Button>
-        </div>
-      </div>
+      <PageHero
+        badge="News & Editorial"
+        badgeIcon={<BookOpen className="h-3.5 w-3.5" />}
+        title="Journal & Market Insights"
+        description="Publish company articles, African real estate trend reports, and press releases."
+        actions={
+          <>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => fetchArticles()}
+              leftIcon={<RefreshCw className={isLoading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />}
+            >
+              Sync
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={openCreateModal}
+              leftIcon={<Plus className="h-4 w-4" />}
+            >
+              New Article
+            </Button>
+          </>
+        }
+      />
 
       {/* Search and Filters */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121217] p-3 shadow-sm">

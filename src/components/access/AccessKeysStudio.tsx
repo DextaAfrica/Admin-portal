@@ -105,6 +105,7 @@ export function AccessKeysStudio() {
     password: string;
     dashboardLabel: string;
     loginUrl: string;
+    isExternal?: boolean;
   } | null>(null);
 
   const [issuedKeys, setIssuedKeys] = React.useState<any[]>([]);
@@ -289,7 +290,8 @@ export function AccessKeysStudio() {
         email: email.trim().toLowerCase(),
         password: data.activationKey || pwd,
         dashboardLabel: bp.dashboardTitle,
-        loginUrl,
+        loginUrl: data.activationUrl || loginUrl,
+        isExternal: accountKind === "external",
       });
 
       toastSuccess("Account Created", `${fullName} (${bp.label}) is ready to sign in.`);
@@ -426,32 +428,47 @@ export function AccessKeysStudio() {
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <div className="flex items-center gap-2 text-sm font-bold text-emerald-700 dark:text-emerald-400">
                     <CheckCircle2 className="h-5 w-5" />
-                    <span>Account Ready: {createdCredentials.fullName}</span>
+                    <span>
+                      {createdCredentials.isExternal
+                        ? `Portal Invite Ready: ${createdCredentials.fullName}`
+                        : `Account Ready: ${createdCredentials.fullName}`}
+                    </span>
                   </div>
                   <button
                     type="button"
                     onClick={() => {
-                      const text = `Dexta Africa Login Details\nWorkspace: ${createdCredentials.dashboardLabel}\nEmail: ${createdCredentials.email}\nTemporary Password: ${createdCredentials.password}\nSign In: ${createdCredentials.loginUrl}`;
+                      const text = createdCredentials.isExternal
+                        ? `Dexta Africa Client Portal Invitation\nWorkspace: ${createdCredentials.dashboardLabel}\nEmail: ${createdCredentials.email}\nSet Up Your Account: ${createdCredentials.loginUrl}`
+                        : `Dexta Africa Login Details\nWorkspace: ${createdCredentials.dashboardLabel}\nEmail: ${createdCredentials.email}\nTemporary Password: ${createdCredentials.password}\nSign In: ${createdCredentials.loginUrl}`;
                       navigator.clipboard.writeText(text);
-                      toastSuccess("Login Details Copied", "Paste and share with your team member.");
+                      toastSuccess(
+                        createdCredentials.isExternal ? "Invite Link Copied" : "Login Details Copied",
+                        "Paste and share with the recipient."
+                      );
                     }}
                     className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                   >
                     <Copy className="h-3.5 w-3.5" />
-                    <span>Copy Login Details</span>
+                    <span>{createdCredentials.isExternal ? "Copy Invite Link" : "Copy Login Details"}</span>
                   </button>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
                   <div className="p-3 rounded-xl bg-white dark:bg-black/40 border border-emerald-500/20">
-                    <span className="text-[10px] text-slate-400 block uppercase font-bold">Work Email</span>
+                    <span className="text-[10px] text-slate-400 block uppercase font-bold">
+                      {createdCredentials.isExternal ? "Client Email" : "Work Email"}
+                    </span>
                     <span className="font-mono font-semibold truncate block mt-0.5">{createdCredentials.email}</span>
                   </div>
                   <div className="p-3 rounded-xl bg-white dark:bg-black/40 border border-emerald-500/20">
-                    <span className="text-[10px] text-slate-400 block uppercase font-bold">Temporary Password</span>
-                    <span className="font-mono font-bold text-[#ED2618] select-all block mt-0.5">{createdCredentials.password}</span>
+                    <span className="text-[10px] text-slate-400 block uppercase font-bold">
+                      {createdCredentials.isExternal ? "Activation" : "Temporary Password"}
+                    </span>
+                    <span className="font-mono font-bold text-[#ED2618] select-all block mt-0.5">
+                      {createdCredentials.isExternal ? "Self-Service Invite Sent" : createdCredentials.password}
+                    </span>
                   </div>
                   <div className="p-3 rounded-xl bg-white dark:bg-black/40 border border-emerald-500/20">
-                    <span className="text-[10px] text-slate-400 block uppercase font-bold">Workspace</span>
+                    <span className="text-[10px] text-slate-400 block uppercase font-bold">Portal</span>
                     <span className="font-semibold truncate block mt-0.5">{createdCredentials.dashboardLabel}</span>
                   </div>
                 </div>
@@ -664,33 +681,51 @@ export function AccessKeysStudio() {
 
             {/* Step 4: Security & Delivery */}
             <div className="space-y-4 pt-2 border-t border-slate-100 dark:border-white/[0.06]">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <Input
-                  label="Phone Number"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                />
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                      Temporary Password
-                    </label>
-                    <button
-                      type="button"
-                      onClick={generatePassword}
-                      className="text-[11px] font-semibold text-[#ED2618] hover:underline cursor-pointer"
-                    >
-                      Auto-generate
-                    </button>
-                  </div>
+              {accountKind === "staff" ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <Input
-                    value={temporaryPassword}
-                    onChange={(e) => setTemporaryPassword(e.target.value)}
-                    placeholder="Auto-generated if left blank"
-                    className="font-mono text-xs"
+                    label="Phone Number"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
                   />
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                        Temporary Password
+                      </label>
+                      <button
+                        type="button"
+                        onClick={generatePassword}
+                        className="text-[11px] font-semibold text-[#ED2618] hover:underline cursor-pointer"
+                      >
+                        Auto-generate
+                      </button>
+                    </div>
+                    <Input
+                      value={temporaryPassword}
+                      onChange={(e) => setTemporaryPassword(e.target.value)}
+                      placeholder="Auto-generated if left blank"
+                      className="font-mono text-xs"
+                    />
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+                  <Input
+                    label="Phone Number"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                  />
+                  <div className="rounded-xl border border-emerald-200/80 dark:border-emerald-500/25 bg-emerald-50/50 dark:bg-emerald-500/[0.06] p-3.5 text-xs">
+                    <p className="font-bold text-emerald-800 dark:text-emerald-300">
+                      Self-Service Password Setup
+                    </p>
+                    <p className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80 mt-0.5 leading-relaxed">
+                      No need to create a password. We&apos;ll email a secure invite link so they can set their own password and view their properties.
+                    </p>
+                  </div>
+                </div>
+              )}
 
               <label className="flex items-center gap-2.5 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
                 <input
@@ -699,7 +734,11 @@ export function AccessKeysStudio() {
                   onChange={(e) => setSendWelcomeEmail(e.target.checked)}
                   className="accent-[#ED2618] h-4 w-4 rounded"
                 />
-                <span>Email login instructions automatically to their inbox</span>
+                <span>
+                  {accountKind === "external"
+                    ? "Send welcome & portal setup link to their email automatically"
+                    : "Email login instructions automatically to their inbox"}
+                </span>
               </label>
 
               <div className="pt-2 flex justify-end">
@@ -710,7 +749,9 @@ export function AccessKeysStudio() {
                   leftIcon={<Sparkles className="h-4 w-4" />}
                   className="w-full sm:w-auto justify-center"
                 >
-                  Create Account &amp; Send Invite
+                  {accountKind === "external"
+                    ? "Invite Client & Send Portal Link"
+                    : "Create Account & Send Invite"}
                 </Button>
               </div>
             </div>

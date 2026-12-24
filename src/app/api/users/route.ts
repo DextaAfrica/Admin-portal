@@ -52,8 +52,8 @@ export async function GET(req: NextRequest) {
       orderBy: { createdAt: "desc" },
     });
 
-    // Privacy: strip / mask personal data based on clearance level
-    // Executive SUPER_ADMIN → full data. IT Admin → masked email, no timestamps.
+    // Privacy: Executive / SUPER_ADMIN gets full unmasked directory; IT Officers get masked emails.
+    const isFullClearance = userRole === "SUPER_ADMIN";
     const safeUsers = users.map((u: any) => ({
       id: u.id,
       fullName: u.fullName,
@@ -66,9 +66,13 @@ export async function GET(req: NextRequest) {
       twoFactorEnabled: u.twoFactorEnabled,
       seniorityLevel: u.seniorityLevel || "SENIOR",
       _count: u._count,
-      email: u.email ? `${u.email.charAt(0)}***@${u.email.split("@")[1] || "dextaafrica.com"}` : null,
-      lastLoginAt: null,
-      createdAt: null,
+      email: isFullClearance
+        ? u.email
+        : u.email
+          ? `${u.email.charAt(0)}***@${u.email.split("@")[1] || "dextaafrica.com"}`
+          : null,
+      lastLoginAt: isFullClearance ? u.lastLoginAt : null,
+      createdAt: isFullClearance ? u.createdAt : null,
     }));
 
     return NextResponse.json({ users: safeUsers });

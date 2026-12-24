@@ -4,6 +4,7 @@ import * as React from "react";
 import { RefreshCw, Eye, CheckCircle2, Clock } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
+import { PageHero } from "@/components/ui/PageHero";
 import { useToast } from "@/components/ui/Toast";
 import { formatDate, formatActivityAction } from "@/lib/utils";
 
@@ -53,44 +54,41 @@ export default function AuditLogsPage() {
   }, [fetchLogs]);
 
   return (
-    <div className="space-y-8 animate-fade-in">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/80 dark:border-white/10 pb-5">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-            Workspace Activity History
-          </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            A clear timeline of recent team sign-ins, file uploads, and email broadcasts
-          </p>
-        </div>
+    <div className="space-y-6 animate-fade-in">
+      <PageHero
+        badge="Activity History"
+        badgeIcon={<Clock className="h-3.5 w-3.5" />}
+        title="Workspace Activity History"
+        description="A clear timeline of recent team sign-ins, file uploads, and email broadcasts."
+        actions={
+          <>
+            <select
+              value={filterAction}
+              onChange={(e) => setFilterAction(e.target.value)}
+              className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121318] px-3.5 py-2 text-xs text-slate-900 dark:text-white font-semibold"
+            >
+              <option value="all">All Workspace Activities</option>
+              <option value="AUTH_LOGIN_SUCCESS">Team Sign-Ins</option>
+              <option value="MFA_ENROLLED">Security Updates</option>
+              <option value="CAMPAIGN_DISPATCHED">Sent Email Campaigns</option>
+              <option value="USER_CREATED">New Team Members</option>
+            </select>
 
-        <div className="flex items-center gap-3">
-          <select
-            value={filterAction}
-            onChange={(e) => setFilterAction(e.target.value)}
-            className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121318] px-3.5 py-2 text-xs text-slate-900 dark:text-white font-semibold"
-          >
-            <option value="all">All Workspace Activities</option>
-            <option value="AUTH_LOGIN_SUCCESS">Team Sign-Ins</option>
-            <option value="MFA_ENROLLED">Security Updates</option>
-            <option value="CAMPAIGN_DISPATCHED">Sent Email Campaigns</option>
-            <option value="USER_CREATED">New Team Members</option>
-          </select>
-
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => fetchLogs()}
-            leftIcon={<RefreshCw className={isLoading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />}
-          >
-            Refresh
-          </Button>
-        </div>
-      </div>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => fetchLogs()}
+              leftIcon={<RefreshCw className={isLoading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />}
+            >
+              Refresh
+            </Button>
+          </>
+        }
+      />
 
       {/* Activity Timeline Table */}
-      <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] overflow-hidden shadow-xs">
-        <table className="w-full text-left text-xs">
+      <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#0D1017] overflow-x-auto shadow-xs">
+        <table className="w-full min-w-[640px] text-left text-xs">
           <thead className="border-b border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.02] text-slate-500 font-bold">
             <tr>
               <th className="px-5 py-3.5">Activity Description</th>

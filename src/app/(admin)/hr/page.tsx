@@ -144,6 +144,9 @@ export default function HrDashboardPage() {
   const [reviewerDecision, setReviewerDecision] = React.useState<"APPROVED" | "REJECTED">("APPROVED");
   const [reviewerNotes, setReviewerNotes] = React.useState("");
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [confirmDeleteDoc, setConfirmDeleteDoc] = React.useState<{ id: string; title: string } | null>(null);
+  const [confirmDeleteStaff, setConfirmDeleteStaff] = React.useState<Employee | null>(null);
+  const [isDeletingHrItem, setIsDeletingHrItem] = React.useState(false);
 
   // Smart Document Import State
   const [isSmartImportOpen, setIsSmartImportOpen] = React.useState(false);
@@ -1525,23 +1528,7 @@ export default function HrDashboardPage() {
                       {(hrScope?.isHr || hrScope?.isManagement) && (
                         <button
                           type="button"
-                          onClick={async () => {
-                            if (!confirm(`Delete document "${doc.title}"?`)) return;
-                            const res = await fetch(`/api/hr/documents?id=${encodeURIComponent(doc.id)}`, {
-                              method: "DELETE",
-                            });
-                            if (!res.ok) {
-                              toastError("Delete Failed", "Could not delete document.");
-                              return;
-                            }
-                            toastSuccess("Document Deleted", `"${doc.title}" removed from vault.`);
-                            setSelectedEmployee((prev) =>
-                              prev
-                                ? { ...prev, documents: prev.documents.filter((d) => d.id !== doc.id) }
-                                : null
-                            );
-                            fetchData();
-                          }}
+                          onClick={() => setConfirmDeleteDoc({ id: doc.id, title: doc.title })}
                           className="inline-flex items-center gap-1 font-bold text-slate-400 hover:text-red-500 cursor-pointer"
                           title="Delete document"
                         >
@@ -1563,22 +1550,7 @@ export default function HrDashboardPage() {
                   size="xs"
                   variant="danger"
                   leftIcon={<Trash2 className="h-3.5 w-3.5" />}
-                  onClick={async () => {
-                    if (!confirm(`Permanently delete ${selectedEmployee.fullName} (${selectedEmployee.employeeNumber})?`)) {
-                      return;
-                    }
-                    const res = await fetch(`/api/hr/employees?id=${encodeURIComponent(selectedEmployee.id)}`, {
-                      method: "DELETE",
-                    });
-                    if (!res.ok) {
-                      const d = await res.json().catch(() => ({}));
-                      toastError("Delete Failed", d.error || "Could not delete staff record.");
-                      return;
-                    }
-                    toastSuccess("Staff Record Deleted", `${selectedEmployee.fullName} has been removed.`);
-                    setSelectedEmployee(null);
-                    fetchData();
-                  }}
+                  onClick={() => setConfirmDeleteStaff(selectedEmployee)}
                 >
                   Delete Staff Record
                 </Button>
@@ -1761,6 +1733,116 @@ export default function HrDashboardPage() {
             </div>
           )}
         </div>
+      </Modal>
+
+      {/* Confirm Delete HR Document Modal */}
+      <Modal
+        isOpen={Boolean(confirmDeleteDoc)}
+        onClose={() => !isDeletingHrItem && setConfirmDeleteDoc(null)}
+        title="Delete Staff Document?"
+        description="This permanently removes the document from the employee's vault."
+        maxWidth="sm"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={isDeletingHrItem}
+              onClick={() => setConfirmDeleteDoc(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="danger"
+              isLoading={isDeletingHrItem}
+              onClick={async () => {
+                if (!confirmDeleteDoc) return;
+                setIsDeletingHrItem(true);
+                try {
+                  const res = await fetch(`/api/hr/documents?id=${encodeURIComponent(confirmDeleteDoc.id)}`, {
+                    method: "DELETE",
+                  });
+                  if (!res.ok) {
+                    toastError("Delete Failed", "Could not delete document.");
+                    return;
+                  }
+                  toastSuccess("Document Deleted", `"${confirmDeleteDoc.title}" removed from vault.`);
+                  setSelectedEmployee((prev) =>
+                    prev
+                      ? { ...prev, documents: prev.documents.filter((d) => d.id !== confirmDeleteDoc.id) }
+                      : null
+                  );
+                  setConfirmDeleteDoc(null);
+                  fetchData();
+                } finally {
+                  setIsDeletingHrItem(false);
+                }
+              }}
+            >
+              Delete Document
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-xs text-slate-600 dark:text-slate-300">
+          Document: <strong className="text-slate-900 dark:text-white">{confirmDeleteDoc?.title}</strong>
+        </p>
+      </Modal>
+
+      {/* Confirm Delete Staff Record Modal */}
+      <Modal
+        isOpen={Boolean(confirmDeleteStaff)}
+        onClose={() => !isDeletingHrItem && setConfirmDeleteStaff(null)}
+        title="Delete Staff Record?"
+        description="Permanently removes this staff profile and associated HR records."
+        maxWidth="sm"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={isDeletingHrItem}
+              onClick={() => setConfirmDeleteStaff(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="danger"
+              isLoading={isDeletingHrItem}
+              onClick={async () => {
+                if (!confirmDeleteStaff) return;
+                setIsDeletingHrItem(true);
+                try {
+                  const res = await fetch(`/api/hr/employees?id=${encodeURIComponent(confirmDeleteStaff.id)}`, {
+                    method: "DELETE",
+                  });
+                  if (!res.ok) {
+                    const d = await res.json().catch(() => ({}));
+                    toastError("Delete Failed", d.error || "Could not delete staff record.");
+                    return;
+                  }
+                  toastSuccess("Staff Record Deleted", `${confirmDeleteStaff.fullName} has been removed.`);
+                  setConfirmDeleteStaff(null);
+                  setSelectedEmployee(null);
+                  fetchData();
+                } finally {
+                  setIsDeletingHrItem(false);
+                }
+              }}
+            >
+              Delete Staff Record
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-xs text-slate-600 dark:text-slate-300">
+          Staff Member:{" "}
+          <strong className="text-slate-900 dark:text-white">
+            {confirmDeleteStaff?.fullName} ({confirmDeleteStaff?.employeeNumber})
+          </strong>
+        </p>
       </Modal>
     </div>
   );

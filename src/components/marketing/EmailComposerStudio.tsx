@@ -843,47 +843,21 @@ export function compileStudioEmailHtml(
       : "";
 
   const footerHtml = `${signatureImgHtml}${
-    state.showFooter
-      ? `<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin-top:${signatureImgHtml ? "18px" : "28px"};border-top:1px solid ${footerBorderColor};padding-top:22px;border-collapse:collapse;">
-         <tr>
-           <td style="vertical-align:top;text-align:left;padding-bottom:18px;width:72%;">
-             <p style="margin:0;font-size:14px;font-weight:700;color:${footerTextColor};font-family:${fontStack};line-height:1.4;">${replaceVars(
-               state.signOffName
-             )}</p>
-             <p style="margin:3px 0 0 0;font-size:12px;color:${footerMutedColor};font-family:${fontStack};">${replaceVars(
-               state.signOffRole
-             )}</p>
-           </td>
-           <td style="vertical-align:top;text-align:right;padding-bottom:18px;width:28%;min-width:65px;">
-             <img src="${footerLogoUrl}" alt="Dexta Africa" width="70" height="28" style="height:28px;width:auto;max-width:100%;border:0;display:inline-block;outline:none;vertical-align:middle;" />
-           </td>
-         </tr>
+    state.showFooter && (socialLinksHtml || !isPrimaryMode)
+      ? `<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin-top:${signatureImgHtml ? "18px" : "24px"};border-top:1px solid ${footerBorderColor};padding-top:18px;border-collapse:collapse;">
          ${socialLinksHtml}
          ${
            !isPrimaryMode
              ? `<tr>
-           <td colspan="2" style="border-top:1px solid ${footerBorderColor};padding-top:16px;text-align:left;">
-             <p style="margin:0 0 6px 0;font-size:11px;color:${footerMutedColor};line-height:1.5;font-family:${fontStack};">
-               ${state.footerAddress || "Dexta Africa Limited • Victoria Island, Lagos, Nigeria • communications@dextaafrica.com"}
-             </p>
-             <p style="margin:0 0 8px 0;font-size:10px;color:#94a3b8;line-height:1.5;font-family:${fontStack};">
-               This official communication was transmitted via Dexta Africa Enterprise Systems. NDPR &amp; GDPR compliant data processing.
-             </p>
+           <td colspan="2" style="padding-top:10px;text-align:left;">
              <p style="margin:0;font-size:11px;color:${footerMutedColor};font-family:${fontStack};">
-               You received this because you are an authorized contact or registered stakeholder.
-               <a href="${unsubscribeHref}" style="color:#DC2626;text-decoration:underline;margin-left:4px;">Unsubscribe</a>
+               <a href="${unsubscribeHref}" style="color:#DC2626;text-decoration:underline;">Unsubscribe</a>
                <span style="color:#cbd5e1;margin:0 6px;">|</span>
                <a href="https://dextaafrica.com/privacy" style="color:${footerMutedColor};text-decoration:none;">Privacy Policy</a>
              </p>
            </td>
          </tr>`
-             : `<tr>
-           <td colspan="2" style="border-top:1px solid ${footerBorderColor};padding-top:14px;text-align:left;">
-             <p style="margin:0;font-size:11px;color:${footerMutedColor};line-height:1.5;font-family:${fontStack};">
-               ${state.footerAddress || "Dexta Africa Limited • Victoria Island, Lagos, Nigeria"}
-             </p>
-           </td>
-         </tr>`
+             : ""
          }
        </table>`
       : ""
@@ -1271,14 +1245,16 @@ export function EmailComposerStudio({
   };
 
   const parseRawEmailsText = (rawText: string) => {
-    const lines = rawText.split(/[\r\n,;]+/);
+    const lines = rawText.split(/[\r\n;]+/);
     const parsed: Array<{ email: string; fullName?: string }> = [];
     const seen = new Set<string>();
+    const emailRegex = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/;
 
     for (const raw of lines) {
       const line = raw.trim();
       if (!line) continue;
-      // Format: "Full Name <email@example.com>" or "email@example.com"
+
+      // 1. Format: "Full Name <email@example.com>"
       const bracketMatch = line.match(/^(.*?)[<\[]([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})[>\]]$/);
       if (bracketMatch) {
         const name = bracketMatch[1].trim().replace(/^["']|["']$/g, "");
@@ -1289,7 +1265,26 @@ export function EmailComposerStudio({
         }
         continue;
       }
-      const emailMatch = line.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+
+      // 2. CSV / Tab / Comma row: "Full Name, email@example.com" or "email@example.com, Full Name"
+      const cols = line.split(/[,\t]/).map((c) => c.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
+      const emailColIdx = cols.findIndex((c) => emailRegex.test(c));
+      if (emailColIdx !== -1) {
+        const emailMatch = cols[emailColIdx].match(emailRegex);
+        if (emailMatch) {
+          const email = emailMatch[0].toLowerCase();
+          const nameParts = cols.filter((_, idx) => idx !== emailColIdx && !/^(name|full\s*name|email|contact|category|type)$/i.test(_));
+          const candidateName = nameParts.find((p) => !/^\+?\d[\d\s-]{5,}$/.test(p) && p.length > 1);
+          if (!seen.has(email)) {
+            seen.add(email);
+            parsed.push({ email, fullName: candidateName || undefined });
+          }
+          continue;
+        }
+      }
+
+      // 3. Space-separated or plain email fallback
+      const emailMatch = line.match(emailRegex);
       if (emailMatch) {
         const email = emailMatch[0].toLowerCase();
         if (!seen.has(email)) {
@@ -2714,33 +2709,8 @@ async function optimizeImageBeforeUpload(file: File): Promise<File> {
                 </div>
               </div>
 
-              {/* Sign-Off, Footer & Social Channels */}
+              {/* Signature Image & Delivery Mode */}
               <div className="space-y-4 pt-3 border-t border-slate-100 dark:border-white/[0.06]">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      Signature Name / Team
-                    </label>
-                    <input
-                      type="text"
-                      value={state.signOffName}
-                      onChange={(e) => updateField("signOffName", e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/50 dark:bg-[#171821] px-3 py-2 text-xs font-bold text-slate-900 dark:text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      Signature Title / Department
-                    </label>
-                    <input
-                      type="text"
-                      value={state.signOffRole}
-                      onChange={(e) => updateField("signOffRole", e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/50 dark:bg-[#171821] px-3 py-2 text-xs text-slate-900 dark:text-white"
-                    />
-                  </div>
-                </div>
-
                 {/* Uploadable Email Signature Image */}
                 <div className="rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/60 dark:bg-white/[0.02] p-3.5 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2807,19 +2777,6 @@ async function optimizeImageBeforeUpload(file: File): Promise<File> {
                       />
                     </div>
                   )}
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Corporate Footer Address & Legal Info
-                  </label>
-                  <input
-                    type="text"
-                    value={state.footerAddress}
-                    onChange={(e) => updateField("footerAddress", e.target.value)}
-                    placeholder="Dexta Africa Limited • Victoria Island, Lagos, Nigeria"
-                    className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/50 dark:bg-[#171821] px-3 py-2 text-xs text-slate-900 dark:text-white"
-                  />
                 </div>
 
                 {/* Inbox Placement Mode */}
@@ -4042,9 +3999,7 @@ async function optimizeImageBeforeUpload(file: File): Promise<File> {
                         state.highlightDetails
                       )}\n\n`
                     : ""
-                }${state.showCta && state.ctaLabel ? `${state.ctaLabel}: ${state.ctaUrl}\n\n` : ""}${
-                  state.showFooter ? `${state.signOffName}\n${state.signOffRole}` : ""
-                }`}
+                }${state.showCta && state.ctaLabel ? `${state.ctaLabel}: ${state.ctaUrl}` : ""}`}
               </div>
             ) : previewTab === "html_code" ? (
               <div className="space-y-3">
@@ -4468,110 +4423,70 @@ async function optimizeImageBeforeUpload(file: File): Promise<File> {
                     </div>
                   )}
 
-                  {/* Editable Sign-off Footer & Social Channels */}
-                  {state.showFooter && (
-                    <div className="pt-6 mt-6 border-t border-slate-100 dark:border-white/10 text-left space-y-4">
-                      <div className="flex items-start justify-between gap-4">
-                        <div className="space-y-1 flex-1 min-w-0">
-                          <input
-                            type="text"
-                            value={state.signOffName}
-                            onChange={(e) => updateField("signOffName", e.target.value)}
-                            className="block w-full bg-transparent text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-red-500/30 rounded px-1 -ml-1 transition-all"
-                            placeholder="Sign-off Name / Team"
-                            title="Click to edit Sign-off Name"
-                          />
-                          <input
-                            type="text"
-                            value={state.signOffRole}
-                            onChange={(e) => updateField("signOffRole", e.target.value)}
-                            className="block w-full bg-transparent text-xs text-slate-500 dark:text-slate-400 focus:outline-none focus:ring-1 focus:ring-red-500/30 rounded px-1 -ml-1 transition-all"
-                            placeholder="Sign-off Role / Organization"
-                            title="Click to edit Sign-off Role"
-                          />
+                  {/* Social Channels (when enabled) */}
+                  {state.showFooter && state.showSocialLinks !== false && (
+                    <div className="pt-5 mt-5 border-t border-slate-100 dark:border-white/10 text-left">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                          Connect:
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {state.socialLinks?.linkedin && (
+                            <a
+                              href={state.socialLinks.linkedin}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="h-6 w-6 rounded-full bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 flex items-center justify-center p-1 transition-colors"
+                              title="LinkedIn"
+                            >
+                              <img src="/images/social/linkedin.png" alt="LinkedIn" className="h-4 w-4 object-contain" />
+                            </a>
+                          )}
+                          {state.socialLinks?.twitter && (
+                            <a
+                              href={state.socialLinks.twitter}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="h-6 w-6 rounded-full bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 flex items-center justify-center p-1 transition-colors"
+                              title="Twitter / X"
+                            >
+                              <img src="/images/social/twitter.png" alt="X" className="h-4 w-4 object-contain" />
+                            </a>
+                          )}
+                          {state.socialLinks?.instagram && (
+                            <a
+                              href={state.socialLinks.instagram}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="h-6 w-6 rounded-full bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 flex items-center justify-center p-1 transition-colors"
+                              title="Instagram"
+                            >
+                              <img src="/images/social/instagram.png" alt="Instagram" className="h-4 w-4 object-contain" />
+                            </a>
+                          )}
+                          {state.socialLinks?.facebook && (
+                            <a
+                              href={state.socialLinks.facebook}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="h-6 w-6 rounded-full bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 flex items-center justify-center p-1 transition-colors"
+                              title="Facebook"
+                            >
+                              <img src="/images/social/facebook.png" alt="Facebook" className="h-4 w-4 object-contain" />
+                            </a>
+                          )}
+                          {state.socialLinks?.website && (
+                            <a
+                              href={state.socialLinks.website}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="h-6 w-6 rounded-full bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 flex items-center justify-center p-1 transition-colors"
+                              title="Website"
+                            >
+                              <img src="/images/social/website.png" alt="Website" className="h-4 w-4 object-contain" />
+                            </a>
+                          )}
                         </div>
-                        <img
-                          src={
-                            state.brandLogoUrl && !state.brandLogoUrl.includes("dexta")
-                              ? state.brandLogoUrl
-                              : isCardDark
-                              ? "/images/dexta-logo-light.png"
-                              : "/images/dexta-logo-dark.png"
-                          }
-                          alt="Dexta Africa"
-                          className="h-6 w-auto shrink-0 opacity-80"
-                        />
-                      </div>
-
-                      {/* Live Social Channels Bar */}
-                      {state.showSocialLinks !== false && (
-                        <div className="pt-3 border-t border-slate-100 dark:border-white/[0.06] flex items-center gap-2">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                            Connect:
-                          </span>
-                          <div className="flex items-center gap-1.5">
-                            {state.socialLinks?.linkedin && (
-                              <a
-                                href={state.socialLinks.linkedin}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="h-6 w-6 rounded-full bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 flex items-center justify-center p-1 transition-colors"
-                                title="LinkedIn"
-                              >
-                                <img src="/images/social/linkedin.png" alt="LinkedIn" className="h-4 w-4 object-contain" />
-                              </a>
-                            )}
-                            {state.socialLinks?.twitter && (
-                              <a
-                                href={state.socialLinks.twitter}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="h-6 w-6 rounded-full bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 flex items-center justify-center p-1 transition-colors"
-                                title="Twitter / X"
-                              >
-                                <img src="/images/social/twitter.png" alt="X" className="h-4 w-4 object-contain" />
-                              </a>
-                            )}
-                            {state.socialLinks?.instagram && (
-                              <a
-                                href={state.socialLinks.instagram}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="h-6 w-6 rounded-full bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 flex items-center justify-center p-1 transition-colors"
-                                title="Instagram"
-                              >
-                                <img src="/images/social/instagram.png" alt="Instagram" className="h-4 w-4 object-contain" />
-                              </a>
-                            )}
-                            {state.socialLinks?.facebook && (
-                              <a
-                                href={state.socialLinks.facebook}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="h-6 w-6 rounded-full bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 flex items-center justify-center p-1 transition-colors"
-                                title="Facebook"
-                              >
-                                <img src="/images/social/facebook.png" alt="Facebook" className="h-4 w-4 object-contain" />
-                              </a>
-                            )}
-                            {state.socialLinks?.website && (
-                              <a
-                                href={state.socialLinks.website}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="h-6 w-6 rounded-full bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 flex items-center justify-center p-1 transition-colors"
-                                title="Website"
-                              >
-                                <img src="/images/social/website.png" alt="Website" className="h-4 w-4 object-contain" />
-                              </a>
-                            )}
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Footer Address */}
-                      <div className="pt-1 text-[11px] text-slate-400 dark:text-slate-500 leading-relaxed">
-                        <p>{state.footerAddress || "Dexta Africa Limited • Victoria Island, Lagos, Nigeria"}</p>
                       </div>
                     </div>
                   )}

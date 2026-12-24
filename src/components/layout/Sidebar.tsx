@@ -77,12 +77,12 @@ const OPERATIONS_NAV: NavSection[] = [
   {
     label: "Operations Desk",
     items: [
-      { title: "GM Operational Command", href: "/dashboard/gm", icon: Compass, badge: "GM" },
+      { title: "GM Operational Command", href: "/dashboard/gm", icon: Compass },
       { title: "Operations Dashboard", href: "/dashboard", tabId: "operations", icon: LayoutDashboard },
-      { title: "Visitor Management", href: "/visitors", icon: UserCheck, badge: "Live" },
-      { title: "Internal Messages", href: "/messages", icon: MessageSquare, badge: "Comms" },
-      { title: "Dexta Clan Academy", href: "/clan", icon: GraduationCap, badge: "Cohorts" },
-      { title: "Certificate Studio", href: "/certificates", icon: Award, badge: "Bulk" },
+      { title: "Visitor Management", href: "/visitors", icon: UserCheck },
+      { title: "Internal Messages", href: "/messages", icon: MessageSquare },
+      { title: "Dexta Clan Academy", href: "/clan", icon: GraduationCap },
+      { title: "Certificate Studio", href: "/certificates", icon: Award },
       { title: "Projects & Milestones", href: "/projects", icon: Building2 },
       { title: "Legal & Compliance", href: "/legal", icon: ShieldCheck },
       { title: "Reports & Dossiers", href: "/reports", icon: FileText },
@@ -97,8 +97,8 @@ const SYSTEMS_NAV: NavSection[] = [
     label: "Main",
     items: [
       { title: "Dashboard", href: "/dashboard?tab=systems", tabId: "systems", icon: LayoutDashboard },
-      { title: "Access & Team Onboarding", href: "/access-keys", icon: KeyRound, badge: "SaaS" },
-      { title: "Visitor Management", href: "/visitors", icon: UserCheck, badge: "Live" },
+      { title: "Access & Team Onboarding", href: "/access-keys", icon: KeyRound },
+      { title: "Visitor Management", href: "/visitors", icon: UserCheck },
       { title: "Team Members", href: "/users", icon: Users },
       { title: "Document Storage", href: "/storage", icon: HardDrive },
       { title: "Clearances & Approvals", href: "/dashboard?tab=approvals", tabId: "approvals", icon: CheckCircle2 },
@@ -108,8 +108,8 @@ const SYSTEMS_NAV: NavSection[] = [
   {
     label: "Email & Broadcasts",
     items: [
-      { title: "Dexta Clan Academy", href: "/clan", icon: GraduationCap, badge: "Cohorts" },
-      { title: "Certificate Studio", href: "/certificates", icon: Award, badge: "Bulk" },
+      { title: "Dexta Clan Academy", href: "/clan", icon: GraduationCap },
+      { title: "Certificate Studio", href: "/certificates", icon: Award },
       { title: "Registration & Forms", href: "/forms", icon: Link2 },
       { title: "Email Campaigns", href: "/marketing/campaigns", icon: Send },
       { title: "Audience & Contacts", href: "/marketing/audience", icon: Users },
@@ -128,8 +128,8 @@ const SYSTEMS_NAV: NavSection[] = [
     label: "Settings & Records",
     items: [
       { title: "Security Policies", href: "/it", icon: ShieldCheck },
-      { title: "2-Stage Production Approvals", href: "/it?tab=production", icon: Cpu, badge: "2-Level" },
-      { title: "Dashboard Provisioning", href: "/it?tab=dashboards", icon: Sliders, badge: "Signatures" },
+      { title: "Production Approvals", href: "/it?tab=production", icon: Cpu },
+      { title: "Dashboard Provisioning", href: "/it?tab=dashboards", icon: Sliders },
       { title: "Activity Logs", href: "/audit-logs", icon: FileText },
     ],
   },

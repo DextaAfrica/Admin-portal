@@ -23,6 +23,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { PageHero } from "@/components/ui/PageHero";
 import { Badge } from "@/components/ui/Badge";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
@@ -506,50 +507,39 @@ export default function CareersPage() {
   return (
     <div className="space-y-6 pb-12 animate-fade-in">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/80 dark:border-white/10 pb-5">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Careers &amp; Talent Acquisition
-            </h1>
-            <Badge
-              variant="outline"
-              className="font-mono text-xs text-[#ED2618] border-red-200 dark:border-red-500/30 bg-red-50/50 dark:bg-red-500/10"
-            >
-              HR &bull; IT Governance Flow
-            </Badge>
-          </div>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Create and manage open positions, track applicants, and publish roles to the Dexta Africa careers page.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2.5">
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => fetchCareers()}
-            leftIcon={
-              <RefreshCw
-                className={isLoading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
-              />
-            }
-          >
-            Refresh
-          </Button>
-
-          {isHrStaff && (
+      <PageHero
+        badge="Careers & Hiring"
+        badgeIcon={<Briefcase className="h-3.5 w-3.5" />}
+        title="Careers & Talent Acquisition"
+        description="Create and manage open positions, track applicants, and publish roles to the Dexta Africa careers page."
+        actions={
+          <>
             <Button
               size="sm"
-              variant="primary"
-              onClick={openCreateModal}
-              leftIcon={<Plus className="h-4 w-4" />}
+              variant="secondary"
+              onClick={() => fetchCareers()}
+              leftIcon={
+                <RefreshCw
+                  className={isLoading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
+                />
+              }
             >
-              + Post Job Opening
+              Refresh
             </Button>
-          )}
-        </div>
-      </div>
+
+            {isHrStaff && (
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={openCreateModal}
+                leftIcon={<Plus className="h-4 w-4" />}
+              >
+                Post Job Opening
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {/* Simple Role Status Strip */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] px-4 py-3 text-xs shadow-xs">
