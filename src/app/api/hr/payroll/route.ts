@@ -502,6 +502,7 @@ export async function PATCH(req: NextRequest) {
         type: "APPROVAL_GRANTED",
         link: "/hr?tab=payroll",
       });
+    }
     let emailSummary: { sentCount: number; failedCount: number; total: number } | undefined;
     if (action === "finance_mark_paid") {
       let sentCount = 0;

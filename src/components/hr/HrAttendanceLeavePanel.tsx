@@ -123,7 +123,14 @@ export function HrAttendanceLeavePanel({
       toastError("Error", data.error || "Failed to process leave action.");
       return;
     }
-    toastSuccess("Leave Updated", `Action ${action.replace(/_/g, " ")} completed.`);
+    if (data.queuedForHrApproval) {
+      toastSuccess(
+        "Queued for HR Manager",
+        "Your action has been sent to the HR Manager Approval Queue before concluding."
+      );
+    } else {
+      toastSuccess("Leave Updated", `Action ${action.replace(/_/g, " ")} completed.`);
+    }
     loadData();
     onRefreshOverview();
   };
@@ -283,6 +290,95 @@ export function HrAttendanceLeavePanel({
               </button>
             </div>
           </div>
+
+          {/* Inline Staff Leave Application Form Editor (Sections A–D) */}
+          <form
+            onSubmit={handleSubmitLeave}
+            className="rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.02] p-4 space-y-3"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 dark:border-white/10 pb-2.5">
+              <div>
+                <h4 className="text-xs font-extrabold uppercase tracking-wider text-red-600">
+                  Employee Leave Application Form (Sections A–D)
+                </h4>
+                <p className="text-[11px] text-slate-500">
+                  Fill directly below — routes to Relief Officer → Line Manager → HR Manager → Accounts Payroll Sync.
+                </p>
+              </div>
+              <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                Working Days: <strong className="text-red-600">{computedDays}</strong>
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              <select
+                value={leaveForm.leaveType}
+                onChange={(e) => setLeaveForm((p) => ({ ...p, leaveType: e.target.value }))}
+                className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
+              >
+                <option value="ANNUAL">Annual Leave</option>
+                <option value="SICK">Sick Leave</option>
+                <option value="CASUAL">Casual Leave</option>
+                <option value="MATERNITY">Maternity Leave</option>
+                <option value="PATERNITY">Paternity Leave</option>
+                <option value="STUDY">Study / Exam Leave</option>
+                <option value="COMPASSIONATE">Compassionate</option>
+                <option value="UNPAID">Unpaid Leave (÷ 22)</option>
+              </select>
+              <input
+                type="date"
+                required
+                value={leaveForm.startDate}
+                onChange={(e) => setLeaveForm((p) => ({ ...p, startDate: e.target.value }))}
+                className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
+              />
+              <input
+                type="date"
+                required
+                value={leaveForm.endDate}
+                onChange={(e) => setLeaveForm((p) => ({ ...p, endDate: e.target.value }))}
+                className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
+              />
+              <input
+                type="text"
+                placeholder="Relief Officer Name"
+                value={leaveForm.reliefOfficerName}
+                onChange={(e) => setLeaveForm((p) => ({ ...p, reliefOfficerName: e.target.value }))}
+                className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <input
+                type="text"
+                required
+                placeholder="Section C: Reason for leave..."
+                value={leaveForm.reason}
+                onChange={(e) => setLeaveForm((p) => ({ ...p, reason: e.target.value }))}
+                className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
+              />
+              <input
+                type="text"
+                placeholder="Contact Phone / Address While Away"
+                value={leaveForm.contactWhileAway}
+                onChange={(e) => setLeaveForm((p) => ({ ...p, contactWhileAway: e.target.value }))}
+                className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
+              />
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder="Section D: Handover notes..."
+                  value={leaveForm.handoverNotes}
+                  onChange={(e) => setLeaveForm((p) => ({ ...p, handoverNotes: e.target.value }))}
+                  className="flex-1 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
+                />
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-[#ED2618] text-white font-bold hover:bg-red-700 shrink-0 cursor-pointer"
+                >
+                  Submit
+                </button>
+              </div>
+            </div>
+          </form>
 
           <div className="space-y-3">
             {(leaveView === "calendar"

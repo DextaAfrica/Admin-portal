@@ -44,6 +44,7 @@ import { HrSelfServicePanel } from "@/components/hr/HrSelfServicePanel";
 import { HrRecruitmentPanel } from "@/components/hr/HrRecruitmentPanel";
 import { HrAttendanceLeavePanel } from "@/components/hr/HrAttendanceLeavePanel";
 import { HrFormsHub } from "@/components/hr/HrFormsHub";
+import { HrApprovalsQueuePanel } from "@/components/hr/HrApprovalsQueuePanel";
 import { HrPayrollCompliancePanel } from "@/components/hr/HrPayrollCompliancePanel";
 import { HrPerformanceRelationsPanel } from "@/components/hr/HrPerformanceRelationsPanel";
 import { HrReportsPanel } from "@/components/hr/HrReportsPanel";
@@ -123,6 +124,7 @@ export default function HrDashboardPage() {
     | "performance_relations"
     | "documents"
     | "forms"
+    | "approvals"
     | "reports"
   >("overview");
   const [hrScope, setHrScope] = React.useState<any>(null);
@@ -553,7 +555,7 @@ export default function HrDashboardPage() {
           </>
         )}
 
-        {(hrScope?.canRunPayroll || hrScope?.isManagement || hrScope?.isFinance) && (
+        {(hrScope?.canRunPayroll || hrScope?.isHr || hrScope?.isManagement || hrScope?.isFinance || hrScope?.isSuperAdmin) && (
           <button
             type="button"
             onClick={() => setActiveTab("payroll_compliance")}
@@ -564,7 +566,22 @@ export default function HrDashboardPage() {
             }`}
           >
             <Banknote className="h-3.5 w-3.5" />
-            <span>Payroll</span>
+            <span>Payroll Worksheet</span>
+          </button>
+        )}
+
+        {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isSuperAdmin) && (
+          <button
+            type="button"
+            onClick={() => setActiveTab("approvals")}
+            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
+              activeTab === "approvals"
+                ? "bg-[#ED2618] text-white shadow-sm"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
+            }`}
+          >
+            <Shield className="h-3.5 w-3.5" />
+            <span>{hrScope?.isHrAssistant ? "My Queued Requests" : "HR Approvals"}</span>
           </button>
         )}
 
@@ -613,6 +630,22 @@ export default function HrDashboardPage() {
           </button>
         )}
       </div>
+
+      {/* HR ASSISTANT GOVERNANCE NOTICE */}
+      {hrScope?.isHrAssistant && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/80 dark:bg-amber-500/10 dark:border-amber-500/20 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200">
+          <span>
+            <strong>HR Assistant Desk:</strong> Any staff onboarding, profile edits, leave approvals, payroll submissions, or form reviews you initiate are automatically routed to the <strong>HR Manager Approval Queue</strong> before concluding.
+          </span>
+          <button
+            type="button"
+            onClick={() => setActiveTab("approvals")}
+            className="self-start sm:self-center px-3 py-1 rounded-lg bg-amber-600 text-white font-bold text-[11px] hover:bg-amber-700 shrink-0 cursor-pointer"
+          >
+            View My Queue
+          </button>
+        </div>
+      )}
 
       {/* OVERVIEW HOME TAB (LeadStack-style Simple Action Hub) */}
       {activeTab === "overview" && (
@@ -1023,6 +1056,11 @@ export default function HrDashboardPage() {
 
       {/* DIGITAL HR FORMS HUB */}
       {activeTab === "forms" && <HrFormsHub scope={hrScope} employees={employees} />}
+
+      {/* HR MANAGER APPROVALS & HR ASSISTANT QUEUE */}
+      {activeTab === "approvals" && (
+        <HrApprovalsQueuePanel scope={hrScope} onRefreshOverview={fetchData} />
+      )}
 
       {/* TAB 1: STAFF DIRECTORY */}
       {activeTab === "directory" && (

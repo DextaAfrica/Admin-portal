@@ -5,6 +5,7 @@ import { logAuditEvent } from "@/lib/auth/audit";
 import { CreateHrEmployeeSchema, formatZodError } from "@/lib/validation/schemas";
 import { backendApi } from "@/lib/backend-api";
 import { dispatchHrDepartmentNotifications } from "@/lib/hr/notifications";
+import { resolveHrScope } from "@/lib/hr/access";
 
 export const dynamic = "force-dynamic";
 
@@ -158,6 +159,7 @@ export async function POST(req: NextRequest) {
       notes,
     };
 
+    const scope = resolveHrScope(user);
     if (scope.isHrAssistant) {
       const approvalRequest = await db.hrApprovalRequest.create({
         data: {
