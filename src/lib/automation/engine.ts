@@ -164,6 +164,14 @@ export async function triggerApprovalCreatedWorkflow(approval: {
         lastTriggeredAt: new Date(),
       },
     });
+
+    await db.workflowAutomationRule.updateMany({
+      where: { triggerEvent: "APPROVAL_CREATED", isEnabled: true },
+      data: {
+        executionCount: { increment: 1 },
+        lastTriggeredAt: new Date(),
+      },
+    });
   } catch (err) {
     console.error("[Automation Engine] Error in triggerApprovalCreatedWorkflow:", err);
   }
@@ -324,9 +332,12 @@ export async function triggerApprovalDecidedWorkflow(approval: {
       },
     });
 
-    // Update automation rules counter
+    // Update matching enabled automation rules counter
     await db.workflowAutomationRule.updateMany({
-      where: { triggerEvent: "APPROVAL_GRANTED" },
+      where: {
+        triggerEvent: isApproved ? "APPROVAL_GRANTED" : "APPROVAL_REJECTED",
+        isEnabled: true,
+      },
       data: {
         executionCount: { increment: 1 },
         lastTriggeredAt: new Date(),

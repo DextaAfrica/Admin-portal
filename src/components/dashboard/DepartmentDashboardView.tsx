@@ -48,6 +48,12 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { StatCard } from "@/components/ui/Card";
+import {
+  WeeklyActivityChart,
+  DonutBreakdownChart,
+  TreasuryCashflowBarChart,
+} from "@/components/dashboard/DashboardCharts";
+import { AutomationsPanel } from "@/components/dashboard/AutomationsPanel";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { TelemetryChart } from "@/components/ui/TelemetryChart";
@@ -161,9 +167,9 @@ export function DepartmentDashboardView({
 }: DepartmentDashboardViewProps) {
   const { success: toastSuccess, error: toastError } = useToast();
 
-  // Tab State: Overview (default), Systems IT, Operations, Approvals, Treasury, Communications, Personal Hub
+  // Tab State: Overview (default), Systems IT, Operations, Approvals, Treasury, Communications, Personal Hub, Automations
   const [activeTab, setActiveTab] = React.useState<
-    "overview" | "systems" | "operations" | "approvals" | "treasury" | "communications" | "personal"
+    "overview" | "systems" | "operations" | "approvals" | "treasury" | "communications" | "personal" | "automations"
   >(initialTab || "operations");
 
   // Platform State: systems (admin.), operations (ops.), executive (root/CEO), finance, hr
@@ -216,20 +222,26 @@ export function DepartmentDashboardView({
     ? "Operational Review & Requisition Processing Authority"
     : "Staff Task Execution & Requisition Submission Authority";
 
-  // Sanitize and normalize display job title (eliminates inappropriate developer tags for business roles)
+  // Sanitize and normalize display job title (eliminates inappropriate developer/ops tags for IT & Executive roles)
   const userJobTitle = React.useMemo(() => {
     const raw = (currentUser.jobTitle || "").trim();
-    if (!raw || raw.toLowerCase().includes("dev") || raw.toLowerCase().includes("developer")) {
-      return currentUser.department?.toUpperCase() === "EXECUTIVE"
-        ? "Executive Director"
-        : currentUser.department?.toUpperCase() === "FINANCE"
-        ? "Finance Lead"
-        : currentUser.department?.toUpperCase() === "HR"
-        ? "People & Culture Lead"
-        : "Operations Manager";
+    const dept = (currentUser.department || "").toUpperCase();
+    const role = (currentUser.role || "").toUpperCase();
+    const isInvalidForDept =
+      !raw ||
+      raw.toLowerCase().includes("dev") ||
+      raw.toLowerCase().includes("developer") ||
+      (dept === "IT" && raw.toLowerCase() === "operations manager");
+
+    if (isInvalidForDept) {
+      if (dept === "EXECUTIVE") return "Executive Director";
+      if (dept === "IT") return role === "SUPER_ADMIN" ? "IT Super Administrator" : "IT Systems Administrator";
+      if (dept === "FINANCE") return "Finance Lead";
+      if (dept === "HR") return "People & Culture Lead";
+      return "Operations Manager";
     }
     return raw;
-  }, [currentUser.jobTitle, currentUser.department]);
+  }, [currentUser.jobTitle, currentUser.department, currentUser.role]);
 
   // First name extraction for friendly personal greeting
   const userFirstName = React.useMemo(() => {
@@ -290,7 +302,8 @@ export function DepartmentDashboardView({
         tabParam === "treasury" ||
         tabParam === "communications" ||
         tabParam === "overview" ||
-        tabParam === "personal"
+        tabParam === "personal" ||
+        tabParam === "automations"
       ) {
         setActiveTab(tabParam as any);
       } else if (tabParam === "dispatch") {
@@ -319,7 +332,8 @@ export function DepartmentDashboardView({
         tab === "treasury" ||
         tab === "communications" ||
         tab === "overview" ||
-        tab === "personal"
+        tab === "personal" ||
+        tab === "automations"
       ) {
         setActiveTab(tab);
       } else if (tab === "dispatch") {
@@ -687,53 +701,36 @@ export function DepartmentDashboardView({
   };
 
   return (
-    <div className="space-y-6 animate-fade-in w-full max-w-7xl mx-auto">
+    <div className="space-y-6 animate-fade-in w-full">
       {/* ===================================================================== */}
-      {/* 1. MASTER UNIFIED EXECUTIVE HEADER (ZERO STACKED DUPLICATES) */}
+      {/* 1. MASTER UNIFIED EXECUTIVE HERO BANNER */}
       {/* ===================================================================== */}
-      <div className="rounded-3xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] p-6 sm:p-8 shadow-sm">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+      <div className="relative overflow-hidden rounded-3xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] p-5 sm:p-7 lg:p-8 shadow-sm">
+        <div className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-[#ED2618]/[0.06] blur-3xl" />
+        <div className="relative flex flex-col xl:flex-row xl:items-center justify-between gap-6">
           {/* Greeting & Identity */}
-          <div className="space-y-2.5">
-            {platform === "operations" ? (
-              <div className="flex items-center gap-2">
-                <span className="flex h-2 w-2 rounded-full bg-[#ED2618] animate-pulse" />
-                <span className="text-xs font-bold uppercase tracking-wider text-[#ED2618]">
-                  Operations Workspace
-                </span>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="flex h-2 w-2 rounded-full bg-[#ED2618] animate-pulse" />
-                <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#ED2618]">
-                  {platform === "systems"
-                    ? "admin.dextafrica.org • Systems IT Administration"
-                    : platform === "finance"
-                    ? "dextaafrica.org • Treasury & Financial Accounts Desk"
-                    : platform === "hr"
-                    ? "dextaafrica.org • People & Culture Desk"
-                    : "dextaafrica.org • Executive Leadership Suite"}
-                </span>
-                <span className="text-slate-300 dark:text-white/20">&bull;</span>
-                <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider">
-                  {platform === "systems"
-                    ? `SYSTEMS & IT • ${currentUser.role || "ADMIN"}`
-                    : platform === "finance"
-                    ? `FINANCE & ACCOUNTS • ${currentUser.role || "ADMIN"}`
-                    : platform === "hr"
-                    ? `PEOPLE & HR • ${currentUser.role || "ADMIN"}`
-                    : `${currentUser.department || "EXECUTIVE"} • ${currentUser.role || "ADMIN"}`}
-                </span>
-                <span className="text-slate-300 dark:text-white/20">&bull;</span>
-                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300 uppercase tracking-wider border border-amber-500/25">
-                  {seniorityBadgeLabel}
-                </span>
-              </div>
-            )}
+          <div className="space-y-3 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#ED2618]/10 border border-[#ED2618]/20 text-[11px] font-semibold text-[#ED2618]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#ED2618] animate-pulse" />
+                {platform === "systems"
+                  ? "Systems IT Command"
+                  : platform === "finance"
+                  ? "Treasury & Accounts"
+                  : platform === "hr"
+                  ? "People & Culture"
+                  : platform === "operations"
+                  ? "Operations Workspace"
+                  : "Executive Leadership"}
+              </span>
+              <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-slate-100 dark:bg-white/[0.06] text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                {seniorityBadgeLabel}
+              </span>
+            </div>
 
             <h1
               suppressHydrationWarning
-              className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white"
+              className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white"
             >
               {greeting}, <span className="text-[#ED2618]">{userFirstName}</span>
             </h1>
@@ -750,12 +747,12 @@ export function DepartmentDashboardView({
                 : "Executive leadership workspace governing enterprise infrastructure, capital investments, and operations."}
             </p>
 
-            <div className="flex items-center gap-2 pt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              <span className="font-semibold text-slate-700 dark:text-slate-300">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              <span className="font-semibold text-slate-700 dark:text-slate-200">
                 {userJobTitle}
               </span>
               <span className="text-slate-300 dark:text-white/20">&bull;</span>
-              <span className="font-mono text-slate-400">{currentUser.email}</span>
+              <span className="font-mono text-slate-400 break-all sm:break-normal">{currentUser.email}</span>
             </div>
           </div>
 
@@ -789,35 +786,19 @@ export function DepartmentDashboardView({
             ) : platform === "systems" ? (
               <>
                 <Link
-                  href="/marketing/audience"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#ED2618] hover:bg-[#d01f12] text-white px-3.5 py-2 text-xs font-bold transition-all shadow-sm"
+                  href="/access-keys"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#ED2618] hover:bg-[#d01f12] text-white px-4 py-2 text-xs font-bold transition-all shadow-sm"
                 >
                   <UserPlus className="h-4 w-4" />
-                  <span>+ Collect Contact</span>
+                  <span>Provision Account</span>
                 </Link>
 
                 <Link
-                  href="/marketing/campaigns"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#ED2618] hover:text-[#ED2618] transition-all"
+                  href="/it"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#ED2618] hover:text-[#ED2618] transition-all"
                 >
-                  <Send className="h-4 w-4 text-[#ED2618]" />
-                  <span>Email Campaigns</span>
-                </Link>
-
-                <Link
-                  href="/content"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#ED2618] hover:text-[#ED2618] transition-all"
-                >
-                  <Globe className="h-4 w-4 text-purple-500" />
-                  <span>Website Content</span>
-                </Link>
-
-                <Link
-                  href="/users"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#ED2618] hover:text-[#ED2618] transition-all"
-                >
-                  <Users className="h-4 w-4" />
-                  <span>Team Accounts</span>
+                  <ShieldCheck className="h-4 w-4 text-[#ED2618]" />
+                  <span>Security Settings</span>
                 </Link>
               </>
             ) : platform === "finance" ? (
@@ -920,21 +901,22 @@ export function DepartmentDashboardView({
             )}
           </div>
         </div>
+      </div>
 
-        {/* Clean, Modern Navigation Tabs (Subdomain Context Aware) */}
-        <div className="flex items-center gap-2 pt-6 mt-6 border-t border-slate-100 dark:border-white/[0.06] overflow-x-auto no-scrollbar">
+      {/* Modern Segmented Navigation Bar (Wrap-Safe, Zero Horizontal Slider) */}
+      <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl bg-slate-100/90 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/[0.08]">
           {/* Executive Overview (Executive only) */}
           {platform === "executive" && (
             <button
               type="button"
               onClick={() => setActiveTab("overview")}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                 activeTab === "overview"
-                  ? "bg-slate-900 text-white dark:bg-white dark:text-slate-950 shadow-sm"
-                  : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
+                  ? "bg-white dark:bg-[#151923] text-slate-900 dark:text-white shadow-sm ring-1 ring-slate-200/80 dark:ring-white/10"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/[0.04]"
               }`}
             >
-              <Crown className="h-3.5 w-3.5" />
+              <Crown className="h-3.5 w-3.5 text-[#ED2618]" />
               <span>Executive Overview</span>
             </button>
           )}
@@ -944,13 +926,13 @@ export function DepartmentDashboardView({
             <button
               type="button"
               onClick={() => setActiveTab("systems")}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                 activeTab === "systems"
-                  ? "bg-[#ED2618] text-white shadow-sm"
-                  : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
+                  ? "bg-white dark:bg-[#151923] text-slate-900 dark:text-white shadow-sm ring-1 ring-slate-200/80 dark:ring-white/10"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/[0.04]"
               }`}
             >
-              <ShieldCheck className="h-3.5 w-3.5" />
+              <ShieldCheck className="h-3.5 w-3.5 text-[#ED2618]" />
               <span>System Overview</span>
             </button>
           )}
@@ -960,13 +942,13 @@ export function DepartmentDashboardView({
             <button
               type="button"
               onClick={() => setActiveTab("operations")}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                 activeTab === "operations"
-                  ? "bg-[#ED2618] text-white shadow-sm"
-                  : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
+                  ? "bg-white dark:bg-[#151923] text-slate-900 dark:text-white shadow-sm ring-1 ring-slate-200/80 dark:ring-white/10"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/[0.04]"
               }`}
             >
-              <Building2 className="h-3.5 w-3.5" />
+              <Building2 className="h-3.5 w-3.5 text-[#ED2618]" />
               <span>Site Operations</span>
             </button>
           )}
@@ -976,13 +958,13 @@ export function DepartmentDashboardView({
             <button
               type="button"
               onClick={() => setActiveTab("treasury")}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                 activeTab === "treasury"
-                  ? "bg-[#ED2618] text-white shadow-sm"
-                  : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
+                  ? "bg-white dark:bg-[#151923] text-slate-900 dark:text-white shadow-sm ring-1 ring-slate-200/80 dark:ring-white/10"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/[0.04]"
               }`}
             >
-              <Banknote className="h-3.5 w-3.5" />
+              <Banknote className="h-3.5 w-3.5 text-[#ED2618]" />
               <span>Treasury &amp; Ledger</span>
             </button>
           )}
@@ -991,16 +973,16 @@ export function DepartmentDashboardView({
           <button
             type="button"
             onClick={() => setActiveTab("approvals")}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
               activeTab === "approvals"
-                ? "bg-[#ED2618] text-white shadow-sm"
-                : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
+                ? "bg-white dark:bg-[#151923] text-slate-900 dark:text-white shadow-sm ring-1 ring-slate-200/80 dark:ring-white/10"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/[0.04]"
             }`}
           >
-            <CheckCircle2 className="h-3.5 w-3.5" />
+            <CheckCircle2 className="h-3.5 w-3.5 text-[#ED2618]" />
             <span>Clearances &amp; Approvals</span>
             {pendingApprovalsCount > 0 && (
-              <span className="h-4 min-w-[16px] px-1 rounded-full bg-red-500/20 text-[#ED2618] dark:bg-white/20 dark:text-white text-[10px] font-black flex items-center justify-center">
+              <span className="h-4 min-w-[18px] px-1.5 rounded-full bg-[#ED2618] text-white text-[10px] font-bold flex items-center justify-center">
                 {pendingApprovalsCount}
               </span>
             )}
@@ -1011,13 +993,13 @@ export function DepartmentDashboardView({
             <button
               type="button"
               onClick={() => setActiveTab("communications")}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                 activeTab === "communications"
-                  ? "bg-[#ED2618] text-white shadow-sm"
-                  : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
+                  ? "bg-white dark:bg-[#151923] text-slate-900 dark:text-white shadow-sm ring-1 ring-slate-200/80 dark:ring-white/10"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/[0.04]"
               }`}
             >
-              <Mail className="h-3.5 w-3.5" />
+              <Mail className="h-3.5 w-3.5 text-[#ED2618]" />
               <span>Email &amp; Broadcasts</span>
             </button>
           )}
@@ -1027,33 +1009,53 @@ export function DepartmentDashboardView({
             <button
               type="button"
               onClick={() => setActiveTab("personal")}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                 activeTab === "personal"
-                  ? "bg-[#ED2618] text-white shadow-sm"
-                  : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
+                  ? "bg-white dark:bg-[#151923] text-slate-900 dark:text-white shadow-sm ring-1 ring-slate-200/80 dark:ring-white/10"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/[0.04]"
               }`}
             >
-              <UserCheck className="h-3.5 w-3.5" />
+              <UserCheck className="h-3.5 w-3.5 text-[#ED2618]" />
               <span>My Tasks</span>
               {userSubmittedApprovals.length > 0 && (
-                <span className="h-4 min-w-[16px] px-1 rounded-full bg-blue-500/20 text-blue-600 dark:bg-blue-500/30 dark:text-blue-200 text-[10px] font-black flex items-center justify-center">
+                <span className="h-4 min-w-[18px] px-1.5 rounded-full bg-blue-500/15 text-blue-600 dark:text-blue-300 text-[10px] font-bold flex items-center justify-center">
                   {userSubmittedApprovals.length}
                 </span>
               )}
             </button>
           )}
 
-          {/* IT Tailored Modules Request & Verified Signature Button */}
+          {/* Automated Workflows */}
           <button
             type="button"
-            onClick={() => setIsRequestModalOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-red-600 dark:text-red-400 bg-red-500/10 hover:bg-red-500/20 transition-all ml-auto whitespace-nowrap cursor-pointer border border-red-500/20 shadow-2xs"
-            title="Request specialized dashboard modules with verified digital signature"
+            onClick={() => setActiveTab("automations")}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+              activeTab === "automations"
+                ? "bg-white dark:bg-[#151923] text-slate-900 dark:text-white shadow-sm ring-1 ring-slate-200/80 dark:ring-white/10"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/[0.04]"
+            }`}
           >
-            <SlidersHorizontal className="h-3.5 w-3.5" />
-            <span>Request Custom Modules</span>
+            <Zap className="h-3.5 w-3.5 text-[#ED2618]" />
+            <span>Automations</span>
+            {automationRules.length > 0 && (
+              <span className="h-4 min-w-[18px] px-1.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 text-[10px] font-bold flex items-center justify-center">
+                {automationRules.filter((r: any) => r.isEnabled).length}
+              </span>
+            )}
           </button>
-        </div>
+
+          {/* IT Tailored Modules Request Button (Only for non-Super Admins so tab bar stays on one clean row) */}
+          {!isExec && currentUser.role?.toUpperCase() !== "SUPER_ADMIN" && (
+            <button
+              type="button"
+              onClick={() => setIsRequestModalOpen(true)}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#ED2618] bg-[#ED2618]/10 hover:bg-[#ED2618]/15 transition-all sm:ml-auto cursor-pointer border border-[#ED2618]/20"
+              title="Request specialized dashboard modules with verified digital signature"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span>Request Modules</span>
+            </button>
+          )}
       </div>
 
       {/* ===================================================================== */}
@@ -1261,6 +1263,24 @@ export function DepartmentDashboardView({
             </div>
           </div>
 
+          {/* Analytics Row: Treasury Cashflow & 7-Day Enterprise Activity */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-7">
+              <TreasuryCashflowBarChart
+                transactions={financialTransactions}
+                title="Treasury Cashflow Trend"
+                subtitle="Monthly capital inflows compared against verified disbursements"
+              />
+            </div>
+            <div className="lg:col-span-5">
+              <WeeklyActivityChart
+                data={weeklyActivityData}
+                title="7-Day Enterprise Activity"
+                subtitle="Cross-department portal actions over the past week"
+              />
+            </div>
+          </div>
+
           {/* Main Grid: Sites & Approvals Queue */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Left Column (7 cols): Construction Projects */}
@@ -1446,351 +1466,310 @@ export function DepartmentDashboardView({
       {/* 2.5 TAB: SYSTEMS IT COMMAND (ADMIN.DEXTAFRICA.ORG) */}
       {/* ===================================================================== */}
       {activeTab === "systems" && (
-        <div className="space-y-6">
-          {/* Top 4 High-Impact Operational Summary Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* 1. Team Members — gated: only Executive SUPER_ADMIN can see headcount */}
-            <div className="p-5 rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] shadow-sm flex flex-col justify-between space-y-4 hover:border-red-500/30 transition-all">
+        <div className="space-y-8">
+          {/* Top 4 Clean KPI Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {/* 1. Team Accounts */}
+            <Link
+              href="/users"
+              className="group p-6 rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] hover:border-[#ED2618]/40 transition-all flex flex-col justify-between gap-4"
+            >
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Team Accounts
                 </span>
-                <div className="h-9 w-9 rounded-xl bg-red-500/10 text-[#ED2618] flex items-center justify-center">
-                  <Users className="h-4 w-4" />
-                </div>
+                <Users className="h-4 w-4 text-[#ED2618]" />
               </div>
-              {canViewTeamData ? (
-                <>
-                  <div>
-                    <div className="text-3xl font-black text-slate-900 dark:text-white font-mono">
-                      {itMetrics.totalUsers || 0}
-                    </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                      Active staff accounts across all departments
-                    </p>
-                  </div>
-                  <div className="pt-3 border-t border-slate-100 dark:border-white/[0.06] flex items-center justify-between">
-                    <Link
-                      href="/users"
-                      className="text-xs font-bold text-[#ED2618] hover:underline flex items-center gap-1 group"
-                    >
-                      <span>Manage Accounts</span>
-                      <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-0.5 transition-transform" />
-                    </Link>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold">
-                      All Active
-                    </span>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <ShieldCheck className="h-5 w-5 text-slate-400" />
-                      <span className="text-sm font-bold text-slate-500 dark:text-slate-400">Clearance Required</span>
-                    </div>
-                    <p className="text-xs text-slate-400 dark:text-slate-500 mt-2 leading-relaxed">
-                      Staff headcount and profiles are restricted to Executive Directorate. Contact Executive Admin for access.
-                    </p>
-                  </div>
-                  <div className="pt-3 border-t border-slate-100 dark:border-white/[0.06] flex items-center justify-between">
-                    <Link
-                      href="/users"
-                      className="text-xs font-bold text-[#ED2618] hover:underline flex items-center gap-1 group"
-                    >
-                      <span>Account Provisioning</span>
-                      <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-0.5 transition-transform" />
-                    </Link>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 font-bold">
-                      IT Access Only
-                    </span>
-                  </div>
-                </>
-              )}
-            </div>
+              <div>
+                <div className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white font-mono">
+                  {canViewTeamData ? itMetrics.totalUsers || 0 : "Restricted"}
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
+                  {canViewTeamData ? "Active staff accounts" : "Executive clearance required"}
+                </p>
+              </div>
+            </Link>
 
-            {/* 2. Audience & Contacts */}
-            <div className="p-5 rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] shadow-sm flex flex-col justify-between space-y-4 hover:border-purple-500/30 transition-all">
+            {/* 2. Audience Contacts */}
+            <Link
+              href="/marketing/audience"
+              className="group p-6 rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] hover:border-purple-500/40 transition-all flex flex-col justify-between gap-4"
+            >
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Audience Contacts
                 </span>
-                <div className="h-9 w-9 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center">
-                  <UserPlus className="h-4 w-4" />
-                </div>
+                <UserPlus className="h-4 w-4 text-purple-500" />
               </div>
               <div>
-                <div className="text-3xl font-black text-slate-900 dark:text-white font-mono">
+                <div className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white font-mono">
                   {itMetrics.subscribersCount ?? 0}
                 </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  Collected client leads, partners &amp; investors
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
+                  Leads, partners &amp; investors
                 </p>
               </div>
-              <div className="pt-3 border-t border-slate-100 dark:border-white/[0.06] flex items-center justify-between">
-                <Link
-                  href="/marketing/audience"
-                  className="text-xs font-bold text-purple-600 dark:text-purple-400 hover:underline flex items-center gap-1 group"
-                >
-                  <span>Audience Directory</span>
-                  <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-0.5 transition-transform" />
-                </Link>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-400 font-bold">
-                  Targeted
-                </span>
-              </div>
-            </div>
+            </Link>
 
-            {/* 3. Clearances & Approvals */}
-            <div className="p-5 rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] shadow-sm flex flex-col justify-between space-y-4 hover:border-emerald-500/30 transition-all">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            {/* 3. Pending Clearances */}
+            <button
+              type="button"
+              onClick={() => setActiveTab("approvals")}
+              className="group p-6 rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] hover:border-emerald-500/40 transition-all flex flex-col justify-between gap-4 text-left cursor-pointer"
+            >
+              <div className="flex items-center justify-between w-full">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Pending Clearances
                 </span>
-                <div className="h-9 w-9 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                  <CheckCircle2 className="h-4 w-4" />
-                </div>
+                <CheckCircle2 className="h-4 w-4 text-emerald-500" />
               </div>
               <div>
-                <div className="text-3xl font-black text-slate-900 dark:text-white font-mono">
+                <div className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white font-mono">
                   {pendingApprovalsCount}
                 </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  {pendingApprovalsCount > 0
-                    ? "Requests awaiting department management review"
-                    : "All department requests reviewed and cleared"}
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
+                  {pendingApprovalsCount > 0 ? "Awaiting review" : "All caught up"}
                 </p>
               </div>
-              <div className="pt-3 border-t border-slate-100 dark:border-white/[0.06] flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("approvals")}
-                  className="text-xs font-bold text-[#ED2618] hover:underline flex items-center gap-1 group cursor-pointer"
-                >
-                  <span>Review Clearances</span>
-                  <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-0.5 transition-transform" />
-                </button>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-slate-100 dark:bg-white/[0.06] text-slate-600 dark:text-slate-300 font-bold">
-                  {pendingApprovalsCount > 0 ? "Action Required" : "Up to date"}
-                </span>
-              </div>
-            </div>
+            </button>
 
-            {/* 4. Company File Storage */}
-            <div className="p-5 rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] shadow-sm flex flex-col justify-between space-y-4 hover:border-blue-500/30 transition-all">
+            {/* 4. Document Storage */}
+            <Link
+              href="/storage"
+              className="group p-6 rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] hover:border-blue-500/40 transition-all flex flex-col justify-between gap-4"
+            >
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Document Storage
                 </span>
-                <div className="h-9 w-9 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center">
-                  <HardDrive className="h-4 w-4" />
-                </div>
+                <HardDrive className="h-4 w-4 text-blue-500" />
               </div>
               <div>
-                <div className="text-3xl font-black text-slate-900 dark:text-white font-mono">
+                <div className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white font-mono">
                   {formatBytes(itMetrics.totalStorageBytes)}
                 </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  Using {itMetrics.storagePercent}% of 50 GB allowance
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
+                  {itMetrics.storagePercent}% of 50 GB used
                 </p>
               </div>
-              <div className="pt-3 border-t border-slate-100 dark:border-white/[0.06] flex items-center justify-between">
-                <Link
-                  href="/storage"
-                  className="text-xs font-bold text-[#ED2618] hover:underline flex items-center gap-1 group"
-                >
-                  <span>Open Vault</span>
-                  <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-0.5 transition-transform" />
-                </Link>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400 font-bold">
-                  Secured
-                </span>
-              </div>
+            </Link>
+          </div>
+
+          {/* Telemetry & Security Graphs */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-7">
+              <WeeklyActivityChart
+                data={weeklyActivityData}
+                title="7-Day Portal Activity"
+                subtitle="Daily audit events recorded across Systems IT and workspaces"
+              />
+            </div>
+            <div className="lg:col-span-5">
+              <DonutBreakdownChart
+                title="Platform Health & Posture"
+                subtitle="Storage capacity, API endpoints, and clearance distribution"
+                centerLabel="Storage"
+                centerValue={`${itMetrics.storagePercent ?? 0}%`}
+                segments={[
+                  {
+                    label: "Healthy Endpoints",
+                    value: itMetrics.healthyEndpoints || 0,
+                    color: "#10b981",
+                    displayValue: `${itMetrics.healthyEndpoints || 0}/${itMetrics.totalEndpoints || 0}`,
+                  },
+                  {
+                    label: canViewTeamData ? "MFA Protected Staff" : "Pending Clearances",
+                    value: canViewTeamData ? itMetrics.mfaUsers || 0 : pendingApprovalsCount,
+                    color: "#3b82f6",
+                    displayValue: canViewTeamData
+                      ? `${itMetrics.mfaPercent || 0}%`
+                      : `${pendingApprovalsCount}`,
+                  },
+                  {
+                    label: "Open Policy Alerts",
+                    value: itMetrics.openAlerts || 0,
+                    color: "#ED2618",
+                  },
+                ]}
+              />
             </div>
           </div>
 
-          {/* Two-Column Core Layout: Primary Workspaces on Left + Live Team Activity on Right */}
+          {/* Two-Column Core Layout: Streamlined Workspaces + Clean Activity Stream */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* Left Column (7 cols): 6 Clear Administrative & Editorial Workspaces */}
-            <div className="lg:col-span-7 rounded-3xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] p-6 sm:p-7 shadow-sm space-y-5">
-              <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-white/[0.06]">
+            {/* Left Column (7 cols): Core Workspaces */}
+            <div className="lg:col-span-7 rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] overflow-hidden">
+              <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100 dark:border-white/[0.06]">
                 <div>
                   <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                    Administrative &amp; Content Workspaces
+                    Core Workspaces
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    Manage team accounts, web editorial, document storage, and marketing broadcasts.
+                    Quick access to administration, content, and communication tools.
                   </p>
                 </div>
-                <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-semibold">
+                <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[11px] font-semibold">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  Systems Online
+                  Online
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* 1. Team & Access — IT provisioning gateway; visible to all IT users but content is role-gated */}
+              <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+                <Link
+                  href="/access-keys"
+                  className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/70 dark:hover:bg-white/[0.02] transition-colors group"
+                >
+                  <div className="flex items-center gap-4 min-w-0">
+                    <div className="h-9 w-9 rounded-xl bg-red-500/10 text-[#ED2618] flex items-center justify-center shrink-0">
+                      <ShieldCheck className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="text-sm font-semibold text-slate-900 dark:text-white group-hover:text-[#ED2618] transition-colors">
+                        Access &amp; Team Onboarding
+                      </h4>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                        Provision staff accounts, assign roles, and issue login keys.
+                      </p>
+                    </div>
+                  </div>
+                  <ArrowRight className="h-4 w-4 text-slate-400 group-hover:text-[#ED2618] group-hover:translate-x-0.5 transition-all shrink-0" />
+                </Link>
+
                 <Link
                   href="/users"
-                  className="p-5 rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/50 dark:bg-white/[0.02] hover:border-[#ED2618]/50 hover:bg-white dark:hover:bg-white/[0.04] hover:shadow-md hover:-translate-y-0.5 transition-all space-y-3 group cursor-pointer"
+                  className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/70 dark:hover:bg-white/[0.02] transition-colors group"
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="h-10 w-10 rounded-xl bg-red-500/10 text-[#ED2618] flex items-center justify-center group-hover:scale-105 transition-transform">
-                      <Users className="h-5 w-5" />
+                  <div className="flex items-center gap-4 min-w-0">
+                    <div className="h-9 w-9 rounded-xl bg-slate-500/10 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
+                      <Users className="h-4 w-4" />
                     </div>
-                    <ArrowRight className="h-4 w-4 text-slate-400 group-hover:text-[#ED2618] group-hover:translate-x-1 transition-all" />
+                    <div className="min-w-0">
+                      <h4 className="text-sm font-semibold text-slate-900 dark:text-white group-hover:text-[#ED2618] transition-colors">
+                        {canViewTeamData ? "Team & Staff Accounts" : "Account Provisioning"}
+                      </h4>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                        {canViewTeamData
+                          ? "Manage active staff profiles and department permissions."
+                          : "Create staff accounts and assign workspace access."}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h4 className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-[#ED2618] transition-colors">
-                      {canViewTeamData ? "Team & Staff Accounts" : "Account Provisioning"}
-                    </h4>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed mt-1">
-                      {canViewTeamData
-                        ? "Onboard new staff, assign department roles, and manage employee access."
-                        : "Create and provision new staff accounts and assign workspace access."}
-                    </p>
-                  </div>
+                  <ArrowRight className="h-4 w-4 text-slate-400 group-hover:text-[#ED2618] group-hover:translate-x-0.5 transition-all shrink-0" />
                 </Link>
 
-                {/* 2. Document Storage */}
                 <Link
                   href="/storage"
-                  className="p-5 rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/50 dark:bg-white/[0.02] hover:border-blue-500/50 hover:bg-white dark:hover:bg-white/[0.04] hover:shadow-md hover:-translate-y-0.5 transition-all space-y-3 group cursor-pointer"
+                  className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/70 dark:hover:bg-white/[0.02] transition-colors group"
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="h-10 w-10 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center group-hover:scale-105 transition-transform">
-                      <HardDrive className="h-5 w-5" />
+                  <div className="flex items-center gap-4 min-w-0">
+                    <div className="h-9 w-9 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center shrink-0">
+                      <HardDrive className="h-4 w-4" />
                     </div>
-                    <ArrowRight className="h-4 w-4 text-slate-400 group-hover:text-blue-500 group-hover:translate-x-1 transition-all" />
+                    <div className="min-w-0">
+                      <h4 className="text-sm font-semibold text-slate-900 dark:text-white group-hover:text-blue-500 transition-colors">
+                        Files &amp; Document Vault
+                      </h4>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                        Construction drawings, partner contracts, and field reports.
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h4 className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-blue-500 transition-colors">
-                      Files &amp; Documents
-                    </h4>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed mt-1">
-                      Access construction drawings, partner contracts, and field reports.
-                    </p>
-                  </div>
+                  <ArrowRight className="h-4 w-4 text-slate-400 group-hover:text-blue-500 group-hover:translate-x-0.5 transition-all shrink-0" />
                 </Link>
 
-                {/* 3. Approvals & Clearances */}
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("approvals")}
-                  className="p-5 rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/50 dark:bg-white/[0.02] hover:border-emerald-500/50 hover:bg-white dark:hover:bg-white/[0.04] hover:shadow-md hover:-translate-y-0.5 transition-all space-y-3 group cursor-pointer text-left w-full"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="h-10 w-10 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center group-hover:scale-105 transition-transform">
-                      <CheckCircle2 className="h-5 w-5" />
-                    </div>
-                    <ArrowRight className="h-4 w-4 text-slate-400 group-hover:text-emerald-500 group-hover:translate-x-1 transition-all" />
-                  </div>
-                  <div>
-                    <h4 className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
-                      Approvals &amp; Clearances
-                    </h4>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed mt-1">
-                      Review site purchase requests, contractor funds, and sign-offs.
-                    </p>
-                  </div>
-                </button>
-
-                {/* 4. Website Content & Editorial */}
                 <Link
                   href="/content"
-                  className="p-5 rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/50 dark:bg-white/[0.02] hover:border-purple-500/50 hover:bg-white dark:hover:bg-white/[0.04] hover:shadow-md hover:-translate-y-0.5 transition-all space-y-3 group cursor-pointer"
+                  className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/70 dark:hover:bg-white/[0.02] transition-colors group"
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="h-10 w-10 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center group-hover:scale-105 transition-transform">
-                      <Globe className="h-5 w-5" />
+                  <div className="flex items-center gap-4 min-w-0">
+                    <div className="h-9 w-9 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+                      <Globe className="h-4 w-4" />
                     </div>
-                    <ArrowRight className="h-4 w-4 text-slate-400 group-hover:text-purple-500 group-hover:translate-x-1 transition-all" />
+                    <div className="min-w-0">
+                      <h4 className="text-sm font-semibold text-slate-900 dark:text-white group-hover:text-purple-600 transition-colors">
+                        Website &amp; Editorial Content
+                      </h4>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                        Public website copy, news journal updates, and career openings.
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h4 className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-purple-600 transition-colors">
-                      Website &amp; Editorial Content
-                    </h4>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed mt-1">
-                      Manage public website copy, news journal updates, and career openings.
-                    </p>
-                  </div>
+                  <ArrowRight className="h-4 w-4 text-slate-400 group-hover:text-purple-500 group-hover:translate-x-0.5 transition-all shrink-0" />
                 </Link>
 
-                {/* 5. Email Campaigns & Broadcasts */}
                 <Link
                   href="/marketing/campaigns"
-                  className="p-5 rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/50 dark:bg-white/[0.02] hover:border-[#ED2618]/50 hover:bg-white dark:hover:bg-white/[0.04] hover:shadow-md hover:-translate-y-0.5 transition-all space-y-3 group cursor-pointer"
+                  className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/70 dark:hover:bg-white/[0.02] transition-colors group"
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="h-10 w-10 rounded-xl bg-red-500/10 text-[#ED2618] flex items-center justify-center group-hover:scale-105 transition-transform">
-                      <Send className="h-5 w-5" />
+                  <div className="flex items-center gap-4 min-w-0">
+                    <div className="h-9 w-9 rounded-xl bg-red-500/10 text-[#ED2618] flex items-center justify-center shrink-0">
+                      <Send className="h-4 w-4" />
                     </div>
-                    <ArrowRight className="h-4 w-4 text-slate-400 group-hover:text-[#ED2618] group-hover:translate-x-1 transition-all" />
+                    <div className="min-w-0">
+                      <h4 className="text-sm font-semibold text-slate-900 dark:text-white group-hover:text-[#ED2618] transition-colors">
+                        Email Campaigns &amp; Broadcasts
+                      </h4>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                        Compose, schedule, and track announcements and newsletters.
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h4 className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-[#ED2618] transition-colors">
-                      Email Campaigns &amp; Broadcasts
-                    </h4>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed mt-1">
-                      Compose, schedule, and send announcements and project reports.
-                    </p>
-                  </div>
+                  <ArrowRight className="h-4 w-4 text-slate-400 group-hover:text-[#ED2618] group-hover:translate-x-0.5 transition-all shrink-0" />
                 </Link>
 
-                {/* 6. Audience & Contact Collection */}
                 <Link
                   href="/marketing/audience"
-                  className="p-5 rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/50 dark:bg-white/[0.02] hover:border-emerald-500/50 hover:bg-white dark:hover:bg-white/[0.04] hover:shadow-md hover:-translate-y-0.5 transition-all space-y-3 group cursor-pointer"
+                  className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/70 dark:hover:bg-white/[0.02] transition-colors group"
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="h-10 w-10 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center group-hover:scale-105 transition-transform">
-                      <UserPlus className="h-5 w-5" />
+                  <div className="flex items-center gap-4 min-w-0">
+                    <div className="h-9 w-9 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                      <UserPlus className="h-4 w-4" />
                     </div>
-                    <ArrowRight className="h-4 w-4 text-slate-400 group-hover:text-emerald-500 group-hover:translate-x-1 transition-all" />
+                    <div className="min-w-0">
+                      <h4 className="text-sm font-semibold text-slate-900 dark:text-white group-hover:text-emerald-600 transition-colors">
+                        Audience &amp; Contacts
+                      </h4>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                        Manage client leads, realtors, partners, and investors.
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h4 className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-emerald-600 transition-colors">
-                      Audience &amp; Contact Collection
-                    </h4>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed mt-1">
-                      Capture client leads, partners, and investors to build delivery lists.
-                    </p>
-                  </div>
+                  <ArrowRight className="h-4 w-4 text-slate-400 group-hover:text-emerald-500 group-hover:translate-x-0.5 transition-all shrink-0" />
                 </Link>
               </div>
             </div>
 
-            {/* Right Column (5 cols): Clean Human-Friendly Team Activity */}
-            <div className="lg:col-span-5 rounded-3xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] p-6 sm:p-7 shadow-sm space-y-5 flex flex-col justify-between">
-              <div className="space-y-4">
-                <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-white/[0.06]">
+            {/* Right Column (5 cols): Clean Recent Activity */}
+            <div className="lg:col-span-5 rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] flex flex-col justify-between overflow-hidden">
+              <div>
+                <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100 dark:border-white/[0.06]">
                   <div>
                     <h3 className="text-base font-bold text-slate-900 dark:text-white">
                       Recent Activity
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      Live audit stream across enterprise workspaces.
+                      Latest actions across the portal.
                     </p>
                   </div>
                   <Link
                     href="/audit-logs"
-                    className="text-xs font-bold text-[#ED2618] hover:underline shrink-0"
+                    className="text-xs font-semibold text-[#ED2618] hover:underline shrink-0"
                   >
                     View All &rarr;
                   </Link>
                 </div>
 
-                <div className="space-y-3">
+                <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                   {recentLogs && recentLogs.length > 0 ? (
                     recentLogs.slice(0, 5).map((log: any, idx: number) => (
                       <div
                         key={idx}
-                        className="flex items-start justify-between gap-3 p-3 rounded-xl bg-slate-50/70 dark:bg-white/[0.02] border border-slate-100 dark:border-white/[0.04]"
+                        className="flex items-center justify-between gap-3 px-6 py-3.5"
                       >
-                        <div className="flex items-start gap-2.5 min-w-0">
-                          <span className="h-2 w-2 rounded-full bg-emerald-500 mt-1.5 shrink-0" />
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" />
                           <div className="min-w-0">
-                            <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                            <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
                               {formatActivityAction(log.action)}
                             </p>
                             <p className="text-[11px] text-slate-400 truncate">
@@ -1798,27 +1777,26 @@ export function DepartmentDashboardView({
                             </p>
                           </div>
                         </div>
-                        <span className="text-[10px] text-slate-400 shrink-0 whitespace-nowrap mt-0.5">
+                        <span className="text-[11px] text-slate-400 shrink-0 whitespace-nowrap">
                           {timeAgo(log.createdAt)}
                         </span>
                       </div>
                     ))
                   ) : (
-                    <div className="py-10 text-center text-xs text-slate-400">
+                    <div className="py-12 text-center text-xs text-slate-400">
                       No recent activity recorded yet.
                     </div>
                   )}
                 </div>
               </div>
 
-              {/* Bottom Quick Help Card */}
-              <div className="pt-4 border-t border-slate-100 dark:border-white/[0.06] flex items-center justify-between text-xs">
+              <div className="px-6 py-4 bg-slate-50/50 dark:bg-white/[0.02] border-t border-slate-100 dark:border-white/[0.06] flex items-center justify-between text-xs">
                 <span className="text-slate-500 dark:text-slate-400">
-                  Dexta Africa Enterprise Portal
+                  Dexta Africa Portal
                 </span>
                 <Link
                   href="/it"
-                  className="font-bold text-slate-700 dark:text-slate-300 hover:text-[#ED2618] transition-colors"
+                  className="font-semibold text-slate-700 dark:text-slate-300 hover:text-[#ED2618] transition-colors"
                 >
                   Security Settings &rarr;
                 </Link>
@@ -1881,6 +1859,45 @@ export function DepartmentDashboardView({
               <p className="text-[11px] text-slate-400">
                 Permits &amp; authorizations
               </p>
+            </div>
+          </div>
+
+          {/* Operations Analytics Row */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-6">
+              <DonutBreakdownChart
+                title="Site Execution Breakdown"
+                subtitle="Distribution of registered project sites by phase"
+                centerLabel="Sites"
+                centerValue={`${userProjects.length}`}
+                segments={[
+                  {
+                    label: "In Progress",
+                    value: userProjects.filter((p: any) => p.status === "IN_PROGRESS").length,
+                    color: "#f59e0b",
+                  },
+                  {
+                    label: "Completed",
+                    value: userProjects.filter((p: any) => p.status === "COMPLETED").length,
+                    color: "#10b981",
+                  },
+                  {
+                    label: "Planning / Other",
+                    value: userProjects.filter(
+                      (p: any) => p.status !== "IN_PROGRESS" && p.status !== "COMPLETED"
+                    ).length,
+                    color: "#3b82f6",
+                  },
+                ]}
+              />
+            </div>
+            <div className="lg:col-span-6">
+              <WeeklyActivityChart
+                data={weeklyActivityData}
+                title="7-Day Operations Activity"
+                subtitle="Field submissions, clearances, and site updates"
+                accentColor="#f59e0b"
+              />
             </div>
           </div>
 
@@ -2116,13 +2133,13 @@ export function DepartmentDashboardView({
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar max-w-full pb-1 sm:pb-0">
                 {(["ALL", "PENDING", "APPROVED", "REJECTED"] as const).map((filter) => (
                   <button
                     key={filter}
                     type="button"
                     onClick={() => setApprovalFilter(filter)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                       approvalFilter === filter
                         ? "bg-[#ED2618] text-white shadow-xs"
                         : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
@@ -2248,7 +2265,40 @@ export function DepartmentDashboardView({
       {/* ===================================================================== */}
       {activeTab === "treasury" && (
         <div className="space-y-6">
-          <div className="p-6 rounded-3xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] shadow-sm space-y-6">
+          {/* Treasury Analytics Row */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-7">
+              <TreasuryCashflowBarChart
+                transactions={financialTransactions}
+                title="Inflow vs Disbursement Trend"
+                subtitle="Monthly treasury cashflow across recorded transactions"
+              />
+            </div>
+            <div className="lg:col-span-5">
+              <DonutBreakdownChart
+                title="Capital Allocation Mix"
+                subtitle="Total settled inflows vs cumulative disbursements"
+                centerLabel="Net"
+                centerValue={formatCurrency(effectiveTreasuryBalance)}
+                segments={[
+                  {
+                    label: "Capital Inflow",
+                    value: effectiveInflow,
+                    color: "#10b981",
+                    displayValue: formatCurrency(effectiveInflow),
+                  },
+                  {
+                    label: "Disbursements",
+                    value: effectiveDisbursed,
+                    color: "#ED2618",
+                    displayValue: formatCurrency(effectiveDisbursed),
+                  },
+                ]}
+              />
+            </div>
+          </div>
+
+          <div className="p-5 sm:p-6 rounded-3xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] shadow-sm space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-white/[0.06]">
               <div>
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white">
@@ -2300,8 +2350,8 @@ export function DepartmentDashboardView({
               )}
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
+            <div className="overflow-x-auto -mx-2 px-2 sm:mx-0 sm:px-0">
+              <table className="w-full min-w-[680px] text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-slate-200/70 dark:border-white/[0.06] text-slate-400 uppercase font-mono text-[10px]">
                     <th className="py-3 px-3">Reference</th>
@@ -2389,8 +2439,8 @@ export function DepartmentDashboardView({
               </Button>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
+            <div className="overflow-x-auto -mx-2 px-2 sm:mx-0 sm:px-0">
+              <table className="w-full min-w-[680px] text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-slate-200/70 dark:border-white/[0.06] text-slate-400 uppercase font-mono text-[10px]">
                     <th className="py-3 px-3">Date</th>
@@ -2744,6 +2794,18 @@ export function DepartmentDashboardView({
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* 8. TAB: WORKFLOW AUTOMATION ENGINE */}
+      {/* ===================================================================== */}
+      {activeTab === "automations" && (
+        <div className="animate-fade-in">
+          <AutomationsPanel
+            initialRules={automationRules}
+            canManage={isSenior || platform === "systems"}
+          />
         </div>
       )}
 

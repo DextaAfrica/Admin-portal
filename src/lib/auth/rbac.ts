@@ -656,7 +656,7 @@ export const ROLE_BLUEPRINTS: Record<RoleBlueprintId, RoleBlueprint> = {
     department: "IT",
     positionTier: "MANAGER",
     primaryWorkspace: "systems",
-    homeRoute: "/access-keys",
+    homeRoute: "/dashboard?tab=systems",
     dashboardTitle: "IT Access & Systems Command",
     dashboardSubtitle: "Team account provisioning, access keys, password-change approvals, and security governance.",
     assignedModules: ["systems", "users", "forms", "storage", "certificates"],

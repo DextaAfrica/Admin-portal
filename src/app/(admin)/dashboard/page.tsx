@@ -60,7 +60,9 @@ export default async function DashboardPage() {
   })();
   const hasUsersModule = assignedModulesList.includes("users");
   const canViewTeamData =
-    (isSuperAdmin && userDept === "EXECUTIVE") || hasUsersModule;
+    userRole === "SUPER_ADMIN" ||
+    (isSuperAdmin && userDept === "EXECUTIVE") ||
+    hasUsersModule;
 
   // STRICT PER-USER ISOLATED WORKSPACE ROUTING (No Shared Dashboard)
   if (!isSuperAdmin) {
@@ -92,7 +94,7 @@ export default async function DashboardPage() {
   // This also repairs legacy profiles whose title/workspace identifies HR
   // while their old department value still says Operations.
   const roleHome = resolveUserCapabilities(user).homeRoute;
-  if (!isSuperAdmin && roleHome !== "/dashboard?tab=operations") {
+  if (!isSuperAdmin && !roleHome.startsWith("/dashboard")) {
     redirect(roleHome);
   }
 

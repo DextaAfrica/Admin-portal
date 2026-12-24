@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { logAuditEvent } from "@/lib/auth/audit";
+import { signMfaChallengeToken, hashCode } from "@/lib/auth/mfa";
 import { sendEmail } from "@/lib/email/dispatcher";
 import { LoginSchema } from "@/lib/auth/validation";
 import {
@@ -243,12 +244,19 @@ export async function POST(req: NextRequest) {
       );
       const emailResult = await Promise.race([emailPromise, timeoutPromise]);
       emailOtpSent = Boolean(emailResult?.success);
-      console.log(`[MFA] Verification code queued for ${user.email}: ${sessionOtp}`);
+      if (process.env.NODE_ENV !== "production") {
+        console.log(`[MFA-DEV] Verification code queued for ${user.email}: ${sessionOtp}`);
+      }
     } catch {
       emailOtpSent = false;
     }
 
     const hasTotpSecret = Boolean(user.twoFactorEnabled && (user as any).twoFactorSecret);
+    const signedChallenge = signMfaChallengeToken(
+      user.id,
+      hashCode(sessionOtp),
+      Date.now() + 300 * 1000
+    );
 
     const res = NextResponse.json({
       requiresMfa: true,
@@ -260,7 +268,7 @@ export async function POST(req: NextRequest) {
       emailOtpSent,
     });
 
-    res.cookies.set("dexta_mfa_challenge", `${user.id}:${sessionOtp}`, {
+    res.cookies.set("dexta_mfa_challenge", signedChallenge, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",

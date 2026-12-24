@@ -322,8 +322,11 @@ export function Header({
                 {profileData.jobTitle && (
                   <>
                     <span>&bull;</span>
-                    <span className="font-semibold text-slate-500 dark:text-slate-300 truncate max-w-[120px]">
-                      {profileData.jobTitle}
+                    <span className="font-semibold text-slate-500 dark:text-slate-300 truncate max-w-[140px]">
+                      {profileData.department?.toUpperCase() === "IT" &&
+                      profileData.jobTitle.toLowerCase() === "operations manager"
+                        ? "IT Administrator"
+                        : profileData.jobTitle}
                     </span>
                   </>
                 )}
@@ -437,12 +440,18 @@ export function Header({
                     {profileData.fullName}
                   </h4>
                   <span className="px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-500/20 text-[#ED2618] text-[10px] font-bold">
-                    {profileData.jobTitle || profileData.department}
+                    {profileData.department?.toUpperCase() === "IT" &&
+                    profileData.jobTitle?.toLowerCase() === "operations manager"
+                      ? "IT Administrator"
+                      : profileData.jobTitle || profileData.department}
                   </span>
                 </div>
                 <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                   {(!profileData.jobTitle || profileData.jobTitle.toLowerCase().includes("dev") || profileData.jobTitle.toLowerCase().includes("developer"))
                     ? (profileData.department?.toUpperCase() === "OPERATIONS" ? "Operations Manager" : "Operations & Infrastructure Lead")
+                    : profileData.department?.toUpperCase() === "IT" &&
+                      profileData.jobTitle.toLowerCase() === "operations manager"
+                    ? "IT Administrator"
                     : profileData.jobTitle} &bull;{" "}
                   <span className="text-[#ED2618]">{profileData.department}</span>
                 </p>

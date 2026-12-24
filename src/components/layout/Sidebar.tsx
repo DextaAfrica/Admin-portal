@@ -419,7 +419,7 @@ export function Sidebar({
     }
     // Operations Manager & Operations Fleet
     return "operations";
-  }, [dept, role, workspace, currentHost, userCaps.blueprint.id, userCaps.blueprint.division, userCaps.blueprint.department]);
+  }, [dept, workspace, currentHost, userCaps.blueprint.division, userCaps.blueprint.department]);
 
   // Sync activeTab from URL search parameters (?tab=...)
   React.useEffect(() => {
@@ -669,7 +669,11 @@ export function Sidebar({
                   </span>
                   {user?.jobTitle && (
                     <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-300 truncate">
-                      &bull; {user.jobTitle}
+                      &bull;{" "}
+                      {user?.department?.toUpperCase() === "IT" &&
+                      user.jobTitle.toLowerCase() === "operations manager"
+                        ? "IT Administrator"
+                        : user.jobTitle}
                     </span>
                   )}
                 </div>
