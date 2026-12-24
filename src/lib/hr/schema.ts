@@ -381,6 +381,17 @@ export async function ensureHrSchema(): Promise<void> {
       );
     `);
 
+    await prisma.$executeRawUnsafe(`
+      DELETE FROM "EmployeeProfile"
+      WHERE "workEmail" IN (
+        'amina.arch@dextaafrica.com',
+        'chidi.eng@dextaafrica.com',
+        'olufemi@dextaafrica.com',
+        'tariq.it@dextaafrica.com',
+        'sadia@dextaafrica.com'
+      );
+    `);
+
     hrSchemaEnsured = true;
   } catch (err) {
     console.warn("[HR Schema Guard] Non-fatal ensure warning:", err);

@@ -4,6 +4,7 @@ import { getCurrentSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { ensureHrSchema } from "@/lib/hr/schema";
 import { resolveHrScope } from "@/lib/hr/access";
+import { dispatchHrNotification } from "@/lib/hr/notifications";
 import { logAuditEvent } from "@/lib/auth/audit";
 
 export const dynamic = "force-dynamic";
@@ -101,6 +102,30 @@ export async function PATCH(req: NextRequest) {
 
     const existing = await prisma.hrFormSubmission.findUnique({ where: { id } });
     if (!existing) return NextResponse.json({ error: "Submission not found" }, { status: 404 });
+
+    if (scope.isHrAssistant) {
+      const approvalRequest = await prisma.hrApprovalRequest.create({
+        data: {
+          requestType: "FORM_REVIEW",
+          entityId: id,
+          entityTable: "HrFormSubmission",
+          title: `Form Review: ${existing.formType} (${existing.employeeName || existing.token})`,
+          summary: `${user.fullName} (HR Assistant) recommends marking ${existing.token} as ${status}.`,
+          payloadJson: JSON.stringify({ status, notes: notes ?? existing.notes }),
+          requestedById: user.id,
+          requestedByName: user.fullName,
+          requestedByEmail: user.email,
+        },
+      });
+      await dispatchHrNotification({
+        department: "HR",
+        title: `HR Manager Approval Needed: ${existing.formType}`,
+        message: `${user.fullName} queued form ${existing.token} (${status}) for your final approval.`,
+        type: "APPROVAL_REQUEST",
+        link: "/hr?tab=approvals",
+      });
+      return NextResponse.json({ queuedForHrApproval: true, approvalRequest, submission: existing });
+    }
 
     const updated = await prisma.hrFormSubmission.update({
       where: { id },

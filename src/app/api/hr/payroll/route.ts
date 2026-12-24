@@ -12,6 +12,7 @@ import {
 } from "@/lib/hr/payroll-engine";
 import { getPeriodLeaveDeductionsByUser } from "@/lib/hr/leave-engine";
 import { dispatchHrNotification, dispatchHrDepartmentNotifications } from "@/lib/hr/notifications";
+import { dispatchPayslipEmailForItem } from "@/lib/hr/payslip-email";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,7 @@ export async function GET() {
     const scope = resolveHrScope(user);
 
     // Strict separation of duties: only HR Manager, Management, and Finance see full payroll runs
-    if (scope.canRunPayroll || scope.isManagement || scope.isFinance) {
+    if (scope.canRunPayroll || scope.isHr || scope.isManagement || scope.isFinance) {
       const runs = await prisma.payrollRun.findMany({
         orderBy: { period: "desc" },
         include: {
@@ -395,8 +396,45 @@ export async function PATCH(req: NextRequest) {
     }
 
     let data: any = {};
-    if (action === "submit_for_finance") {
+    if (action === "resend_payslip") {
+      if (!scope.canRunPayroll && !scope.isFinance && !scope.isManagement && !scope.isHr) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+      const targetItem = run.items.find((i) => i.id === itemId);
+      if (!targetItem) {
+        return NextResponse.json({ error: "Payroll item not found." }, { status: 404 });
+      }
+      const res = await dispatchPayslipEmailForItem(
+        { id: run.id, period: run.period, title: run.title },
+        targetItem
+      );
+      const refreshed = await prisma.payrollRun.findUnique({ where: { id }, include: { items: true } });
+      return NextResponse.json({ run: refreshed, emailResult: res });
+    } else if (action === "submit_for_finance") {
       if (!scope.isHr) return NextResponse.json({ error: "Only HR can submit payroll." }, { status: 403 });
+      if (scope.isHrAssistant) {
+        const approvalRequest = await prisma.hrApprovalRequest.create({
+          data: {
+            requestType: "PAYROLL_SUBMIT",
+            entityId: run.id,
+            entityTable: "PayrollRun",
+            title: `Submit Payroll ${run.period} to Finance`,
+            summary: `${user.fullName} (HR Assistant) prepared ${run.title} (Net: ₦${Number(run.totalNet).toLocaleString()}) and requests HR Manager approval to submit to Finance.`,
+            payloadJson: JSON.stringify({ notes: notes || run.notes }),
+            requestedById: user.id,
+            requestedByName: user.fullName,
+            requestedByEmail: user.email,
+          },
+        });
+        await dispatchHrNotification({
+          department: "HR",
+          title: `HR Manager Approval Needed: Payroll ${run.period}`,
+          message: `${user.fullName} prepared ${run.title} and queued it for your sign-off before Finance review.`,
+          type: "APPROVAL_REQUEST",
+          link: "/hr?tab=approvals",
+        });
+        return NextResponse.json({ queuedForHrApproval: true, approvalRequest, run });
+      }
       data = { status: "PENDING_FINANCE_REVIEW", notes: notes || run.notes };
     } else if (action === "finance_approve") {
       if (!scope.isFinance && !scope.isManagement) {
@@ -464,14 +502,31 @@ export async function PATCH(req: NextRequest) {
         type: "APPROVAL_GRANTED",
         link: "/hr?tab=payroll",
       });
-    } else if (action === "finance_mark_paid") {
+    let emailSummary: { sentCount: number; failedCount: number; total: number } | undefined;
+    if (action === "finance_mark_paid") {
+      let sentCount = 0;
+      let failedCount = 0;
+      for (const item of updated.items) {
+        const r = await dispatchPayslipEmailForItem(
+          { id: updated.id, period: updated.period, title: updated.title },
+          item
+        );
+        if (r.success) sentCount += 1;
+        else failedCount += 1;
+      }
+      emailSummary = { sentCount, failedCount, total: updated.items.length };
+      const refreshedWithEmail = await prisma.payrollRun.findUnique({
+        where: { id },
+        include: { items: true },
+      });
       await dispatchHrNotification({
         department: "HR",
         title: `Payroll Paid (${updated.period})`,
-        message: `${updated.title} has been marked Paid by Finance. Employee payslips are now available.`,
+        message: `${updated.title} has been marked Paid by Finance. ${sentCount}/${updated.items.length} payslip emails dispatched.`,
         type: "TRANSACTION",
-        link: "/hr?tab=payroll",
+        link: "/hr?tab=payroll_compliance",
       });
+      return NextResponse.json({ run: refreshedWithEmail || updated, emailSummary });
     }
 
     return NextResponse.json({ run: updated });

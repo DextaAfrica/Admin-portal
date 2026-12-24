@@ -287,6 +287,31 @@ export async function PATCH(req: NextRequest) {
           ? payrollPeriodSynced
           : `${resumptionDt.getUTCFullYear()}-${String(resumptionDt.getUTCMonth() + 1).padStart(2, "0")}`;
 
+      const resumptionPayload = {
+        actualResumptionDate: resumptionDt.toISOString(),
+        additionalDaysTaken: extraDays,
+        unpaidDays: calc.unpaidDays,
+        payrollDeductionAmount: calc.payrollDeductionAmount,
+        payrollPeriodSynced: autoPeriod,
+      };
+
+      if (scope.isHrAssistant) {
+        const approvalRequest = await db.hrApprovalRequest.create({
+          data: {
+            requestType: "LEAVE_RESUMPTION",
+            entityId: id,
+            entityTable: "LeaveRequest",
+            title: `Confirm Resumption: ${leave.employeeName}`,
+            summary: `${user.fullName} (HR Assistant) logged Section H resumption (${extraDays} extra days → ₦${calc.payrollDeductionAmount.toLocaleString()} payroll deduction) for HR Manager approval.`,
+            payloadJson: JSON.stringify({ updateData: resumptionPayload, profileId: profile?.id || null }),
+            requestedById: user.id,
+            requestedByName: user.fullName,
+            requestedByEmail: user.email,
+          },
+        });
+        return NextResponse.json({ queuedForHrApproval: true, approvalRequest, leave });
+      }
+
       updateData = {
         actualResumptionDate: resumptionDt,
         additionalDaysTaken: extraDays,
@@ -308,6 +333,29 @@ export async function PATCH(req: NextRequest) {
         return NextResponse.json({ error: "Only HR or Management can grant final leave approval." }, { status: 403 });
       }
       const finalStatus = rawStatus || (action === "hr_reject" ? "REJECTED" : "APPROVED");
+      if (scope.isHrAssistant) {
+        const approvalRequest = await db.hrApprovalRequest.create({
+          data: {
+            requestType: "LEAVE_FINAL_APPROVAL",
+            entityId: id,
+            entityTable: "LeaveRequest",
+            title: `${finalStatus === "APPROVED" ? "Approve" : "Decline"} Leave: ${leave.employeeName}`,
+            summary: `${user.fullName} (HR Assistant) recommends ${finalStatus} for ${leave.employeeName}'s ${leave.leaveType} leave (${leave.daysCount} days).`,
+            payloadJson: JSON.stringify({ finalStatus, reviewerNotes: reviewerNotes || "" }),
+            requestedById: user.id,
+            requestedByName: user.fullName,
+            requestedByEmail: user.email,
+          },
+        });
+        await dispatchHrNotification({
+          department: "HR",
+          title: `HR Manager Approval Needed: ${leave.employeeName} Leave`,
+          message: `${user.fullName} queued ${leave.employeeName}'s leave (${finalStatus}) for your final sign-off.`,
+          type: "APPROVAL_REQUEST",
+          link: "/hr?tab=approvals",
+        });
+        return NextResponse.json({ queuedForHrApproval: true, approvalRequest, leave });
+      }
       updateData = {
         status: finalStatus,
         reviewerNotes: reviewerNotes || "",
