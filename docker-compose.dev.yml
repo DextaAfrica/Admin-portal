@@ -18,7 +18,7 @@ services:
       - 1.1.1.1
     environment:
       - NODE_ENV=development
-      - PORTAL_MODE=admin
+      - PORTAL_MODE=${PORTAL_MODE:-unified}
       - PORT=3000
       - HOSTNAME=0.0.0.0
       - WATCHPACK_POLLING=true

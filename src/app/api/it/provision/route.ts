@@ -15,7 +15,10 @@ const db = prisma as any;
 
 export async function GET(req: NextRequest) {
   try {
-    const isOpsMode = (process.env.PORTAL_MODE || req.headers.get("host") || "").toLowerCase().startsWith("ops");
+    const portalModeEnv = (process.env.PORTAL_MODE || "").toLowerCase();
+    const reqHost = (req.headers.get("host") || "").toLowerCase();
+    const isOpsMode =
+      portalModeEnv === "ops" || (portalModeEnv !== "admin" && reqHost.startsWith("ops."));
     if (isOpsMode !== req.nextUrl.pathname.startsWith("/api/ops/")) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
@@ -70,7 +73,10 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const isOpsMode = (process.env.PORTAL_MODE || req.headers.get("host") || "").toLowerCase().startsWith("ops");
+    const portalModeEnv = (process.env.PORTAL_MODE || "").toLowerCase();
+    const reqHost = (req.headers.get("host") || "").toLowerCase();
+    const isOpsMode =
+      portalModeEnv === "ops" || (portalModeEnv !== "admin" && reqHost.startsWith("ops."));
     if (isOpsMode !== req.nextUrl.pathname.startsWith("/api/ops/")) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
