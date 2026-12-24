@@ -58,7 +58,7 @@ export async function GET(
   } catch (error: any) {
     console.error("GET /api/careers/[id] error:", error);
     return NextResponse.json(
-      { error: "Failed to fetch opening", details: error?.message },
+      { error: "Failed to fetch opening" },
       { status: 500 }
     );
   }
@@ -133,12 +133,27 @@ export async function PATCH(
     if (body.action === "UPDATE_INQUIRY_STAGE") {
       if (!isHr) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       const { inquiryId, stage } = body;
-      if (!inquiryId || !stage) {
-        return NextResponse.json({ error: "inquiryId and stage required." }, { status: 400 });
+      const VALID_STAGES = new Set([
+        "APPLIED",
+        "SHORTLISTED",
+        "INTERVIEW_SCHEDULED",
+        "INTERVIEWED",
+        "OFFERED",
+        "HIRED",
+        "REJECTED",
+        "WITHDRAWN",
+      ]);
+      const normalizedStage = String(stage || "").trim().toUpperCase();
+      if (!inquiryId || !VALID_STAGES.has(normalizedStage)) {
+        return NextResponse.json({ error: "Valid inquiryId and stage required." }, { status: 400 });
+      }
+      const existingInq = await db.careerInquiry.findUnique({ where: { id: inquiryId } });
+      if (!existingInq || existingInq.careerOpeningId !== existing.id) {
+        return NextResponse.json({ error: "Applicant not found for this role." }, { status: 404 });
       }
       const updatedInq = await db.careerInquiry.update({
         where: { id: inquiryId },
-        data: { stage },
+        data: { stage: normalizedStage },
       });
       return NextResponse.json({ success: true, inquiry: updatedInq });
     }
@@ -330,8 +345,12 @@ export async function PATCH(
     }
 
     // -------------------------------------------------------------------------
-    // Standard Update: Edit Position Details
+    // Standard Update: Edit Position Details (HR or IT clearance required)
     // -------------------------------------------------------------------------
+    if (!isHr && !isIt) {
+      return NextResponse.json({ error: "Forbidden: HR or IT clearance required." }, { status: 403 });
+    }
+
     const parsed = SaveCareerListingSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(formatZodError(parsed.error), { status: 400 });
@@ -387,7 +406,8 @@ export async function PATCH(
         ...(body.autoAckBody !== undefined && { autoAckBody: body.autoAckBody || null }),
         ...(Array.isArray(body.screeningQuestions) && { screeningQuestions: JSON.stringify(body.screeningQuestions) }),
         status: normalizedStatus,
-        published: typeof published === "boolean" ? published : existing.published,
+        // Only IT clearance can publish a listing live
+        published: typeof published === "boolean" && isIt ? published : existing.published,
       },
     });
 
@@ -404,7 +424,7 @@ export async function PATCH(
   } catch (error: any) {
     console.error("PATCH /api/careers/[id] error:", error);
     return NextResponse.json(
-      { error: "Failed to update opening", details: error?.message },
+      { error: "Failed to update opening" },
       { status: 500 }
     );
   }
@@ -418,6 +438,19 @@ export async function DELETE(
     const { user } = await getCurrentSession();
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const userRole = (user.role || "").toUpperCase();
+    const userDept = (user.department || "").toUpperCase();
+    const canDelete =
+      userRole === "SUPER_ADMIN" ||
+      userRole === "ADMIN" ||
+      userRole === "IT_ADMIN" ||
+      userRole === "HR_MANAGER" ||
+      userDept === "IT" ||
+      userDept === "HR";
+    if (!canDelete) {
+      return NextResponse.json({ error: "Forbidden: HR or IT clearance required." }, { status: 403 });
     }
 
     const { id } = params;
@@ -456,7 +489,7 @@ export async function DELETE(
   } catch (error: any) {
     console.error("DELETE /api/careers/[id] error:", error);
     return NextResponse.json(
-      { error: "Failed to delete opening", details: error?.message },
+      { error: "Failed to delete opening" },
       { status: 500 }
     );
   }

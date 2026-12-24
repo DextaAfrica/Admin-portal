@@ -63,11 +63,28 @@ export async function GET(
       },
     });
   } catch (err: unknown) {
+    console.error("GET /api/apply/[slug] error:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to load job opening" },
+      { error: "Failed to load job opening" },
       { status: 500 }
     );
   }
+}
+
+function sanitizeSafeUrl(raw: unknown): string | null {
+  const s = String(raw || "").trim();
+  if (!s) return null;
+  if (s.length > 2048) return null;
+  if (s.startsWith("/")) return s;
+  try {
+    const parsed = new URL(s);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString();
+    }
+  } catch {
+    return null;
+  }
+  return null;
 }
 
 export async function POST(
@@ -108,22 +125,37 @@ export async function POST(
     }
 
     const body = await req.json();
-    const applicantName = String(body.applicantName || "").trim();
-    const applicantEmail = String(body.applicantEmail || "").trim().toLowerCase();
-    const applicantPhone = String(body.applicantPhone || "").trim() || null;
-    const resumeUrl = String(body.resumeUrl || "").trim() || null;
-    const portfolioUrl = String(body.portfolioUrl || "").trim() || null;
-    const coverLetter = String(body.coverLetter || "").trim() || null;
-    const yearsExperience = Math.max(0, Math.round(Number(body.yearsExperience) || 0));
+    const applicantName = String(body.applicantName || "").trim().slice(0, 120);
+    const applicantEmail = String(body.applicantEmail || "").trim().toLowerCase().slice(0, 160);
+    const applicantPhone = String(body.applicantPhone || "").trim().slice(0, 30) || null;
+    const rawResumeUrl = String(body.resumeUrl || "").trim();
+    const rawPortfolioUrl = String(body.portfolioUrl || "").trim();
+    const resumeUrl = sanitizeSafeUrl(rawResumeUrl);
+    const portfolioUrl = sanitizeSafeUrl(rawPortfolioUrl);
+    const coverLetter = String(body.coverLetter || "").trim().slice(0, 10000) || null;
+    const yearsExperience = Math.min(60, Math.max(0, Math.round(Number(body.yearsExperience) || 0)));
     const screeningAnswers: Record<string, string> =
       body.screeningAnswers && typeof body.screeningAnswers === "object"
         ? body.screeningAnswers
         : {};
+    const screeningAnswersJson = JSON.stringify(screeningAnswers);
 
-    if (!applicantName || !applicantEmail) {
+    if (!applicantName || !applicantEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(applicantEmail)) {
       return NextResponse.json(
-        { error: "Full name and email address are required." },
+        { error: "Valid full name and email address are required." },
         { status: 400 }
+      );
+    }
+    if ((rawResumeUrl && !resumeUrl) || (rawPortfolioUrl && !portfolioUrl)) {
+      return NextResponse.json(
+        { error: "Resume and portfolio links must be valid http(s) URLs." },
+        { status: 400 }
+      );
+    }
+    if (screeningAnswersJson.length > 16000) {
+      return NextResponse.json(
+        { error: "Screening answers payload exceeds maximum allowed size." },
+        { status: 413 }
       );
     }
 
@@ -187,8 +219,9 @@ export async function POST(
       { status: 201 }
     );
   } catch (err: unknown) {
+    console.error("POST /api/apply/[slug] error:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Application submission failed" },
+      { error: "Application submission failed" },
       { status: 500 }
     );
   }
