@@ -55,8 +55,23 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Please upload an .xlsx, .xls, or .csv file." }, { status: 400 });
     }
 
+    const MAX_IMPORT_BYTES = 5 * 1024 * 1024; // 5 MiB cap prevents zip-bomb / OOM
+    const fileName = (file.name || "").toLowerCase();
+    if (!/\.(xlsx|xls|csv)$/.test(fileName)) {
+      return NextResponse.json(
+        { error: "Unsupported file format. Only .xlsx, .xls, and .csv files are permitted." },
+        { status: 400 }
+      );
+    }
+    if (file.size === 0 || file.size > MAX_IMPORT_BYTES) {
+      return NextResponse.json(
+        { error: "File size must be between 1 byte and 5 MB." },
+        { status: 413 }
+      );
+    }
+
     const buffer = Buffer.from(await file.arrayBuffer());
-    const workbook = XLSX.read(buffer, { type: "buffer" });
+    const workbook = XLSX.read(buffer, { type: "buffer", sheetRows: 2001 });
 
     let createdCount = 0;
     let updatedCount = 0;

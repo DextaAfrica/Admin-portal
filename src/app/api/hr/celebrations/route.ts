@@ -26,6 +26,11 @@ export async function GET() {
     const { user } = await getCurrentSession();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+    const scope = resolveHrScope(user);
+    if (!scope.isHr && !scope.isManagement && !scope.isSuperAdmin && !scope.isAuditor) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     await ensureHrSchema();
     const now = new Date();
     const employees = await prisma.employeeProfile.findMany({

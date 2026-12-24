@@ -32,6 +32,8 @@ import {
   FileSpreadsheet,
   Trash2,
   Upload,
+  Sparkles,
+  Edit3,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -45,6 +47,8 @@ import { HrRecruitmentPanel } from "@/components/hr/HrRecruitmentPanel";
 import { HrAttendanceLeavePanel } from "@/components/hr/HrAttendanceLeavePanel";
 import { HrFormsHub } from "@/components/hr/HrFormsHub";
 import { HrApprovalsQueuePanel } from "@/components/hr/HrApprovalsQueuePanel";
+import { HrCelebrationsPanel } from "@/components/hr/HrCelebrationsPanel";
+import { DonutBreakdownChart } from "@/components/dashboard/DashboardCharts";
 import { HrPayrollCompliancePanel } from "@/components/hr/HrPayrollCompliancePanel";
 import { HrPerformanceRelationsPanel } from "@/components/hr/HrPerformanceRelationsPanel";
 import { HrReportsPanel } from "@/components/hr/HrReportsPanel";
@@ -125,6 +129,7 @@ export default function HrDashboardPage() {
     | "documents"
     | "forms"
     | "approvals"
+    | "celebrations"
     | "reports"
   >("overview");
   const [hrScope, setHrScope] = React.useState<any>(null);
@@ -144,6 +149,24 @@ export default function HrDashboardPage() {
   // Modals
   const [isOnboardOpen, setIsOnboardOpen] = React.useState(false);
   const [selectedEmployee, setSelectedEmployee] = React.useState<Employee | null>(null);
+  const [editEmpOpen, setEditEmpOpen] = React.useState(false);
+  const [editEmpForm, setEditEmpForm] = React.useState({
+    fullName: "",
+    department: "",
+    jobTitle: "",
+    dateOfBirth: "",
+    startDate: "",
+    monthlyGross: "",
+    employmentCategory: "STAFF",
+    bankName: "",
+    bankAccountNumber: "",
+    pfaName: "",
+    pensionPin: "",
+    taxId: "",
+    annualRentPaid: "",
+    annualLeaveBalance: "20",
+  });
+  const [savingEmpEdit, setSavingEmpEdit] = React.useState(false);
   const [reviewLeave, setReviewLeave] = React.useState<LeaveRequest | null>(null);
   const [reviewerDecision, setReviewerDecision] = React.useState<"APPROVED" | "REJECTED">("APPROVED");
   const [reviewerNotes, setReviewerNotes] = React.useState("");
@@ -464,8 +487,8 @@ export default function HrDashboardPage() {
         </div>
       </div>
 
-      {/* Navigation Tabs (Clean LeadStack-style 5-tab bar) */}
-      <div className="flex items-center gap-2 border-b border-slate-200/80 dark:border-white/10 pb-2 overflow-x-auto no-scrollbar flex-nowrap">
+      {/* Navigation Tabs (Wrap-Safe Responsive) */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200/80 dark:border-white/10 pb-2">
         {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isManager || hrScope?.isFinance) && (
           <button
             type="button"
@@ -612,6 +635,21 @@ export default function HrDashboardPage() {
           >
             <FileText className="h-3.5 w-3.5" />
             <span>HR Forms</span>
+          </button>
+        )}
+
+        {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isSuperAdmin) && (
+          <button
+            type="button"
+            onClick={() => setActiveTab("celebrations")}
+            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
+              activeTab === "celebrations"
+                ? "bg-[#ED2618] text-white shadow-sm"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>Birthdays &amp; Milestones</span>
           </button>
         )}
 
@@ -807,6 +845,57 @@ export default function HrDashboardPage() {
               </p>
               <p className="mt-1 text-[11px] text-slate-400">Staff contracts uploaded</p>
             </div>
+          </div>
+
+          {/* Live HR Analytics Charts */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <DonutBreakdownChart
+              title="Workforce by Department"
+              subtitle="Live headcount distribution across Dexta Africa divisions"
+              centerLabel="STAFF"
+              centerValue={String(employees.length)}
+              segments={(() => {
+                const palette = ["#ED2618", "#2563EB", "#059669", "#D97706", "#7C3AED", "#0891B2"];
+                const counts = new Map<string, number>();
+                for (const e of employees) {
+                  counts.set(e.department || "Other", (counts.get(e.department || "Other") || 0) + 1);
+                }
+                return Array.from(counts.entries()).map(([dept, count], idx) => ({
+                  label: dept,
+                  value: count,
+                  color: palette[idx % palette.length],
+                  displayValue: `${count} staff`,
+                }));
+              })()}
+            />
+            <DonutBreakdownChart
+              title="Employment & Leave Posture"
+              subtitle="Active workforce status & leave utilization"
+              centerLabel="ACTIVE"
+              centerValue={String(employees.filter((e) => e.status === "ACTIVE").length)}
+              segments={[
+                {
+                  label: "Active Staff",
+                  value: employees.filter((e) => e.status === "ACTIVE").length,
+                  color: "#059669",
+                },
+                {
+                  label: "On Probation / Onboarding",
+                  value: employees.filter((e) => e.status === "PROBATION" || e.status === "ONBOARDING").length,
+                  color: "#D97706",
+                },
+                {
+                  label: "On Leave",
+                  value: employees.filter((e) => e.status === "ON_LEAVE").length,
+                  color: "#2563EB",
+                },
+                {
+                  label: "Pending Leave Requests",
+                  value: leaves.filter((l) => l.status !== "APPROVED" && l.status !== "REJECTED").length,
+                  color: "#ED2618",
+                },
+              ]}
+            />
           </div>
 
           {/* Alerts & Visual Insights */}
@@ -1061,6 +1150,9 @@ export default function HrDashboardPage() {
       {activeTab === "approvals" && (
         <HrApprovalsQueuePanel scope={hrScope} onRefreshOverview={fetchData} />
       )}
+
+      {/* BIRTHDAYS & WORK ANNIVERSARIES */}
+      {activeTab === "celebrations" && <HrCelebrationsPanel scope={hrScope} />}
 
       {/* TAB 1: STAFF DIRECTORY */}
       {activeTab === "directory" && (
@@ -1557,9 +1649,45 @@ export default function HrDashboardPage() {
             </div>
 
             <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-white/10">
-              <h4 className="font-bold text-slate-900 dark:text-white">
-                Internal Vault Documents ({selectedEmployee.documents?.length || 0})
-              </h4>
+              <div className="flex items-center justify-between">
+                <h4 className="font-bold text-slate-900 dark:text-white">
+                  Internal Vault Documents ({selectedEmployee.documents?.length || 0})
+                </h4>
+                {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isSuperAdmin) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const empAny = selectedEmployee as any;
+                      setEditEmpForm({
+                        fullName: selectedEmployee.fullName || "",
+                        department: selectedEmployee.department || "Operations",
+                        jobTitle: selectedEmployee.jobTitle || "",
+                        dateOfBirth: empAny.dateOfBirth
+                          ? new Date(empAny.dateOfBirth).toISOString().slice(0, 10)
+                          : "",
+                        startDate: selectedEmployee.startDate
+                          ? new Date(selectedEmployee.startDate).toISOString().slice(0, 10)
+                          : "",
+                        monthlyGross: String(
+                          empAny.monthlyGross || (empAny.baseSalary || 0) + (empAny.allowances || 0) || ""
+                        ),
+                        employmentCategory: empAny.employmentCategory || "STAFF",
+                        bankName: empAny.bankName || "",
+                        bankAccountNumber: empAny.bankAccountNumber || "",
+                        pfaName: empAny.pfaName || "",
+                        pensionPin: empAny.pensionPin || "",
+                        taxId: empAny.taxId || "",
+                        annualRentPaid: String(empAny.annualRentPaid || ""),
+                        annualLeaveBalance: String(selectedEmployee.annualLeaveBalance ?? 20),
+                      });
+                      setEditEmpOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 dark:bg-white dark:text-slate-900 text-white px-3 py-1.5 text-xs font-bold cursor-pointer"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" /> Edit Profile, Birthday &amp; Salary
+                  </button>
+                )}
+              </div>
               <div className="space-y-2">
                 {selectedEmployee.documents?.map((doc) => (
                   <div
@@ -1616,6 +1744,202 @@ export default function HrDashboardPage() {
             )}
           </div>
         )}
+      </Modal>
+
+      {/* EDIT EMPLOYEE PROFILE, BIRTHDAY & COMPENSATION MODAL */}
+      <Modal
+        isOpen={editEmpOpen && Boolean(selectedEmployee)}
+        onClose={() => setEditEmpOpen(false)}
+        title={`Edit Staff Record — ${selectedEmployee?.fullName || ""}`}
+        description="Update Birthday, Job Title, Compensation, Bank, PFA, RSA PIN, and Annual Rent for NTA 2025 Payroll & Automated Celebrations."
+        maxWidth="2xl"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!selectedEmployee) return;
+            setSavingEmpEdit(true);
+            try {
+              const res = await fetch("/api/hr/employees", {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  id: selectedEmployee.id,
+                  ...editEmpForm,
+                  monthlyGross: editEmpForm.monthlyGross ? Number(editEmpForm.monthlyGross) : undefined,
+                  annualRentPaid: editEmpForm.annualRentPaid ? Number(editEmpForm.annualRentPaid) : 0,
+                  annualLeaveBalance: Number(editEmpForm.annualLeaveBalance) || 20,
+                }),
+              });
+              const data = await res.json();
+              if (!res.ok) throw new Error(data.error || "Failed to update employee");
+              if (data.queuedForHrApproval) {
+                toastSuccess(
+                  "Queued for HR Manager",
+                  "Profile update submitted to the HR Manager Approval Queue."
+                );
+              } else {
+                toastSuccess("Staff Record Updated", "Changes saved to employee directory.");
+              }
+              setEditEmpOpen(false);
+              setSelectedEmployee(null);
+              fetchData();
+            } catch (err: any) {
+              toastError("Update Failed", err.message);
+            } finally {
+              setSavingEmpEdit(false);
+            }
+          }}
+          className="space-y-3 text-xs"
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="block space-y-1">
+              <span className="font-bold">Full Name</span>
+              <input
+                type="text"
+                required
+                value={editEmpForm.fullName}
+                onChange={(e) => setEditEmpForm((p) => ({ ...p, fullName: e.target.value }))}
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="font-bold">Job Title</span>
+              <input
+                type="text"
+                required
+                value={editEmpForm.jobTitle}
+                onChange={(e) => setEditEmpForm((p) => ({ ...p, jobTitle: e.target.value }))}
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="font-bold">Department</span>
+              <input
+                type="text"
+                required
+                value={editEmpForm.department}
+                onChange={(e) => setEditEmpForm((p) => ({ ...p, department: e.target.value }))}
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="font-bold">Category</span>
+              <select
+                value={editEmpForm.employmentCategory}
+                onChange={(e) =>
+                  setEditEmpForm((p) => ({ ...p, employmentCategory: e.target.value }))
+                }
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
+              >
+                <option value="STAFF">Regular Staff (PAYE / Pension)</option>
+                <option value="CONTRACT">Contract Staff (WHT)</option>
+              </select>
+            </label>
+            <label className="block space-y-1">
+              <span className="font-bold">Date of Birth (Auto Birthday Email)</span>
+              <input
+                type="date"
+                value={editEmpForm.dateOfBirth}
+                onChange={(e) => setEditEmpForm((p) => ({ ...p, dateOfBirth: e.target.value }))}
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="font-bold">Start Date (Work Anniversary)</span>
+              <input
+                type="date"
+                value={editEmpForm.startDate}
+                onChange={(e) => setEditEmpForm((p) => ({ ...p, startDate: e.target.value }))}
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="font-bold">Monthly Gross Salary (₦)</span>
+              <input
+                type="number"
+                min={0}
+                value={editEmpForm.monthlyGross}
+                onChange={(e) => setEditEmpForm((p) => ({ ...p, monthlyGross: e.target.value }))}
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2 font-mono"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="font-bold">Annual Rent Paid (₦ — 20% Relief)</span>
+              <input
+                type="number"
+                min={0}
+                value={editEmpForm.annualRentPaid}
+                onChange={(e) => setEditEmpForm((p) => ({ ...p, annualRentPaid: e.target.value }))}
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2 font-mono"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="font-bold">Bank Name</span>
+              <input
+                type="text"
+                value={editEmpForm.bankName}
+                onChange={(e) => setEditEmpForm((p) => ({ ...p, bankName: e.target.value }))}
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="font-bold">Account Number</span>
+              <input
+                type="text"
+                value={editEmpForm.bankAccountNumber}
+                onChange={(e) =>
+                  setEditEmpForm((p) => ({ ...p, bankAccountNumber: e.target.value }))
+                }
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2 font-mono"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="font-bold">PFA Name</span>
+              <input
+                type="text"
+                value={editEmpForm.pfaName}
+                onChange={(e) => setEditEmpForm((p) => ({ ...p, pfaName: e.target.value }))}
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="font-bold">RSA PIN / TIN</span>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  placeholder="RSA PIN"
+                  value={editEmpForm.pensionPin}
+                  onChange={(e) => setEditEmpForm((p) => ({ ...p, pensionPin: e.target.value }))}
+                  className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-2.5 py-2 font-mono"
+                />
+                <input
+                  type="text"
+                  placeholder="TIN"
+                  value={editEmpForm.taxId}
+                  onChange={(e) => setEditEmpForm((p) => ({ ...p, taxId: e.target.value }))}
+                  className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-2.5 py-2 font-mono"
+                />
+              </div>
+            </label>
+          </div>
+          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-white/10">
+            <button
+              type="button"
+              onClick={() => setEditEmpOpen(false)}
+              className="px-4 py-2 rounded-xl border border-slate-200 font-bold"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingEmpEdit}
+              className="px-4 py-2 rounded-xl bg-[#ED2618] text-white font-bold hover:bg-red-700 disabled:opacity-60"
+            >
+              {savingEmpEdit ? "Saving..." : "Save Staff Record"}
+            </button>
+          </div>
+        </form>
       </Modal>
 
       {/* MODAL: SMART DOCUMENT EXTRACTION & BULK ONBOARDING */}

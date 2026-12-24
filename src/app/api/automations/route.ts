@@ -42,6 +42,9 @@ export async function GET() {
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    if (!canManageAutomations(user)) {
+      return NextResponse.json({ error: "Forbidden: Senior or IT/Executive clearance required" }, { status: 403 });
+    }
 
     const rules = await db.workflowAutomationRule.findMany({
       orderBy: [{ isEnabled: "desc" }, { createdAt: "desc" }],
@@ -70,9 +73,16 @@ export async function POST(req: NextRequest) {
     const actionType = typeof body?.actionType === "string" ? body.actionType.trim().toUpperCase() : "";
     const conditions = typeof body?.conditions === "string" ? body.conditions.trim() : null;
 
-    if (!name || !VALID_TRIGGERS.has(triggerEvent) || !VALID_ACTIONS.has(actionType)) {
+    if (!name || name.length > 120 || !VALID_TRIGGERS.has(triggerEvent) || !VALID_ACTIONS.has(actionType)) {
       return NextResponse.json(
-        { error: "Valid rule name, triggerEvent, and actionType are required" },
+        { error: "Valid rule name (max 120 chars), triggerEvent, and actionType are required" },
+        { status: 400 }
+      );
+    }
+
+    if (conditions && conditions.length > 4096) {
+      return NextResponse.json(
+        { error: "Conditions payload exceeds maximum allowed size (4096 chars)" },
         { status: 400 }
       );
     }
@@ -119,8 +129,8 @@ export async function PATCH(req: NextRequest) {
     const id = typeof body?.id === "string" ? body.id.trim() : "";
     const isEnabled = typeof body?.isEnabled === "boolean" ? body.isEnabled : null;
 
-    if (!id || isEnabled === null) {
-      return NextResponse.json({ error: "Rule id and isEnabled boolean are required" }, { status: 400 });
+    if (!id || id.length > 100 || isEnabled === null) {
+      return NextResponse.json({ error: "Valid rule id and isEnabled boolean are required" }, { status: 400 });
     }
 
     const rule = await db.workflowAutomationRule.update({
@@ -158,8 +168,8 @@ export async function DELETE(req: NextRequest) {
 
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id")?.trim() || "";
-    if (!id) {
-      return NextResponse.json({ error: "Rule id is required" }, { status: 400 });
+    if (!id || id.length > 100) {
+      return NextResponse.json({ error: "Valid rule id is required" }, { status: 400 });
     }
 
     await db.workflowAutomationRule.delete({ where: { id } });

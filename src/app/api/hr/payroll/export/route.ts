@@ -33,11 +33,20 @@ export async function GET(req: NextRequest) {
     const staffItems = run.items.filter((i) => i.employmentCategory !== "CONTRACT");
     const contractItems = run.items.filter((i) => i.employmentCategory === "CONTRACT");
 
+    // Neutralizes Excel/CSV formula injection (=, +, -, @, tab, CR) on exported strings
+    const safeCell = (val: string | null | undefined, fallback = ""): string => {
+      const s = String(val ?? fallback).trim();
+      if (/^[=+\-@\t\r]/.test(s)) {
+        return `'${s}`;
+      }
+      return s;
+    };
+
     const mapItemRow = (i: (typeof run.items)[number], idx: number) => ({
       "S/N": idx + 1,
-      "Employee Name": i.employeeName,
-      Department: i.department,
-      Category: i.employmentCategory,
+      "Employee Name": safeCell(i.employeeName),
+      Department: safeCell(i.department),
+      Category: safeCell(i.employmentCategory),
       "Basic (₦)": i.basicSalary,
       "Housing (₦)": i.housingAllowance,
       "Transport (₦)": i.transportAllowance,
@@ -59,11 +68,11 @@ export async function GET(req: NextRequest) {
       "Total Deductions (₦)": i.totalDeductions,
       "Net Pay (₦)": i.netPay,
       "NSITF 1% Employer (₦)": i.nsitf,
-      "Bank Name": i.bankName || "",
-      "Account Number": i.bankAccountNumber || "",
-      PFA: i.pfaName || "",
-      "RSA PIN": i.pensionPin || "",
-      TIN: i.taxId || "",
+      "Bank Name": safeCell(i.bankName),
+      "Account Number": safeCell(i.bankAccountNumber),
+      PFA: safeCell(i.pfaName),
+      "RSA PIN": safeCell(i.pensionPin),
+      TIN: safeCell(i.taxId),
     });
 
     XLSX.utils.book_append_sheet(
@@ -82,11 +91,11 @@ export async function GET(req: NextRequest) {
 
     const bankSheetRows = run.items.map((i, idx) => ({
       "S/N": idx + 1,
-      Beneficiary: i.employeeName,
-      "Bank Name": i.bankName || "Not Set",
-      "Account Number": i.bankAccountNumber || "Not Set",
+      Beneficiary: safeCell(i.employeeName),
+      "Bank Name": safeCell(i.bankName, "Not Set"),
+      "Account Number": safeCell(i.bankAccountNumber, "Not Set"),
       "Net Pay (₦)": i.netPay,
-      Narration: `Dexta Africa ${run.period} Salary`,
+      Narration: safeCell(`Dexta Africa ${run.period} Salary`),
     }));
     XLSX.utils.book_append_sheet(
       wb,

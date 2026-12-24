@@ -66,6 +66,14 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "This request has already been concluded." }, { status: 400 });
     }
 
+    // Strict Maker-Checker (Segregation of Duties): requester cannot self-approve
+    if (decision === "APPROVED" && request.requestedById === user.id && !scope.isSuperAdmin) {
+      return NextResponse.json(
+        { error: "Segregation of duties violation: you cannot approve your own request." },
+        { status: 403 }
+      );
+    }
+
     const payload = JSON.parse(request.payloadJson || "{}");
 
     if (decision === "APPROVED") {

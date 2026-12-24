@@ -33,8 +33,9 @@ export async function GET(
       },
     });
   } catch (err: unknown) {
+    console.error("GET /api/hr/forms/[token] error:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to load form" },
+      { error: "Failed to load form" },
       { status: 500 }
     );
   }
@@ -47,22 +48,46 @@ export async function POST(
   try {
     await ensureHrSchema();
     const { token } = await context.params;
+    if (!token || token.length > 128) {
+      return NextResponse.json({ error: "Invalid form token." }, { status: 400 });
+    }
+
     const existing = await prisma.hrFormSubmission.findUnique({ where: { token } });
     if (!existing) {
       return NextResponse.json({ error: "Form link not found or expired." }, { status: 404 });
     }
 
+    // Prevent post-submission tampering: once submitted/reviewed/approved, form is immutable
+    const editableStatuses = new Set(["DRAFT", "SENT", "PENDING", "OPEN"]);
+    if (!editableStatuses.has((existing.status || "").toUpperCase())) {
+      return NextResponse.json(
+        { error: "This form has already been submitted and locked." },
+        { status: 409 }
+      );
+    }
+
     const body = await req.json();
-    const payload = body.payload || {};
-    const attachments = Array.isArray(body.attachments) ? body.attachments : [];
+    const payload = body?.payload && typeof body.payload === "object" ? body.payload : {};
+    const attachments = Array.isArray(body?.attachments) ? body.attachments.slice(0, 20) : [];
+    const payloadJson = JSON.stringify(payload);
+    const attachmentsJson = JSON.stringify(attachments);
+
+    if (payloadJson.length > 64_000 || attachmentsJson.length > 32_000) {
+      return NextResponse.json(
+        { error: "Submission payload exceeds maximum allowed size." },
+        { status: 413 }
+      );
+    }
+
     const employeeName = String(
       body.employeeName || payload.employeeName || payload.candidateName || payload.traineeName || existing.employeeName
-    ).trim();
+    ).trim().slice(0, 120);
     const employeeEmail = String(
       body.employeeEmail || payload.employeeEmail || existing.employeeEmail
     )
       .trim()
-      .toLowerCase();
+      .toLowerCase()
+      .slice(0, 160);
 
     const updated = await prisma.hrFormSubmission.update({
       where: { token },
@@ -70,8 +95,8 @@ export async function POST(
         employeeName,
         employeeEmail,
         status: "SUBMITTED",
-        payloadJson: JSON.stringify(payload),
-        attachmentsJson: JSON.stringify(attachments),
+        payloadJson,
+        attachmentsJson,
       },
     });
 
@@ -86,8 +111,9 @@ export async function POST(
       },
     });
   } catch (err: unknown) {
+    console.error("POST /api/hr/forms/[token] error:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to submit form" },
+      { error: "Failed to submit form" },
       { status: 500 }
     );
   }
