@@ -6,6 +6,11 @@ x-portal-common: &portal-common
     context: .
     dockerfile: Dockerfile
   restart: always
+  stop_grace_period: 30s
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
   expose:
     - "3000"
   environment: &portal-environment
@@ -33,13 +38,13 @@ x-portal-common: &portal-common
     timeout: 5s
     retries: 3
     start_period: 25s
-  networks:
-    - dexta-prod-net
 
 services:
   ops:
     <<: *portal-common
     container_name: dexta-ops-portal-prod
+    networks:
+      - dexta-ops-net
     ports:
       - "${OPS_PORT:-3001}:3000"
     environment:
@@ -72,6 +77,8 @@ services:
   admin:
     <<: *portal-common
     container_name: dexta-admin-portal-prod
+    networks:
+      - dexta-admin-net
     ports:
       - "${ADMIN_PORT:-3002}:3000"
     environment:
@@ -116,6 +123,9 @@ volumes:
     name: dexta-admin-uploads
 
 networks:
-  dexta-prod-net:
-    name: dexta-prod-net
+  dexta-ops-net:
+    name: dexta-ops-net
+    driver: bridge
+  dexta-admin-net:
+    name: dexta-admin-net
     driver: bridge
