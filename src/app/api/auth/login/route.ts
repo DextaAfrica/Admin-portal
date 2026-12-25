@@ -183,9 +183,6 @@ export async function POST(req: NextRequest) {
       );
       const emailResult = await Promise.race([emailPromise, timeoutPromise]);
       emailOtpSent = Boolean(emailResult?.success);
-      if (process.env.NODE_ENV !== "production") {
-        console.log(`[MFA-DEV] Verification code queued for ${user.email}: ${sessionOtp}`);
-      }
     } catch {
       emailOtpSent = false;
     }

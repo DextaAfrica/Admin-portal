@@ -41,6 +41,22 @@ export function decryptVaultBuffer(payload: Buffer): Buffer {
   return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
 }
 
+export function encryptVaultText(plainText: string): string {
+  const enc = encryptVaultBuffer(Buffer.from(plainText, "utf8"));
+  return `enc:v1:${enc.toString("base64")}`;
+}
+
+export function decryptVaultText(stored: string | null | undefined, fallback = "{}"): string {
+  if (!stored) return fallback;
+  if (!stored.startsWith("enc:v1:")) return stored;
+  try {
+    const raw = Buffer.from(stored.slice("enc:v1:".length), "base64");
+    return decryptVaultBuffer(raw).toString("utf8");
+  } catch {
+    return fallback;
+  }
+}
+
 export function signVaultSessionCookie(onboardingToken: string, ttlMs = 30 * 60 * 1000): string {
   const exp = Date.now() + ttlMs;
   const data = `${onboardingToken}.${exp}`;

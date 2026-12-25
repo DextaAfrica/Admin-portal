@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { ensureHrSchema } from "@/lib/hr/schema";
 import { resolveHrScope } from "@/lib/hr/access";
 import { sendEmail } from "@/lib/email/dispatcher";
+import { dispatchHrDepartmentNotifications } from "@/lib/hr/notifications";
 import { logAuditEvent } from "@/lib/auth/audit";
 
 export const dynamic = "force-dynamic";
@@ -80,19 +81,25 @@ export async function POST(req: NextRequest) {
       emailSent = mailRes.success;
     }
 
-    await logAuditEvent({
-      actorId: user.id,
-      actorEmail: user.email,
-      action: "HR_ONBOARDING_LINK_SENT",
-      entity: "EmployeeProfile",
-      entityId: emp.id,
-      metadata: { token, recipient, emailSent },
-    }).catch(() => {});
+    await Promise.all([
+      dispatchHrDepartmentNotifications(["IT"], {
+        title: `Onboarding Vault Link Issued: ${emp.fullName}`,
+        message: `HR dispatched an encrypted onboarding vault link to ${recipient || "staff"} (OTP protected).`,
+        type: "SYSTEM_ALERT",
+        link: "/hr?tab=documents",
+      }).catch(() => {}),
+      logAuditEvent({
+        actorId: user.id,
+        actorEmail: user.email,
+        action: "HR_ONBOARDING_LINK_SENT",
+        entity: "EmployeeProfile",
+        entityId: emp.id,
+        metadata: { recipient, emailSent },
+      }).catch(() => {}),
+    ]);
 
     return NextResponse.json({
       success: true,
-      token,
-      onboardingUrl,
       emailSent,
     });
   } catch (err: unknown) {

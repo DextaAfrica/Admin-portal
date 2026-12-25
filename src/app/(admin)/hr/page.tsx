@@ -1764,12 +1764,11 @@ export default function HrDashboardPage() {
                           toastError("Link Error", d.error || "Could not generate onboarding link.");
                           return;
                         }
-                        navigator.clipboard?.writeText(d.onboardingUrl);
                         toastSuccess(
-                          "Onboarding Link Sent & Copied",
+                          "Onboarding Vault Link Emailed",
                           d.emailSent
-                            ? `Emailed secure NDPA upload link to ${selectedEmployee.workEmail}.`
-                            : `Link copied to clipboard: ${d.onboardingUrl}`
+                            ? `Dispatched encrypted vault link to ${selectedEmployee.workEmail} (check Mailpit in dev). IT has been notified.`
+                            : "Vault link generated, but SMTP delivery failed."
                         );
                       }}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-[#ED2618] text-white px-3 py-1.5 text-xs font-bold hover:bg-red-700 cursor-pointer"
