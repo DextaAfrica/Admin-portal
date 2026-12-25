@@ -4,6 +4,8 @@ import path from "path";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import { canAccessChannel } from "@/lib/messages/access";
+import { decryptVaultBuffer, encryptVaultBuffer } from "@/lib/hr/vault-crypto";
 
 export const dynamic = "force-dynamic";
 
@@ -26,29 +28,36 @@ export async function POST(req: NextRequest) {
 
     const formData = await req.formData();
     const file = formData.get("file");
-    const channelId = String(formData.get("channelId") || "general").replace(/[^a-zA-Z0-9_-]/g, "");
+    const channelId = String(formData.get("channelId") || "").replace(/[^a-zA-Z0-9_-]/g, "");
 
-    if (!file || !(file instanceof File)) {
-      return NextResponse.json({ error: "Media file is required" }, { status: 400 });
+    if (!file || !(file instanceof File) || !channelId) {
+      return NextResponse.json({ error: "Media file and channelId are required" }, { status: 400 });
     }
+
+    const ch = await db.internalChannel.findUnique({ where: { id: channelId } }).catch(() => null);
+    if (!ch || !canAccessChannel(ch, user)) {
+      return NextResponse.json({ error: "Forbidden: Channel access denied" }, { status: 403 });
+    }
+
     if (file.size > 15 * 1024 * 1024) {
       return NextResponse.json({ error: "Media file exceeds 15MB limit" }, { status: 400 });
     }
 
     const baseMime = (file.type || "audio/webm").split(";")[0].trim().toLowerCase();
     const ext = ALLOWED_EXTENSIONS[baseMime] || "webm";
-    const fileName = `${crypto.randomUUID()}.${ext}`;
+    const fileName = `${crypto.randomUUID()}.${ext}.enc`;
 
     const mediaDir = path.join(process.cwd(), "data", "chat-media", channelId);
     fs.mkdirSync(mediaDir, { recursive: true });
-    const buffer = Buffer.from(await file.arrayBuffer());
-    fs.writeFileSync(path.join(mediaDir, fileName), buffer);
+    const plainBuffer = Buffer.from(await file.arrayBuffer());
+    const encBuffer = encryptVaultBuffer(plainBuffer);
+    fs.writeFileSync(path.join(mediaDir, fileName), encBuffer);
 
     const url = `/api/messages/media?channelId=${encodeURIComponent(channelId)}&file=${encodeURIComponent(fileName)}`;
     return NextResponse.json({ success: true, url, mimeType: baseMime, fileName });
   } catch (err: unknown) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to upload media" },
+      { error: err instanceof Error ? err.message : "Failed to upload encrypted media" },
       { status: 500 }
     );
   }
@@ -65,17 +74,9 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "channelId and file required" }, { status: 400 });
     }
 
-    // Verify channel exists when not a generic fallback
     const ch = await db.internalChannel.findUnique({ where: { id: channelId } }).catch(() => null);
-    if (ch && ch.type === "DIRECT") {
-      try {
-        const participants: string[] = JSON.parse(ch.participantIds || "[]");
-        if (!participants.includes(user.id)) {
-          return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-        }
-      } catch {
-        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-      }
+    if (!ch || !canAccessChannel(ch, user)) {
+      return NextResponse.json({ error: "Forbidden: Channel access denied" }, { status: 403 });
     }
 
     const fullPath = path.join(process.cwd(), "data", "chat-media", channelId, file);
@@ -83,8 +84,10 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Media not found" }, { status: 404 });
     }
 
-    const buf = fs.readFileSync(fullPath);
-    const ext = path.extname(file).toLowerCase();
+    const rawBuf = fs.readFileSync(fullPath);
+    const plainBuf = file.endsWith(".enc") ? decryptVaultBuffer(rawBuf) : rawBuf;
+    const baseName = file.endsWith(".enc") ? file.slice(0, -4) : file;
+    const ext = path.extname(baseName).toLowerCase();
     const contentType =
       ext === ".mp3"
         ? "audio/mpeg"
@@ -98,7 +101,7 @@ export async function GET(req: NextRequest) {
                 ? "video/mp4"
                 : "audio/webm";
 
-    return new NextResponse(new Uint8Array(buf), {
+    return new NextResponse(new Uint8Array(plainBuf), {
       status: 200,
       headers: {
         "Content-Type": contentType,
@@ -106,6 +109,6 @@ export async function GET(req: NextRequest) {
       },
     });
   } catch {
-    return NextResponse.json({ error: "Failed to stream media" }, { status: 500 });
+    return NextResponse.json({ error: "Failed to stream encrypted media" }, { status: 500 });
   }
 }

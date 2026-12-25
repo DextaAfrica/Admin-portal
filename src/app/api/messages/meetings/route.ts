@@ -3,6 +3,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { getChannelChatMeta, saveChannelChatMeta } from "@/lib/messages/assistant";
+import { canAccessChannel } from "@/lib/messages/access";
+import { sendEmail } from "@/lib/email/dispatcher";
+import {
+  renderDextaEmailFooter,
+  renderDextaEmailHeader,
+  resolveEmailAssetOrigin,
+} from "@/lib/hr/email-brand";
 
 export const dynamic = "force-dynamic";
 
@@ -20,9 +27,11 @@ interface RoomSignal {
 interface RoomState {
   roomId: string;
   title: string;
+  agenda?: string;
   hostId: string;
   hostName: string;
   channelId?: string | null;
+  invitedUserIds?: string[];
   createdAt: string;
   participants: Record<string, { userId: string; name: string; department: string; lastSeen: number }>;
   signals: RoomSignal[];
@@ -52,6 +61,14 @@ async function saveRoom(room: RoomState): Promise<void> {
   });
 }
 
+function isUserAllowedInRoom(room: RoomState, userId: string): boolean {
+  if (room.hostId === userId) return true;
+  if (Array.isArray(room.invitedUserIds) && room.invitedUserIds.length > 0) {
+    return room.invitedUserIds.includes(userId);
+  }
+  return true;
+}
+
 export async function GET(req: NextRequest) {
   try {
     const { user } = await getCurrentSession();
@@ -73,8 +90,14 @@ export async function GET(req: NextRequest) {
       };
     }
 
+    if (!isUserAllowedInRoom(room, user.id)) {
+      return NextResponse.json(
+        { error: "Forbidden: You were not invited to this private meeting room." },
+        { status: 403 }
+      );
+    }
+
     const now = Date.now();
-    // Prune stale participants (>20s) and old signals (>30s)
     const activeParticipants: RoomState["participants"] = {};
     for (const [uid, p] of Object.entries(room.participants || {})) {
       if (now - p.lastSeen < 20_000) activeParticipants[uid] = p;
@@ -99,8 +122,10 @@ export async function GET(req: NextRequest) {
       room: {
         roomId: room.roomId,
         title: room.title,
+        agenda: room.agenda || "",
         hostId: room.hostId,
         hostName: room.hostName,
+        invitedCount: room.invitedUserIds?.length || 0,
         createdAt: room.createdAt,
         participants: Object.values(activeParticipants),
       },
@@ -126,7 +151,9 @@ export async function POST(req: NextRequest) {
     if (action === "signal") {
       const roomId = String(body.roomId || "").replace(/[^a-zA-Z0-9_-]/g, "");
       const room = await getRoom(roomId);
-      if (!room) return NextResponse.json({ error: "Room not found" }, { status: 404 });
+      if (!room || !isUserAllowedInRoom(room, user.id)) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
 
       const now = Date.now();
       room.signals = [
@@ -154,18 +181,30 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true });
     }
 
-    // Create a new video meeting & post invite card to channel/DM if channelId provided
     const roomId = `dxt-meet-${crypto.randomBytes(4).toString("hex")}`;
     const title = String(body.title || "Dexta Africa Video Meeting").trim();
+    const agenda = String(body.agenda || "").trim();
     const channelId = body.channelId ? String(body.channelId) : null;
     const callMode = body.callMode === "AUDIO" ? "AUDIO" : "VIDEO";
+    const invitedUserIds: string[] = Array.isArray(body.invitedUserIds)
+      ? Array.from(new Set(body.invitedUserIds.map((id: unknown) => String(id)).filter(Boolean)))
+      : [];
+
+    if (channelId) {
+      const ch = await db.internalChannel.findUnique({ where: { id: channelId } }).catch(() => null);
+      if (!ch || !canAccessChannel(ch, user)) {
+        return NextResponse.json({ error: "Forbidden: Channel access denied" }, { status: 403 });
+      }
+    }
 
     const room: RoomState = {
       roomId,
       title,
+      agenda,
       hostId: user.id,
       hostName: user.fullName || user.email,
       channelId,
+      invitedUserIds: invitedUserIds.length > 0 ? Array.from(new Set([user.id, ...invitedUserIds])) : [],
       createdAt: new Date().toISOString(),
       participants: {
         [user.id]: {
@@ -205,7 +244,68 @@ export async function POST(req: NextRequest) {
       await saveChannelChatMeta(channelId, meta);
     }
 
-    return NextResponse.json({ success: true, roomId, joinUrl, title }, { status: 201 });
+    // Notify all invited staff members (in-app notification + Dexta-branded email)
+    const origin =
+      process.env.NEXT_PUBLIC_APP_URL ||
+      (process.env.NODE_ENV !== "production" ? req.headers.get("origin") : null) ||
+      "http://ops.localhost:3000";
+    const cleanOrigin = origin.replace(/\/+$/, "");
+    const fullJoinUrl = `${cleanOrigin}${joinUrl}`;
+    const emailOrigin = resolveEmailAssetOrigin(cleanOrigin);
+
+    if (invitedUserIds.length > 0) {
+      const invitedUsers = await prisma.user.findMany({
+        where: { id: { in: invitedUserIds.filter((id) => id !== user.id) }, status: "ACTIVE" },
+        select: { id: true, email: true, fullName: true },
+      });
+
+      for (const inv of invitedUsers) {
+        await db.dashboardNotification
+          .create({
+            data: {
+              userId: inv.id,
+              department: "ALL",
+              title: `Meeting Invite: ${title}`,
+              message: `${user.fullName || user.email} invited you to join a live ${callMode.toLowerCase()} meeting.`,
+              type: "INTERNAL_MESSAGE",
+              link: joinUrl,
+              isRead: false,
+            },
+          })
+          .catch(() => {});
+
+        await sendEmail({
+          to: inv.email,
+          subject: `Meeting Invite: ${title} — Dexta Africa`,
+          html: `
+            <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e4e4e7; border-radius: 14px; overflow: hidden; color: #18181b;">
+              ${renderDextaEmailHeader({
+                origin: emailOrigin,
+                eyebrow: "DEXTA AFRICA LIMITED • LIVE MEETING INVITE",
+                title,
+              })}
+              <div style="padding: 24px 26px; font-size: 14px; line-height: 1.7; color: #3f3f46;">
+                <p style="margin: 0 0 12px;">Hello <strong>${inv.fullName}</strong>,</p>
+                <p style="margin: 0 0 12px;"><strong>${user.fullName || user.email}</strong> has invited you to a live ${callMode.toLowerCase()} meeting on the Dexta Africa Portal.</p>
+                ${agenda ? `<p style="margin: 0 0 16px;"><strong>Agenda:</strong> ${agenda}</p>` : ""}
+                <p style="margin: 20px 0 0;">
+                  <a href="${fullJoinUrl}" style="display: inline-block; background: #ed2618; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 13px; padding: 12px 22px; border-radius: 10px;">
+                    Join Live Meeting Room
+                  </a>
+                </p>
+              </div>
+              ${renderDextaEmailFooter()}
+            </div>
+          `,
+          includeBulkHeaders: false,
+        }).catch(() => {});
+      }
+    }
+
+    return NextResponse.json(
+      { success: true, roomId, joinUrl, title, notifiedCount: invitedUserIds.length },
+      { status: 201 }
+    );
   } catch (err: unknown) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Failed to manage meeting" },
