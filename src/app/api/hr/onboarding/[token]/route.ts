@@ -109,6 +109,8 @@ export async function GET(
         personalEmail: emp.personalEmail || "",
         phone: emp.phone || "",
         dateOfBirth: emp.dateOfBirth ? emp.dateOfBirth.toISOString().slice(0, 10) : "",
+        maritalStatus: emp.maritalStatus || "",
+        weddingAnniversary: emp.weddingAnniversary ? emp.weddingAnniversary.toISOString().slice(0, 10) : "",
         location: emp.location || "",
         nextOfKinName: emp.nextOfKinName || "",
         nextOfKinPhone: emp.nextOfKinPhone || "",
@@ -321,6 +323,9 @@ export async function POST(
         const d = body.details || {};
         const parsedDob = d.dateOfBirth ? new Date(String(d.dateOfBirth)) : null;
         const validDob = parsedDob && !Number.isNaN(parsedDob.getTime()) ? parsedDob : undefined;
+        const parsedWedding = d.weddingAnniversary ? new Date(String(d.weddingAnniversary)) : null;
+        const validWedding =
+          parsedWedding && !Number.isNaN(parsedWedding.getTime()) ? parsedWedding : undefined;
 
         await prisma.employeeProfile.update({
           where: { id: emp.id },
@@ -328,6 +333,10 @@ export async function POST(
             ...(d.personalEmail !== undefined && { personalEmail: String(d.personalEmail || "").trim() || null }),
             ...(d.phone && { phone: String(d.phone).trim() }),
             ...(validDob && { dateOfBirth: validDob }),
+            ...(d.maritalStatus !== undefined && { maritalStatus: String(d.maritalStatus || "").trim() || null }),
+            ...(d.weddingAnniversary !== undefined && {
+              weddingAnniversary: validWedding || null,
+            }),
             ...(d.location && { location: String(d.location).trim() }),
             ...(d.nextOfKinName !== undefined && { nextOfKinName: String(d.nextOfKinName || "").trim() || null }),
             ...(d.nextOfKinPhone !== undefined && { nextOfKinPhone: String(d.nextOfKinPhone || "").trim() || null }),

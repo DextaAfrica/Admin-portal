@@ -10,6 +10,8 @@ export async function ensureHrSchema(): Promise<void> {
     const columns: Array<[string, string, string]> = [
       ["EmployeeProfile", "probationEndDate", "DATETIME"],
       ["EmployeeProfile", "dateOfBirth", "DATETIME"],
+      ["EmployeeProfile", "maritalStatus", "TEXT"],
+      ["EmployeeProfile", "weddingAnniversary", "DATETIME"],
       ["EmployeeProfile", "confirmationStatus", "TEXT DEFAULT 'PENDING'"],
       ["EmployeeProfile", "managerId", "TEXT"],
       ["EmployeeProfile", "nextOfKinName", "TEXT"],

@@ -26,7 +26,124 @@ export async function POST(req: NextRequest) {
     }
 
     await ensureHrSchema();
-    const { employeeId, action } = await req.json();
+    const { employeeId, action, employeeIds, onlyMissingDocs = true } = await req.json();
+
+    if (action === "send_bulk") {
+      const targetList = await prisma.employeeProfile.findMany({
+        where: {
+          status: { in: ["ACTIVE", "ONBOARDING", "PROBATION", "ON_LEAVE"] },
+          ...(Array.isArray(employeeIds) && employeeIds.length > 0
+            ? { id: { in: employeeIds } }
+            : {}),
+        },
+        include: { documents: true },
+        orderBy: { fullName: "asc" },
+      });
+
+      const origin =
+        process.env.NEXT_PUBLIC_APP_URL ||
+        (process.env.NODE_ENV !== "production" ? req.headers.get("origin") : null) ||
+        "http://ops.localhost:3000";
+      const cleanOrigin = origin.replace(/\/+$/, "");
+      const emailOrigin = resolveEmailAssetOrigin(cleanOrigin);
+      const expiresAt = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
+
+      let sentCount = 0;
+      let skippedCount = 0;
+      let failedCount = 0;
+
+      for (const emp of targetList) {
+        const hasBank = Boolean(emp.bankName && emp.bankAccountNumber);
+        const hasPolicy = Boolean(emp.privacyPolicyAcceptedAt);
+        const docCount = emp.documents.length;
+        const isComplete = hasPolicy && hasBank && docCount >= 4;
+
+        if (onlyMissingDocs && isComplete) {
+          skippedCount += 1;
+          continue;
+        }
+
+        const recipient = emp.workEmail || emp.personalEmail;
+        if (!recipient) {
+          skippedCount += 1;
+          continue;
+        }
+
+        const token =
+          emp.onboardingToken || `ONB-${crypto.randomBytes(8).toString("hex").toUpperCase()}`;
+
+        await prisma.employeeProfile.update({
+          where: { id: emp.id },
+          data: {
+            onboardingToken: token,
+            onboardingExpiresAt: expiresAt,
+          },
+        });
+
+        const onboardingUrl = `${cleanOrigin}/hr/onboarding/${token}`;
+        const html = `
+          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e4e4e7; border-radius: 14px; overflow: hidden; color: #18181b;">
+            ${renderDextaEmailHeader({
+              origin: emailOrigin,
+              eyebrow: "DEXTA AFRICA LIMITED • STAFF ONBOARDING & RECORDS VAULT",
+              title: "Complete Your Personnel Records & Document Vault",
+            })}
+            <div style="padding: 24px 26px; font-size: 14px; line-height: 1.7; color: #3f3f46;">
+              <p style="margin: 0 0 12px;">Dear <strong>${emp.fullName}</strong>,</p>
+              <p style="margin: 0 0 16px;">
+                As part of Dexta Africa Limited's enterprise personnel records update for <strong>${emp.jobTitle} (${emp.department})</strong>, please open your encrypted onboarding vault to verify your Biodata, Birthday, Wedding Anniversary (if applicable), Next of Kin, Salary Bank/PFA/TIN details, and upload your required credentials. <strong>This secure link is active for 5 days.</strong>
+              </p>
+              <div style="margin: 22px 0;">
+                <a href="${onboardingUrl}" style="display: inline-block; background: #ed2618; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 13px; padding: 12px 22px; border-radius: 10px;">
+                  Open Secure Onboarding Vault
+                </a>
+              </div>
+              <p style="margin: 0; font-size: 12px; color: #71717a;">
+                Staff ID: <strong>${emp.employeeNumber}</strong> • Protected by OTP verification &amp; AES-256-GCM encryption.
+              </p>
+            </div>
+            ${renderDextaEmailFooter()}
+          </div>
+        `;
+
+        const mailRes = await sendEmail({
+          to: recipient,
+          subject: `Action Required: Complete Your Dexta Africa Personnel Onboarding Vault`,
+          html,
+          includeBulkHeaders: false,
+        }).catch(() => ({ success: false }));
+
+        if (mailRes.success) {
+          sentCount += 1;
+        } else {
+          failedCount += 1;
+        }
+      }
+
+      await Promise.all([
+        dispatchHrDepartmentNotifications(["IT"], {
+          title: `Bulk Onboarding Vault Links Dispatched (${sentCount} staff)`,
+          message: `${user.fullName} issued 5-day encrypted onboarding vault links to ${sentCount} staff member(s) (${skippedCount} skipped, ${failedCount} failed).`,
+          type: "SYSTEM_ALERT",
+          link: "/hr?tab=documents",
+        }).catch(() => {}),
+        logAuditEvent({
+          actorId: user.id,
+          actorEmail: user.email,
+          action: "HR_BULK_ONBOARDING_LINKS_SENT",
+          entity: "EmployeeProfile",
+          metadata: { sentCount, skippedCount, failedCount, onlyMissingDocs },
+        }).catch(() => {}),
+      ]);
+
+      return NextResponse.json({
+        success: true,
+        sentCount,
+        skippedCount,
+        failedCount,
+        totalTargeted: targetList.length,
+      });
+    }
 
     if (action === "send_reminders") {
       const now = new Date();

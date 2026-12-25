@@ -59,6 +59,8 @@ type OnboardingPayload = {
     personalEmail?: string;
     phone?: string;
     dateOfBirth?: string;
+    maritalStatus?: string;
+    weddingAnniversary?: string;
     location?: string;
     nextOfKinName?: string;
     nextOfKinPhone?: string;
@@ -188,6 +190,8 @@ export default function EmployeeOnboardingPortalPage() {
   const [personalEmail, setPersonalEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
+  const [maritalStatus, setMaritalStatus] = useState("");
+  const [weddingAnniversary, setWeddingAnniversary] = useState("");
   const [location, setLocation] = useState("");
   const [nextOfKinName, setNextOfKinName] = useState("");
   const [nextOfKinPhone, setNextOfKinPhone] = useState("");
@@ -232,6 +236,10 @@ export default function EmployeeOnboardingPortalPage() {
         setPersonalEmail(json.employee.personalEmail || "");
         setPhone(json.employee.phone || "");
         setDateOfBirth(json.employee.dateOfBirth ? json.employee.dateOfBirth.slice(0, 10) : "");
+        setMaritalStatus(json.employee.maritalStatus || "");
+        setWeddingAnniversary(
+          json.employee.weddingAnniversary ? json.employee.weddingAnniversary.slice(0, 10) : ""
+        );
         setLocation(json.employee.location || "");
         setNextOfKinName(json.employee.nextOfKinName || "");
         setNextOfKinPhone(json.employee.nextOfKinPhone || "");
@@ -348,6 +356,8 @@ export default function EmployeeOnboardingPortalPage() {
               personalEmail: personalEmail.trim(),
               phone: phone.trim(),
               dateOfBirth: dateOfBirth.trim(),
+              maritalStatus: maritalStatus.trim(),
+              weddingAnniversary: weddingAnniversary.trim(),
               location: location.trim(),
               nextOfKinName: nextOfKinName.trim(),
               nextOfKinPhone: nextOfKinPhone.trim(),
@@ -776,6 +786,32 @@ export default function EmployeeOnboardingPortalPage() {
                     type="date"
                     value={dateOfBirth}
                     onChange={(e) => setDateOfBirth(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                    Marital Status
+                  </label>
+                  <select
+                    value={maritalStatus}
+                    onChange={(e) => setMaritalStatus(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                  >
+                    <option value="">Select status...</option>
+                    <option value="Single">Single</option>
+                    <option value="Married">Married</option>
+                    <option value="Prefer not to say">Prefer not to say</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                    Wedding Anniversary (Optional)
+                  </label>
+                  <input
+                    type="date"
+                    value={weddingAnniversary}
+                    onChange={(e) => setWeddingAnniversary(e.target.value)}
                     className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
                   />
                 </div>

@@ -44,7 +44,7 @@ export async function GET() {
       department: string;
       jobTitle: string;
       workEmail: string;
-      type: "BIRTHDAY" | "WORK_ANNIVERSARY";
+      type: "BIRTHDAY" | "WORK_ANNIVERSARY" | "WEDDING_ANNIVERSARY";
       daysAway: number;
       yearsCount: number;
       date: string;
@@ -86,6 +86,24 @@ export async function GET() {
           });
         }
       }
+      if (emp.weddingAnniversary) {
+        const wa = new Date(emp.weddingAnniversary);
+        const daysAway = daysUntilNextOccurrence(wa, now);
+        const yearsCount = now.getUTCFullYear() - wa.getUTCFullYear() + (daysAway > 0 && new Date(Date.UTC(now.getUTCFullYear(), wa.getUTCMonth(), wa.getUTCDate())) < new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())) ? 1 : 0);
+        if (daysAway <= 45 && yearsCount >= 1) {
+          upcoming.push({
+            employeeId: emp.id,
+            fullName: emp.fullName,
+            department: emp.department,
+            jobTitle: emp.jobTitle,
+            workEmail: emp.workEmail,
+            type: "WEDDING_ANNIVERSARY",
+            daysAway,
+            yearsCount,
+            date: wa.toISOString(),
+          });
+        }
+      }
     }
 
     upcoming.sort((a, b) => a.daysAway - b.daysAway);
@@ -120,19 +138,27 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, ...summary });
     }
 
-    const { employeeId, type, customMessage } = body;
-    if (!employeeId || !["BIRTHDAY", "WORK_ANNIVERSARY"].includes(type)) {
+    const { employeeId, type, customTitle, customMessage } = body;
+    if (
+      !employeeId ||
+      !["BIRTHDAY", "WORK_ANNIVERSARY", "WEDDING_ANNIVERSARY", "APPRECIATION"].includes(type)
+    ) {
       return NextResponse.json({ error: "employeeId and valid type required" }, { status: 400 });
     }
 
     const emp = await prisma.employeeProfile.findUnique({ where: { id: employeeId } });
     if (!emp) return NextResponse.json({ error: "Employee not found" }, { status: 404 });
 
-    const yearsCount = Math.max(1, new Date().getUTCFullYear() - new Date(emp.startDate).getUTCFullYear());
+    const baseDate =
+      type === "WEDDING_ANNIVERSARY" && emp.weddingAnniversary
+        ? new Date(emp.weddingAnniversary)
+        : new Date(emp.startDate);
+    const yearsCount = Math.max(1, new Date().getUTCFullYear() - baseDate.getUTCFullYear());
     const result = await sendHrCelebrationEmail({
       employee: emp,
       type,
       yearsCount,
+      customTitle,
       customMessage,
       force: true,
     });

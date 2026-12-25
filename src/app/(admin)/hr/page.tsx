@@ -167,6 +167,9 @@ export default function HrDashboardPage() {
     annualLeaveBalance: "20",
   });
   const [savingEmpEdit, setSavingEmpEdit] = React.useState(false);
+  const [bulkOnboardingOpen, setBulkOnboardingOpen] = React.useState(false);
+  const [bulkOnlyIncomplete, setBulkOnlyIncomplete] = React.useState(true);
+  const [sendingBulkOnboarding, setSendingBulkOnboarding] = React.useState(false);
   const [reviewLeave, setReviewLeave] = React.useState<LeaveRequest | null>(null);
   const [reviewerDecision, setReviewerDecision] = React.useState<"APPROVED" | "REJECTED">("APPROVED");
   const [reviewerNotes, setReviewerNotes] = React.useState("");
@@ -623,35 +626,45 @@ export default function HrDashboardPage() {
             Birthdays &amp; Milestones
           </button>
           {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isSuperAdmin) && (
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  const res = await fetch("/api/hr/onboarding-link", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ action: "send_reminders" }),
-                  });
-                  const d = await res.json();
-                  if (!res.ok) {
-                    toastError("Reminder Error", d.error || "Could not send onboarding reminders.");
-                    return;
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setBulkOnboardingOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#ED2618] text-white hover:bg-red-700 cursor-pointer"
+              >
+                <Mail className="w-3.5 h-3.5" />
+                Bulk Send Onboarding Links
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const res = await fetch("/api/hr/onboarding-link", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ action: "send_reminders" }),
+                    });
+                    const d = await res.json();
+                    if (!res.ok) {
+                      toastError("Reminder Error", d.error || "Could not send onboarding reminders.");
+                      return;
+                    }
+                    toastSuccess(
+                      "Onboarding Reminders Sent",
+                      d.remindedCount > 0
+                        ? `Emailed ${d.remindedCount} staff member(s) with incomplete onboarding.`
+                        : "All active onboarding staff have completed their required steps."
+                    );
+                  } catch {
+                    toastError("Reminder Error", "Network error while sending onboarding reminders.");
                   }
-                  toastSuccess(
-                    "Onboarding Reminders Sent",
-                    d.remindedCount > 0
-                      ? `Emailed ${d.remindedCount} staff member(s) with incomplete onboarding.`
-                      : "All active onboarding staff have completed their required steps."
-                  );
-                } catch {
-                  toastError("Reminder Error", "Network error while sending onboarding reminders.");
-                }
-              }}
-              className="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#ED2618]/10 text-[#ED2618] hover:bg-[#ED2618]/20 cursor-pointer"
-            >
-              <Mail className="w-3.5 h-3.5" />
-              Send Onboarding Reminders
-            </button>
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#ED2618]/10 text-[#ED2618] hover:bg-[#ED2618]/20 cursor-pointer"
+              >
+                <Mail className="w-3.5 h-3.5" />
+                Send Onboarding Reminders
+              </button>
+            </div>
           )}
         </div>
       )}
@@ -2267,6 +2280,103 @@ export default function HrDashboardPage() {
               </div>
             </div>
           )}
+        </div>
+      </Modal>
+
+      {/* Bulk Send Onboarding Vault Links Modal */}
+      <Modal
+        isOpen={bulkOnboardingOpen}
+        onClose={() => !sendingBulkOnboarding && setBulkOnboardingOpen(false)}
+        title="Bulk Send 5-Day Onboarding Vault Links"
+        description="Issue encrypted, OTP-protected onboarding vault links to existing or new staff in one batch so they can submit their credentials, Biodata, Bank/PFA/TIN, and celebration dates."
+        maxWidth="md"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={sendingBulkOnboarding}
+              onClick={() => setBulkOnboardingOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              isLoading={sendingBulkOnboarding}
+              onClick={async () => {
+                setSendingBulkOnboarding(true);
+                try {
+                  const res = await fetch("/api/hr/onboarding-link", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      action: "send_bulk",
+                      onlyMissingDocs: bulkOnlyIncomplete,
+                    }),
+                  });
+                  const d = await res.json();
+                  if (!res.ok) {
+                    toastError("Bulk Dispatch Failed", d.error || "Could not send onboarding links.");
+                    return;
+                  }
+                  toastSuccess(
+                    "Bulk Onboarding Links Sent",
+                    `Dispatched ${d.sentCount} email(s) (${d.skippedCount} skipped, ${d.failedCount} failed). IT Security has been notified.`
+                  );
+                  setBulkOnboardingOpen(false);
+                } catch {
+                  toastError("Bulk Dispatch Failed", "Network error while sending onboarding links.");
+                } finally {
+                  setSendingBulkOnboarding(false);
+                }
+              }}
+            >
+              Dispatch Links Now
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3 text-xs text-slate-600 dark:text-slate-300">
+          <p>
+            Every recipient receives a Dexta-branded email with their unique <strong>5-day</strong> onboarding link protected by one-time email OTP and AES-256-GCM vault encryption.
+          </p>
+          <div className="space-y-2 pt-1">
+            <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 dark:border-white/10 p-3 cursor-pointer">
+              <input
+                type="radio"
+                name="bulkOnboardingTarget"
+                checked={bulkOnlyIncomplete}
+                onChange={() => setBulkOnlyIncomplete(true)}
+                className="mt-0.5"
+              />
+              <div>
+                <p className="font-bold text-slate-900 dark:text-white">
+                  Staff Missing Documents or Incomplete Onboarding (Recommended)
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  Skips staff who already accepted the NDPA policy, saved bank details, and uploaded 4+ documents.
+                </p>
+              </div>
+            </label>
+            <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 dark:border-white/10 p-3 cursor-pointer">
+              <input
+                type="radio"
+                name="bulkOnboardingTarget"
+                checked={!bulkOnlyIncomplete}
+                onChange={() => setBulkOnlyIncomplete(false)}
+                className="mt-0.5"
+              />
+              <div>
+                <p className="font-bold text-slate-900 dark:text-white">
+                  All Active Staff ({employees.length})
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  Issues or refreshes a 5-day onboarding vault link for every active employee to update records.
+                </p>
+              </div>
+            </label>
+          </div>
         </div>
       </Modal>
 

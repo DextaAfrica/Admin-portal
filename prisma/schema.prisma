@@ -266,6 +266,8 @@ model EmployeeProfile {
   startDate          DateTime
   endDate            DateTime?
   dateOfBirth        DateTime?
+  maritalStatus      String?
+  weddingAnniversary DateTime?
   probationEndDate   DateTime?
   confirmationStatus String             @default("PENDING") // "PENDING", "CONFIRMED", "EXTENDED", "DECLINED"
   managerName        String?
