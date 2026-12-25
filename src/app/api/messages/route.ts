@@ -4,6 +4,11 @@ import { getCurrentSession } from "@/lib/auth/session";
 import { ensureEnterpriseSchema } from "@/lib/enterprise/schema";
 import { recordVerifiedWorkAction } from "@/lib/telemetry/work-monitor";
 import { logAuditEvent } from "@/lib/auth/audit";
+import {
+  generateDextaBotReply,
+  getChannelChatMeta,
+  saveChannelChatMeta,
+} from "@/lib/messages/assistant";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +24,7 @@ const DEFAULT_CHANNELS = [
   { slug: "it-support", name: "IT Infrastructure & Helpdesk", type: "DEPARTMENT", department: "IT", description: "Account recovery, MFA & systems support" },
 ];
 
-async function ensureDefaultChannels() {
+async function ensureDefaultChannels(user?: { id: string; fullName?: string | null }) {
   await ensureEnterpriseSchema();
   for (const ch of DEFAULT_CHANNELS) {
     try {
@@ -27,6 +32,22 @@ async function ensureDefaultChannels() {
         where: { slug: ch.slug },
         update: {},
         create: ch,
+      });
+    } catch {}
+  }
+  if (user?.id) {
+    try {
+      await db.internalChannel.upsert({
+        where: { slug: `bot-${user.id}` },
+        update: {},
+        create: {
+          slug: `bot-${user.id}`,
+          name: "Dexta AI Assistant",
+          type: "DIRECT",
+          department: "AI",
+          participantIds: JSON.stringify([user.id]),
+          description: "Smart HR, Payroll, Attendance & Operations Assistant",
+        },
       });
     } catch {}
   }
@@ -65,7 +86,7 @@ export async function GET(req: NextRequest) {
     const { user } = await getCurrentSession();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    await ensureDefaultChannels();
+    await ensureDefaultChannels(user);
 
     const { searchParams } = new URL(req.url);
     const channelId = searchParams.get("channelId");
@@ -108,12 +129,16 @@ export async function GET(req: NextRequest) {
       channelsWithMeta.find((c: any) => c.id === channelId) || channelsWithMeta[0] || null;
 
     let messages: any[] = [];
+    let channelMeta: any = null;
     if (activeChannel) {
-      messages = await db.internalMessage.findMany({
-        where: { channelId: activeChannel.id },
-        orderBy: { createdAt: "asc" },
-        take: 100,
-      });
+      [messages, channelMeta] = await Promise.all([
+        db.internalMessage.findMany({
+          where: { channelId: activeChannel.id },
+          orderBy: { createdAt: "asc" },
+          take: 100,
+        }),
+        getChannelChatMeta(activeChannel.id),
+      ]);
     }
 
     // Colleagues list for Direct Messaging (privacy-safe: only id, fullName, department, jobTitle)
@@ -129,6 +154,7 @@ export async function GET(req: NextRequest) {
       channels: channelsWithMeta,
       activeChannelId: activeChannel?.id || null,
       messages,
+      channelMeta,
       colleagues,
     });
   } catch (err: unknown) {
@@ -144,10 +170,10 @@ export async function POST(req: NextRequest) {
     const { user } = await getCurrentSession();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    await ensureDefaultChannels();
+    await ensureDefaultChannels(user);
 
     const body = await req.json();
-    const { channelId, recipientUserId, messageBody, priority = "NORMAL" } = body;
+    const { channelId, recipientUserId, messageBody, priority = "NORMAL", replyTo } = body;
 
     if (!messageBody?.trim()) {
       return NextResponse.json({ error: "Message text is required" }, { status: 400 });
@@ -199,6 +225,36 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    const meta = await getChannelChatMeta(targetChannel.id);
+    if (replyTo && replyTo.id && replyTo.body) {
+      meta.replies[msg.id] = {
+        id: String(replyTo.id),
+        senderName: String(replyTo.senderName || "Colleague"),
+        body: String(replyTo.body).slice(0, 140),
+      };
+    }
+    delete meta.typing[user.id];
+    await saveChannelChatMeta(targetChannel.id, meta);
+
+    let botMessage: any = null;
+    const isBotChannel = String(targetChannel.slug || "").startsWith("bot-");
+    const mentionsBot = /@dexta\b/i.test(messageBody);
+    if (isBotChannel || mentionsBot) {
+      const botText = await generateDextaBotReply(messageBody, user);
+      botMessage = await db.internalMessage.create({
+        data: {
+          channelId: targetChannel.id,
+          senderId: "dexta-ai-assistant",
+          senderName: "Dexta AI Assistant",
+          senderDepartment: "AI",
+          senderRole: "ASSISTANT",
+          body: botText,
+          priority: "NORMAL",
+          readByIds: JSON.stringify([user.id]),
+        },
+      });
+    }
+
     // Notify recipients on DM or URGENT channel message
     if (targetChannel.type === "DIRECT" && recipientUserId) {
       try {
@@ -242,7 +298,10 @@ export async function POST(req: NextRequest) {
       }).catch(() => {});
     }
 
-    return NextResponse.json({ success: true, message: msg, channel: targetChannel }, { status: 201 });
+    return NextResponse.json(
+      { success: true, message: msg, botMessage, channel: targetChannel },
+      { status: 201 }
+    );
   } catch (err: unknown) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Failed to send message" },
@@ -257,12 +316,41 @@ export async function PATCH(req: NextRequest) {
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     await ensureEnterpriseSchema();
-    const { channelId } = await req.json();
+    const { channelId, action, messageId, emoji } = await req.json();
     if (!channelId) return NextResponse.json({ error: "channelId required" }, { status: 400 });
 
     const targetChannel = await db.internalChannel.findUnique({ where: { id: channelId } });
     if (!targetChannel || !canAccessChannel(targetChannel, user)) {
       return NextResponse.json({ error: "Forbidden: Channel access denied" }, { status: 403 });
+    }
+
+    if (action === "typing") {
+      const meta = await getChannelChatMeta(channelId);
+      meta.typing[user.id] = { name: user.fullName || user.email, at: Date.now() };
+      await saveChannelChatMeta(channelId, meta);
+      return NextResponse.json({ success: true });
+    }
+
+    if (action === "react" && messageId && emoji) {
+      const meta = await getChannelChatMeta(channelId);
+      const msgReactions = meta.reactions[messageId] || {};
+      const list = Array.isArray(msgReactions[emoji]) ? msgReactions[emoji] : [];
+      if (list.includes(user.id)) {
+        msgReactions[emoji] = list.filter((id) => id !== user.id);
+        if (msgReactions[emoji].length === 0) delete msgReactions[emoji];
+      } else {
+        msgReactions[emoji] = [...list, user.id];
+      }
+      meta.reactions[messageId] = msgReactions;
+      await saveChannelChatMeta(channelId, meta);
+      return NextResponse.json({ success: true, channelMeta: meta });
+    }
+
+    if (action === "pin" && messageId) {
+      const meta = await getChannelChatMeta(channelId);
+      meta.pinnedMessageId = meta.pinnedMessageId === messageId ? null : messageId;
+      await saveChannelChatMeta(channelId, meta);
+      return NextResponse.json({ success: true, channelMeta: meta });
     }
 
     const msgs = await db.internalMessage.findMany({
@@ -288,5 +376,26 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ success: true });
   } catch {
     return NextResponse.json({ error: "Failed to mark read" }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const { user } = await getCurrentSession();
+    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    const messageId = req.nextUrl.searchParams.get("messageId");
+    if (!messageId) return NextResponse.json({ error: "messageId required" }, { status: 400 });
+
+    const existing = await db.internalMessage.findUnique({ where: { id: messageId } });
+    if (!existing) return NextResponse.json({ error: "Message not found" }, { status: 404 });
+    if (existing.senderId !== user.id && (user.role || "").toUpperCase() !== "SUPER_ADMIN") {
+      return NextResponse.json({ error: "You can only delete your own messages." }, { status: 403 });
+    }
+
+    await db.internalMessage.delete({ where: { id: messageId } });
+    return NextResponse.json({ success: true });
+  } catch {
+    return NextResponse.json({ error: "Failed to delete message" }, { status: 500 });
   }
 }
