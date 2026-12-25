@@ -622,6 +622,37 @@ export default function HrDashboardPage() {
           >
             Birthdays &amp; Milestones
           </button>
+          {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isSuperAdmin) && (
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const res = await fetch("/api/hr/onboarding-link", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ action: "send_reminders" }),
+                  });
+                  const d = await res.json();
+                  if (!res.ok) {
+                    toastError("Reminder Error", d.error || "Could not send onboarding reminders.");
+                    return;
+                  }
+                  toastSuccess(
+                    "Onboarding Reminders Sent",
+                    d.remindedCount > 0
+                      ? `Emailed ${d.remindedCount} staff member(s) with incomplete onboarding.`
+                      : "All active onboarding staff have completed their required steps."
+                  );
+                } catch {
+                  toastError("Reminder Error", "Network error while sending onboarding reminders.");
+                }
+              }}
+              className="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#ED2618]/10 text-[#ED2618] hover:bg-[#ED2618]/20 cursor-pointer"
+            >
+              <Mail className="w-3.5 h-3.5" />
+              Send Onboarding Reminders
+            </button>
+          )}
         </div>
       )}
 

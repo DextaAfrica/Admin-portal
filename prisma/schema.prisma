@@ -290,6 +290,7 @@ model EmployeeProfile {
   whtEnabled         Boolean            @default(false)
   pensionExempt      Boolean            @default(false)
   onboardingToken    String?            @unique
+  onboardingExpiresAt DateTime?
   privacyPolicyAcceptedAt DateTime?
   privacyPolicyVersion String?
   privacyConsentIp   String?

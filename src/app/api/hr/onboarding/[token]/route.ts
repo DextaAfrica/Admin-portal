@@ -13,6 +13,11 @@ import {
   dispatchHrDepartmentNotifications,
   dispatchHrNotification,
 } from "@/lib/hr/notifications";
+import {
+  renderDextaEmailFooter,
+  renderDextaEmailHeader,
+  resolveEmailAssetOrigin,
+} from "@/lib/hr/email-brand";
 import { sendEmail } from "@/lib/email/dispatcher";
 import { logAuditEvent } from "@/lib/auth/audit";
 import {
@@ -54,12 +59,23 @@ export async function GET(
       return NextResponse.json({ error: "Invalid or expired onboarding link." }, { status: 404 });
     }
 
+    if (emp.onboardingExpiresAt && Date.now() > new Date(emp.onboardingExpiresAt).getTime()) {
+      return NextResponse.json(
+        { error: "This 5-day onboarding link has expired. Please request a fresh link from HR." },
+        { status: 410 }
+      );
+    }
+
     const unlocked = isOnboardingVaultUnlocked(req, token);
     const registeredEmail = emp.workEmail || emp.personalEmail || "";
+    const daysRemaining = emp.onboardingExpiresAt
+      ? Math.max(0, Math.ceil((new Date(emp.onboardingExpiresAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24)))
+      : 5;
 
     if (!unlocked) {
       return NextResponse.json({
         locked: true,
+        daysRemaining,
         employee: {
           fullName: emp.fullName,
           department: emp.department,
@@ -69,12 +85,40 @@ export async function GET(
       });
     }
 
+    const hasPolicy = Boolean(emp.privacyPolicyAcceptedAt);
+    const hasBiodata = Boolean(emp.phone && emp.nextOfKinName && emp.nextOfKinPhone);
+    const hasBank = Boolean(emp.bankName && emp.bankAccountNumber);
+    const uploadedCats = new Set(emp.documents.map((d) => d.category));
+    const docHits = ["IDENTIFICATION", "QUALIFICATIONS", "GUARANTOR", "CONTRACT"].filter((c) =>
+      uploadedCats.has(c)
+    ).length;
+    const completionPct = Math.round(
+      (((hasPolicy ? 1 : 0) + (hasBiodata ? 1 : 0) + (hasBank ? 1 : 0) + docHits) / 7) * 100
+    );
+
     return NextResponse.json({
       locked: false,
+      daysRemaining,
+      onboardingExpiresAt: emp.onboardingExpiresAt,
+      completionPct,
       employee: {
         id: emp.id,
         employeeNumber: emp.employeeNumber,
         fullName: emp.fullName,
+        workEmail: emp.workEmail,
+        personalEmail: emp.personalEmail || "",
+        phone: emp.phone || "",
+        dateOfBirth: emp.dateOfBirth ? emp.dateOfBirth.toISOString().slice(0, 10) : "",
+        location: emp.location || "",
+        nextOfKinName: emp.nextOfKinName || "",
+        nextOfKinPhone: emp.nextOfKinPhone || "",
+        emergencyContact: emp.emergencyContact || "",
+        bankName: emp.bankName || "",
+        bankAccountNumber: emp.bankAccountNumber || "",
+        pfaName: emp.pfaName || "",
+        pensionPin: emp.pensionPin || "",
+        taxId: emp.taxId || "",
+        annualRentPaid: emp.annualRentPaid || 0,
         department: emp.department,
         jobTitle: emp.jobTitle,
         privacyPolicyAcceptedAt: emp.privacyPolicyAcceptedAt,
@@ -144,22 +188,29 @@ export async function POST(
           },
         });
 
+        const emailOrigin = resolveEmailAssetOrigin(req.headers.get("origin"));
         await sendEmail({
           to: registeredEmail,
           subject: `${otp} is your Encrypted Onboarding Vault Access Code`,
           html: `
-            <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 580px; margin: 0 auto; padding: 28px; border: 1px solid #e4e4e7; border-radius: 14px; background: #ffffff; color: #18181b;">
-              <p style="margin: 0; font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: #ed2618; font-weight: 800;">DEXTA AFRICA • ENCRYPTED DOCUMENT VAULT</p>
-              <h2 style="margin: 8px 0 12px; font-size: 20px; font-weight: 800;">One-Time Vault Access Code</h2>
-              <p style="font-size: 14px; color: #3f3f46; line-height: 1.6;">
-                Hello <strong>${emp.fullName}</strong>,<br/>
-                Enter this one-time encrypted access code to unlock your Dexta Africa Onboarding Document Vault:
-              </p>
-              <div style="margin: 20px 0; padding: 18px; background: #fafafa; border: 1px solid #e4e4e7; border-radius: 10px; text-align: center;">
-                <span style="font-family: ui-monospace, monospace; font-size: 34px; font-weight: 800; letter-spacing: 8px; color: #ed2618;">${otp}</span>
-                <p style="margin: 8px 0 0; font-size: 11px; color: #71717a;">Valid for 10 minutes • AES-256 Encrypted Session</p>
+            <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e4e4e7; border-radius: 14px; overflow: hidden; background: #ffffff; color: #18181b;">
+              ${renderDextaEmailHeader({
+                origin: emailOrigin,
+                eyebrow: "DEXTA AFRICA LIMITED • ENCRYPTED DOCUMENT VAULT",
+                title: "One-Time Vault Access Code",
+              })}
+              <div style="padding: 24px 26px;">
+                <p style="font-size: 14px; color: #3f3f46; line-height: 1.6; margin: 0 0 16px;">
+                  Hello <strong>${emp.fullName}</strong>,<br/>
+                  Enter this one-time encrypted access code to unlock your Dexta Africa Onboarding Document Vault:
+                </p>
+                <div style="margin: 20px 0; padding: 18px; background: #fafafa; border: 1px solid #e4e4e7; border-radius: 10px; text-align: center;">
+                  <span style="font-family: ui-monospace, monospace; font-size: 34px; font-weight: 800; letter-spacing: 8px; color: #ed2618;">${otp}</span>
+                  <p style="margin: 8px 0 0; font-size: 11px; color: #71717a;">Valid for 10 minutes • AES-256 Encrypted Session</p>
+                </div>
+                <p style="font-size: 12px; color: #71717a; margin: 0;">IT Security &amp; HR have logged this access request.</p>
               </div>
-              <p style="font-size: 12px; color: #71717a; margin: 0;">IT Security &amp; HR have logged this access request.</p>
+              ${renderDextaEmailFooter()}
             </div>
           `,
           includeBulkHeaders: false,
@@ -259,6 +310,58 @@ export async function POST(
         });
       }
 
+      // 4. Save Interactive Biodata, Next-of-Kin, Birthday & Salary Bank/PFA/TIN Details
+      if (body.action === "save_profile_details") {
+        if (!isOnboardingVaultUnlocked(req, token)) {
+          return NextResponse.json({ error: "Vault session locked. Verify OTP first." }, { status: 403 });
+        }
+        if (!emp.privacyPolicyAcceptedAt) {
+          return NextResponse.json({ error: "Accept the Data Privacy Policy first." }, { status: 400 });
+        }
+        const d = body.details || {};
+        const parsedDob = d.dateOfBirth ? new Date(String(d.dateOfBirth)) : null;
+        const validDob = parsedDob && !Number.isNaN(parsedDob.getTime()) ? parsedDob : undefined;
+
+        await prisma.employeeProfile.update({
+          where: { id: emp.id },
+          data: {
+            ...(d.personalEmail !== undefined && { personalEmail: String(d.personalEmail || "").trim() || null }),
+            ...(d.phone && { phone: String(d.phone).trim() }),
+            ...(validDob && { dateOfBirth: validDob }),
+            ...(d.location && { location: String(d.location).trim() }),
+            ...(d.nextOfKinName !== undefined && { nextOfKinName: String(d.nextOfKinName || "").trim() || null }),
+            ...(d.nextOfKinPhone !== undefined && { nextOfKinPhone: String(d.nextOfKinPhone || "").trim() || null }),
+            ...(d.emergencyContact !== undefined && { emergencyContact: String(d.emergencyContact || "").trim() || null }),
+            ...(d.bankName !== undefined && { bankName: String(d.bankName || "").trim() || null }),
+            ...(d.bankAccountNumber !== undefined && { bankAccountNumber: String(d.bankAccountNumber || "").trim() || null }),
+            ...(d.pfaName !== undefined && { pfaName: String(d.pfaName || "").trim() || null }),
+            ...(d.pensionPin !== undefined && { pensionPin: String(d.pensionPin || "").trim() || null }),
+            ...(d.taxId !== undefined && { taxId: String(d.taxId || "").trim() || null }),
+            ...(d.annualRentPaid !== undefined && { annualRentPaid: Math.max(0, Number(d.annualRentPaid) || 0) }),
+          },
+        });
+
+        await Promise.all([
+          dispatchHrNotification({
+            department: "HR",
+            title: `Onboarding Details Updated: ${emp.fullName}`,
+            message: `${emp.fullName} saved their Biodata, Next-of-Kin, and Salary Bank/PFA/TIN details.`,
+            type: "APPROVAL_GRANTED",
+            link: "/hr?tab=directory",
+          }).catch(() => {}),
+          logAuditEvent({
+            actorId: emp.id,
+            actorEmail: registeredEmail,
+            action: "HR_ONBOARDING_DETAILS_SAVED",
+            entity: "EmployeeProfile",
+            entityId: emp.id,
+            ipAddress: clientIp,
+          }).catch(() => {}),
+        ]);
+
+        return NextResponse.json({ success: true });
+      }
+
       return NextResponse.json({ error: "Unsupported JSON action" }, { status: 400 });
     }
 
@@ -281,6 +384,7 @@ export async function POST(
     const file = formData.get("file");
     const category = String(formData.get("category") || "").trim().toUpperCase();
     const title = String(formData.get("title") || category).trim();
+    const replaceDocId = String(formData.get("replaceDocId") || "").trim();
 
     if (!file || !(file instanceof File) || !category) {
       return NextResponse.json({ error: "File and document category are required." }, { status: 400 });
@@ -311,13 +415,15 @@ export async function POST(
     fs.writeFileSync(path.join(vaultDir, encFileName), encryptedBuffer);
     const vaultUri = `vault://${emp.id}/${encFileName}`;
 
-    const existingRejected = await prisma.employeeDocument.findFirst({
-      where: { employeeId: emp.id, category, verificationStatus: "REJECTED_REUPLOAD" },
-    });
+    const existingToReplace = replaceDocId
+      ? await prisma.employeeDocument.findFirst({
+          where: { id: replaceDocId, employeeId: emp.id },
+        })
+      : null;
 
-    const doc = existingRejected
+    const doc = existingToReplace
       ? await prisma.employeeDocument.update({
-          where: { id: existingRejected.id },
+          where: { id: existingToReplace.id },
           data: {
             title,
             fileUrl: vaultUri,

@@ -5,7 +5,7 @@ import { resolveHrScope } from "@/lib/hr/access";
 
 export const dynamic = "force-dynamic";
 
-export const DEFAULT_OFFICE_ADDRESS =
+const DEFAULT_OFFICE_ADDRESS =
   "Flat 6a, Block 28, Road 14, Lekki Peninsula Scheme II, Ajah, Lagos State";
 
 export async function GET() {

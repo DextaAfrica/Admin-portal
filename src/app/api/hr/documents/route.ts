@@ -5,6 +5,11 @@ import { logAuditEvent } from "@/lib/auth/audit";
 import { resolveHrScope } from "@/lib/hr/access";
 import { ensureHrSchema } from "@/lib/hr/schema";
 import { sendEmail } from "@/lib/email/dispatcher";
+import {
+  renderDextaEmailFooter,
+  renderDextaEmailHeader,
+  resolveEmailAssetOrigin,
+} from "@/lib/hr/email-brand";
 
 export const dynamic = "force-dynamic";
 
@@ -115,6 +120,7 @@ export async function PATCH(req: NextRequest) {
 
     if (verificationStatus === "REJECTED_REUPLOAD" && existing.employee?.workEmail) {
       const origin = req.headers.get("origin") || process.env.NEXT_PUBLIC_APP_URL || "http://ops.localhost:3000";
+      const emailOrigin = resolveEmailAssetOrigin(origin);
       const onboardingUrl = existing.employee.onboardingToken
         ? `${origin}/hr/onboarding/${existing.employee.onboardingToken}`
         : `${origin}/hr`;
@@ -122,12 +128,19 @@ export async function PATCH(req: NextRequest) {
         to: existing.employee.workEmail,
         subject: `Action Required: Re-upload ${existing.title} — Dexta Africa HR`,
         html: `
-          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 580px; margin: 0 auto; padding: 24px; border: 1px solid #e4e4e7; border-radius: 12px;">
-            <h2 style="margin: 0 0 10px; color: #18181b;">Document Re-upload Requested</h2>
-            <p style="font-size: 14px; color: #3f3f46;">Hello <strong>${existing.employee.fullName}</strong>,</p>
-            <p style="font-size: 14px; color: #3f3f46;">HR reviewed your uploaded <strong>${existing.title}</strong> and requested a clearer/updated file.</p>
-            <p style="font-size: 13px; color: #dc2626; font-weight: 700;">HR Reason: ${scanNotes || "Please upload a clearer, valid copy."}</p>
-            <p style="margin-top: 18px;"><a href="${onboardingUrl}" style="background: #ed2618; color: #fff; text-decoration: none; padding: 10px 18px; border-radius: 8px; font-weight: 700; font-size: 13px;">Open Onboarding Vault</a></p>
+          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e4e4e7; border-radius: 14px; overflow: hidden; color: #18181b;">
+            ${renderDextaEmailHeader({
+              origin: emailOrigin,
+              eyebrow: "DEXTA AFRICA LIMITED • HR DOCUMENT VAULT",
+              title: "Document Re-upload Requested",
+            })}
+            <div style="padding: 24px 26px; font-size: 14px; line-height: 1.7; color: #3f3f46;">
+              <p style="margin: 0 0 12px;">Hello <strong>${existing.employee.fullName}</strong>,</p>
+              <p style="margin: 0 0 12px;">HR reviewed your uploaded <strong>${existing.title}</strong> and requested a clearer/updated file.</p>
+              <p style="margin: 0 0 18px; font-size: 13px; color: #dc2626; font-weight: 700;">HR Reason: ${scanNotes || "Please upload a clearer, valid copy."}</p>
+              <p style="margin: 0;"><a href="${onboardingUrl}" style="display: inline-block; background: #ed2618; color: #fff; text-decoration: none; padding: 11px 20px; border-radius: 10px; font-weight: 700; font-size: 13px;">Open Onboarding Vault</a></p>
+            </div>
+            ${renderDextaEmailFooter()}
           </div>
         `,
         includeBulkHeaders: false,

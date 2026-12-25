@@ -30,6 +30,7 @@ export async function ensureHrSchema(): Promise<void> {
       ["EmployeeProfile", "whtEnabled", "BOOLEAN DEFAULT false"],
       ["EmployeeProfile", "pensionExempt", "BOOLEAN DEFAULT false"],
       ["EmployeeProfile", "onboardingToken", "TEXT"],
+      ["EmployeeProfile", "onboardingExpiresAt", "DATETIME"],
       ["EmployeeProfile", "privacyPolicyAcceptedAt", "DATETIME"],
       ["EmployeeProfile", "privacyPolicyVersion", "TEXT"],
       ["EmployeeProfile", "privacyConsentIp", "TEXT"],

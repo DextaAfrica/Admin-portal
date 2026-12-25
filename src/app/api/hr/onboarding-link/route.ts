@@ -7,6 +7,11 @@ import { resolveHrScope } from "@/lib/hr/access";
 import { sendEmail } from "@/lib/email/dispatcher";
 import { dispatchHrDepartmentNotifications } from "@/lib/hr/notifications";
 import { logAuditEvent } from "@/lib/auth/audit";
+import {
+  renderDextaEmailFooter,
+  renderDextaEmailHeader,
+  resolveEmailAssetOrigin,
+} from "@/lib/hr/email-brand";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +26,63 @@ export async function POST(req: NextRequest) {
     }
 
     await ensureHrSchema();
-    const { employeeId } = await req.json();
+    const { employeeId, action } = await req.json();
+
+    if (action === "send_reminders") {
+      const now = new Date();
+      const pendingStaff = await prisma.employeeProfile.findMany({
+        where: {
+          onboardingToken: { not: null },
+          onboardingExpiresAt: { gt: now },
+          status: { in: ["ONBOARDING", "ACTIVE", "PROBATION"] },
+        },
+        include: { documents: true },
+      });
+
+      const origin =
+        req.headers.get("origin") ||
+        process.env.NEXT_PUBLIC_APP_URL ||
+        "http://ops.localhost:3000";
+      let remindedCount = 0;
+
+      for (const s of pendingStaff) {
+        const hasBank = Boolean(s.bankName && s.bankAccountNumber);
+        const docCount = s.documents.length;
+        if (s.privacyPolicyAcceptedAt && hasBank && docCount >= 3) continue;
+        const email = s.workEmail || s.personalEmail;
+        if (!email || !s.onboardingToken) continue;
+
+        const daysLeft = Math.max(
+          1,
+          Math.ceil(((s.onboardingExpiresAt?.getTime() || now.getTime()) - now.getTime()) / (1000 * 60 * 60 * 24))
+        );
+        const emailOrigin = resolveEmailAssetOrigin(origin);
+        await sendEmail({
+          to: email,
+          subject: `Reminder (${daysLeft} day(s) left): Complete Your Dexta Africa Onboarding`,
+          html: `
+            <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e4e4e7; border-radius: 14px; overflow: hidden; color: #18181b;">
+              ${renderDextaEmailHeader({
+                origin: emailOrigin,
+                eyebrow: "DEXTA AFRICA LIMITED • HR ONBOARDING REMINDER",
+                title: "Onboarding Completion Reminder",
+              })}
+              <div style="padding: 24px 26px; font-size: 14px; line-height: 1.7; color: #3f3f46;">
+                <p style="margin: 0 0 12px;">Hello <strong>${s.fullName}</strong>,</p>
+                <p style="margin: 0 0 16px;">Your secure onboarding portal is still incomplete (${docCount} document(s) uploaded, bank/payroll details ${hasBank ? "saved" : "pending"}). Your link remains active for <strong>${daysLeft} more day(s)</strong>.</p>
+                <p style="margin: 20px 0 0;"><a href="${origin}/hr/onboarding/${s.onboardingToken}" style="display: inline-block; background: #ed2618; color: #fff; text-decoration: none; padding: 12px 22px; border-radius: 10px; font-weight: 700; font-size: 13px;">Complete Onboarding Now</a></p>
+              </div>
+              ${renderDextaEmailFooter()}
+            </div>
+          `,
+          includeBulkHeaders: false,
+        }).catch(() => {});
+        remindedCount += 1;
+      }
+
+      return NextResponse.json({ success: true, remindedCount });
+    }
+
     if (!employeeId) {
       return NextResponse.json({ error: "employeeId is required" }, { status: 400 });
     }
@@ -33,13 +94,15 @@ export async function POST(req: NextRequest) {
 
     const token =
       emp.onboardingToken || `ONB-${crypto.randomBytes(8).toString("hex").toUpperCase()}`;
+    const expiresAt = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000); // Active for 5 days
 
-    if (!emp.onboardingToken) {
-      await prisma.employeeProfile.update({
-        where: { id: emp.id },
-        data: { onboardingToken: token },
-      });
-    }
+    await prisma.employeeProfile.update({
+      where: { id: emp.id },
+      data: {
+        onboardingToken: token,
+        onboardingExpiresAt: expiresAt,
+      },
+    });
 
     // Prefer configured canonical app URL in production to prevent Host/Origin header poisoning
     const origin =
@@ -51,16 +114,18 @@ export async function POST(req: NextRequest) {
     const recipient = emp.workEmail || emp.personalEmail;
     let emailSent = false;
     if (recipient) {
+      const emailOrigin = resolveEmailAssetOrigin(origin);
       const html = `
         <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e4e4e7; border-radius: 14px; overflow: hidden; color: #18181b;">
-          <div style="background: #18181b; color: #ffffff; padding: 24px 26px; border-bottom: 4px solid #ed2618;">
-            <p style="margin: 0; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: #f87171; font-weight: 800;">DEXTA AFRICA LIMITED • HR ONBOARDING</p>
-            <h1 style="margin: 6px 0 0; font-size: 20px; font-weight: 800;">Complete Your Onboarding Document Vault</h1>
-          </div>
+          ${renderDextaEmailHeader({
+            origin: emailOrigin,
+            eyebrow: "DEXTA AFRICA LIMITED • HR ONBOARDING",
+            title: "Complete Your Onboarding Document Vault",
+          })}
           <div style="padding: 24px 26px; font-size: 14px; line-height: 1.7; color: #3f3f46;">
             <p style="margin: 0 0 12px;">Dear <strong>${emp.fullName}</strong>,</p>
             <p style="margin: 0 0 16px;">
-              To complete your personnel onboarding for <strong>${emp.jobTitle} (${emp.department})</strong>, please review our NDPA Data Privacy &amp; Retention Policy and upload your required onboarding documents using your secure link below:
+              To complete your personnel onboarding for <strong>${emp.jobTitle} (${emp.department})</strong>, please review our NDPA Data Privacy &amp; Retention Policy, enter your Biodata, Next of Kin, and Salary Bank/PFA/TIN details, and upload your required documents. <strong>This secure link is active for 5 days.</strong>
             </p>
             <div style="margin: 22px 0;">
               <a href="${onboardingUrl}" style="display: inline-block; background: #ed2618; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 13px; padding: 12px 22px; border-radius: 10px;">
@@ -71,6 +136,7 @@ export async function POST(req: NextRequest) {
               Required items: Government ID, Academic/Professional Certificates, Biodata, Guarantor Form, Bank/PFA/TIN, and Countersigned Contract.
             </p>
           </div>
+          ${renderDextaEmailFooter()}
         </div>
       `;
       const mailRes = await sendEmail({
