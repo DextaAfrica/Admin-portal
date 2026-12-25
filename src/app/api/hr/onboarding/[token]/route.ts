@@ -26,6 +26,7 @@ import { sendEmail } from "@/lib/email/dispatcher";
 import { logAuditEvent } from "@/lib/auth/audit";
 import {
   HR_VAULT_COOKIE_NAME,
+  decryptVaultBuffer,
   encryptVaultBuffer,
   isOnboardingVaultUnlocked,
   signVaultSessionCookie,
@@ -100,11 +101,24 @@ export async function GET(
       (((hasPolicy ? 1 : 0) + (hasBiodata ? 1 : 0) + (hasBank ? 1 : 0) + docHits) / 7) * 100
     );
 
+    const subRecord = await prisma.systemSetting
+      .findUnique({ where: { key: `ONBOARDING_SUBMISSION_${emp.id}` } })
+      .catch(() => null);
+    let submission: Record<string, unknown> | null = null;
+    if (subRecord?.value) {
+      try {
+        submission = JSON.parse(subRecord.value);
+      } catch {
+        submission = null;
+      }
+    }
+
     return NextResponse.json({
       locked: false,
       daysRemaining,
       onboardingExpiresAt: emp.onboardingExpiresAt,
       completionPct,
+      submission,
       employee: {
         id: emp.id,
         employeeNumber: emp.employeeNumber,
@@ -372,6 +386,209 @@ export async function POST(
         ]);
 
         return NextResponse.json({ success: true });
+      }
+
+      if (body.action === "submit_onboarding") {
+        if (!isOnboardingVaultUnlocked(req, token)) {
+          return NextResponse.json({ error: "Vault session locked. Verify OTP first." }, { status: 403 });
+        }
+        if (!emp.privacyPolicyAcceptedAt) {
+          return NextResponse.json({ error: "Please accept the Data Privacy Policy first." }, { status: 400 });
+        }
+
+        // Persist any final unsaved biodata / salary details submitted alongside the package
+        if (body.details && typeof body.details === "object") {
+          const d = body.details;
+          const validDob = parseBirthdayMonthDay(d.dateOfBirth);
+          const parsedWedding = d.weddingAnniversary ? new Date(String(d.weddingAnniversary)) : null;
+          const validWedding =
+            parsedWedding && !Number.isNaN(parsedWedding.getTime()) ? parsedWedding : undefined;
+          await prisma.employeeProfile.update({
+            where: { id: emp.id },
+            data: {
+              ...(d.personalEmail !== undefined && { personalEmail: String(d.personalEmail || "").trim() || null }),
+              ...(d.phone && { phone: String(d.phone).trim() }),
+              ...(validDob && { dateOfBirth: validDob }),
+              ...(d.maritalStatus !== undefined && { maritalStatus: String(d.maritalStatus || "").trim() || null }),
+              ...(d.weddingAnniversary !== undefined && { weddingAnniversary: validWedding || null }),
+              ...(d.location && { location: String(d.location).trim() }),
+              ...(d.nextOfKinName !== undefined && { nextOfKinName: String(d.nextOfKinName || "").trim() || null }),
+              ...(d.nextOfKinPhone !== undefined && { nextOfKinPhone: String(d.nextOfKinPhone || "").trim() || null }),
+              ...(d.emergencyContact !== undefined && { emergencyContact: String(d.emergencyContact || "").trim() || null }),
+              ...(d.bankName !== undefined && { bankName: String(d.bankName || "").trim() || null }),
+              ...(d.bankAccountNumber !== undefined && { bankAccountNumber: String(d.bankAccountNumber || "").trim() || null }),
+              ...(d.pfaName !== undefined && { pfaName: String(d.pfaName || "").trim() || null }),
+              ...(d.pensionPin !== undefined && { pensionPin: String(d.pensionPin || "").trim() || null }),
+              ...(d.taxId !== undefined && { taxId: String(d.taxId || "").trim() || null }),
+              ...(d.annualRentPaid !== undefined && { annualRentPaid: Math.max(0, Number(d.annualRentPaid) || 0) }),
+            },
+          });
+        }
+
+        const freshEmp = await prisma.employeeProfile.findUnique({
+          where: { id: emp.id },
+          include: { documents: true },
+        });
+        if (!freshEmp) {
+          return NextResponse.json({ error: "Employee profile not found." }, { status: 404 });
+        }
+
+        const missingItems: string[] = [];
+        if (!freshEmp.phone || !freshEmp.location || !freshEmp.nextOfKinName || !freshEmp.nextOfKinPhone) {
+          missingItems.push("Complete Biodata (Phone, Residential Address, Next of Kin Name & Phone)");
+        }
+        if (!freshEmp.bankName || !/^\d{10}$/.test(String(freshEmp.bankAccountNumber || "").trim())) {
+          missingItems.push("Valid Salary Bank Name & 10-digit NUBAN Account Number");
+        }
+
+        const uploadedCategories = new Set(freshEmp.documents.map((doc) => doc.category));
+        for (const spec of REQUIRED_ONBOARDING_DOCUMENTS) {
+          if (spec.required && !uploadedCategories.has(spec.category)) {
+            missingItems.push(`Upload required document: ${spec.label}`);
+          }
+        }
+
+        if (missingItems.length > 0) {
+          return NextResponse.json(
+            {
+              error: `Please complete all required onboarding items before submitting (${missingItems.length} remaining).`,
+              missingItems,
+            },
+            { status: 400 }
+          );
+        }
+
+        // Automated Vault Package Integrity & Format Scan across all uploaded documents
+        let passedCount = 0;
+        const scanResults: Array<{ id: string; title: string; format: string; passed: boolean; note: string }> = [];
+
+        for (const doc of freshEmp.documents) {
+          let passed = false;
+          let format = "UNKNOWN";
+          let note = "";
+
+          try {
+            if (!doc.fileUrl.startsWith("vault://")) {
+              throw new Error("Non-vault file path detected");
+            }
+            const relPath = doc.fileUrl.slice("vault://".length);
+            const fullPath = path.join(process.cwd(), "data", "hr-vault", relPath);
+            if (!fs.existsSync(fullPath)) {
+              throw new Error("Encrypted vault file missing on disk");
+            }
+            const encBuf = fs.readFileSync(fullPath);
+            const plain = decryptVaultBuffer(encBuf);
+            const actualSha = crypto.createHash("sha256").update(plain).digest("hex");
+            if (doc.sha256Hash && actualSha !== doc.sha256Hash) {
+              throw new Error("SHA-256 checksum mismatch");
+            }
+
+            const hexHead = plain.subarray(0, 12).toString("hex");
+            if (plain.subarray(0, 4).toString("ascii") === "%PDF") {
+              format = "PDF";
+            } else if (hexHead.startsWith("89504e47")) {
+              format = "PNG";
+            } else if (hexHead.startsWith("ffd8ff")) {
+              format = "JPEG";
+            } else if (
+              plain.subarray(0, 4).toString("ascii") === "RIFF" &&
+              plain.subarray(8, 12).toString("ascii") === "WEBP"
+            ) {
+              format = "WEBP";
+            } else {
+              throw new Error("Unrecognized or corrupted file signature");
+            }
+
+            passed = true;
+            passedCount += 1;
+            note = `AUTO-SCAN PASSED • AES-256-GCM & SHA-256 Verified (${format})`;
+          } catch (scanErr: unknown) {
+            note = `AUTO-SCAN FLAG: ${scanErr instanceof Error ? scanErr.message : "Integrity check failed"}`;
+          }
+
+          scanResults.push({ id: doc.id, title: doc.title, format, passed, note });
+          await prisma.employeeDocument.update({
+            where: { id: doc.id },
+            data: { scanNotes: note },
+          }).catch(() => {});
+        }
+
+        const referenceId = `ONB-SUB-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
+        const submissionPayload = {
+          referenceId,
+          submittedAt: new Date().toISOString(),
+          passedCount,
+          totalFiles: freshEmp.documents.length,
+          allPassed: passedCount === freshEmp.documents.length,
+          status: passedCount === freshEmp.documents.length ? "READY_FOR_HR_REVIEW" : "SCAN_FLAGGED",
+          checks: scanResults,
+        };
+
+        await prisma.systemSetting.upsert({
+          where: { key: `ONBOARDING_SUBMISSION_${freshEmp.id}` },
+          create: {
+            key: `ONBOARDING_SUBMISSION_${freshEmp.id}`,
+            value: JSON.stringify(submissionPayload),
+            description: `Onboarding Package Submission Receipt for ${freshEmp.fullName}`,
+          },
+          update: {
+            value: JSON.stringify(submissionPayload),
+          },
+        });
+
+        const emailOrigin = resolveEmailAssetOrigin(req.headers.get("origin"));
+        await sendEmail({
+          to: registeredEmail,
+          subject: `Onboarding Package Submitted (${referenceId}) — Dexta Africa Limited`,
+          html: `
+            <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e4e4e7; border-radius: 14px; overflow: hidden; color: #18181b;">
+              ${renderDextaEmailHeader({
+                origin: emailOrigin,
+                eyebrow: "DEXTA AFRICA LIMITED • ONBOARDING RECEIPT",
+                title: "Onboarding Package Submitted & Scanned",
+              })}
+              <div style="padding: 24px 26px; font-size: 14px; line-height: 1.7; color: #3f3f46;">
+                <p style="margin: 0 0 12px;">Dear <strong>${freshEmp.fullName}</strong>,</p>
+                <p style="margin: 0 0 16px;">
+                  Your onboarding biodata, salary/statutory details, and <strong>${freshEmp.documents.length} encrypted document(s)</strong> have been submitted and automatically scanned for AES-256-GCM &amp; SHA-256 integrity.
+                </p>
+                <div style="background: #f4f4f5; border: 1px solid #e4e4e7; border-radius: 10px; padding: 14px 16px; font-size: 13px; margin-bottom: 16px;">
+                  <div><strong>Submission Reference:</strong> ${referenceId}</div>
+                  <div><strong>Automated Integrity Scan:</strong> ${passedCount}/${freshEmp.documents.length} files verified</div>
+                  <div><strong>Status:</strong> Queued for HR Final Approval</div>
+                </div>
+                <p style="margin: 0; font-size: 12px; color: #71717a;">
+                  HR will notify you if any document requires re-upload. Thank you for completing your onboarding!
+                </p>
+              </div>
+              ${renderDextaEmailFooter()}
+            </div>
+          `,
+          includeBulkHeaders: false,
+        }).catch(() => {});
+
+        await Promise.all([
+          dispatchHrDepartmentNotifications(["HR", "IT"], {
+            title: `Onboarding Package Submitted: ${freshEmp.fullName}`,
+            message: `${freshEmp.fullName} submitted complete onboarding (${passedCount}/${freshEmp.documents.length} files passed automated AES-256 & SHA-256 scan). Ref: ${referenceId}`,
+            type: "APPROVAL_GRANTED",
+            link: "/hr?tab=documents",
+          }).catch(() => {}),
+          logAuditEvent({
+            actorId: freshEmp.id,
+            actorEmail: registeredEmail,
+            action: "HR_ONBOARDING_PACKAGE_SUBMITTED",
+            entity: "EmployeeProfile",
+            entityId: freshEmp.id,
+            ipAddress: clientIp,
+            metadata: { referenceId, passedCount, totalFiles: freshEmp.documents.length },
+          }).catch(() => {}),
+        ]);
+
+        return NextResponse.json({
+          success: true,
+          submission: submissionPayload,
+        });
       }
 
       return NextResponse.json({ error: "Unsupported JSON action" }, { status: 400 });

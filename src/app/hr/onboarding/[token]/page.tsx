@@ -85,6 +85,14 @@ type OnboardingPayload = {
   };
   checklist?: ChecklistSpec[];
   documents?: OnboardingDoc[];
+  submission?: {
+    referenceId: string;
+    submittedAt: string;
+    passedCount: number;
+    totalFiles: number;
+    allPassed: boolean;
+    status: string;
+  } | null;
   error?: string;
 };
 
@@ -214,6 +222,7 @@ export default function EmployeeOnboardingPortalPage() {
   const [selectedSubType, setSelectedSubType] = useState<Record<string, string>>({});
   const [customTitle, setCustomTitle] = useState<Record<string, string>>({});
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
+  const [submittingPackage, setSubmittingPackage] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
@@ -457,6 +466,54 @@ export default function EmployeeOnboardingPortalPage() {
       setActionError("Network error during encrypted upload.");
     } finally {
       setUploadingKey(null);
+    }
+  };
+
+  const handleSubmitOnboardingPackage = async () => {
+    setSubmittingPackage(true);
+    setActionError(null);
+    setActionSuccess(null);
+    try {
+      const res = await fetch(`/api/hr/onboarding/${encodeURIComponent(token)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "submit_onboarding",
+          details: {
+            personalEmail: personalEmail.trim(),
+            phone: phone.trim(),
+            dateOfBirth: dateOfBirth.trim(),
+            maritalStatus: maritalStatus.trim(),
+            weddingAnniversary: weddingAnniversary.trim(),
+            location: location.trim(),
+            nextOfKinName: nextOfKinName.trim(),
+            nextOfKinPhone: nextOfKinPhone.trim(),
+            emergencyContact: emergencyContact.trim(),
+            bankName: bankName.trim(),
+            bankAccountNumber: bankAccountNumber.trim(),
+            pfaName: pfaName.trim(),
+            pensionPin: pensionPin.trim(),
+            taxId: taxId.trim(),
+            annualRentPaid: annualRentPaid.trim() ? Number(annualRentPaid) : 0,
+          },
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        const missingList = Array.isArray(json.missingItems) && json.missingItems.length > 0
+          ? ` Missing: ${json.missingItems.join(" • ")}`
+          : "";
+        setActionError(`${json.error || "Could not submit onboarding package."}${missingList}`);
+        return;
+      }
+      setActionSuccess(
+        `Onboarding package submitted! Automated scan verified ${json.submission?.passedCount ?? 0}/${json.submission?.totalFiles ?? 0} encrypted files (Ref: ${json.submission?.referenceId || "ONB"}).`
+      );
+      await fetchPortal();
+    } catch {
+      setActionError("Network error while submitting onboarding package.");
+    } finally {
+      setSubmittingPackage(false);
     }
   };
 
@@ -1218,6 +1275,81 @@ export default function EmployeeOnboardingPortalPage() {
                     </div>
                   );
                 })}
+              </div>
+            </section>
+
+            {/* Step 4: Final Review, Automated Vault Scan & Submission */}
+            <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
+                <div>
+                  <h2 className="text-base font-bold">4. Final Review, Automated Vault Scan &amp; Submission</h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Submitting runs an automated AES-256-GCM &amp; SHA-256 integrity scan across all uploaded files and dispatches your complete package to HR.
+                  </p>
+                </div>
+                {data.submission && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                    <BadgeCheck className="h-3.5 w-3.5" />
+                    Submitted • {data.submission.referenceId}
+                  </span>
+                )}
+              </div>
+
+              {data.submission && (
+                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs text-emerald-900 dark:text-emerald-100 space-y-1">
+                  <p className="font-semibold">
+                    Onboarding Package Submitted on {new Date(data.submission.submittedAt).toLocaleString()}
+                  </p>
+                  <p>
+                    Automated Integrity Scan: <strong>{data.submission.passedCount}/{data.submission.totalFiles}</strong> encrypted documents verified • Reference: <span className="font-mono">{data.submission.referenceId}</span>
+                  </p>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 flex items-center justify-between">
+                  <span className="font-medium">NDPA Privacy Policy</span>
+                  <span className={policyAccepted ? "text-emerald-600 font-semibold" : "text-amber-600 font-semibold"}>
+                    {policyAccepted ? "Accepted" : "Pending"}
+                  </span>
+                </div>
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 flex items-center justify-between">
+                  <span className="font-medium">Biodata &amp; Next of Kin</span>
+                  <span className={phone && location && nextOfKinName && nextOfKinPhone ? "text-emerald-600 font-semibold" : "text-amber-600 font-semibold"}>
+                    {phone && location && nextOfKinName && nextOfKinPhone ? "Ready" : "Incomplete"}
+                  </span>
+                </div>
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 flex items-center justify-between">
+                  <span className="font-medium">Bank Account (NUBAN)</span>
+                  <span className={bankName && /^\d{10}$/.test(bankAccountNumber) ? "text-emerald-600 font-semibold" : "text-amber-600 font-semibold"}>
+                    {bankName && /^\d{10}$/.test(bankAccountNumber) ? "Ready" : "Incomplete"}
+                  </span>
+                </div>
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 flex items-center justify-between">
+                  <span className="font-medium">Required Documents</span>
+                  <span className={checklist.filter((c) => c.required).every((c) => documents.some((d) => d.category === c.category)) ? "text-emerald-600 font-semibold" : "text-amber-600 font-semibold"}>
+                    {checklist.filter((c) => c.required && documents.some((d) => d.category === c.category)).length}/{checklist.filter((c) => c.required).length} Ready
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Clicking submit automatically saves any unsaved form edits and verifies all uploaded vault files.
+                </p>
+                <button
+                  type="button"
+                  disabled={submittingPackage}
+                  onClick={() => void handleSubmitOnboardingPackage()}
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#ED2618] hover:bg-red-700 px-6 py-3 text-sm font-bold text-white shadow-sm transition disabled:opacity-60 cursor-pointer"
+                >
+                  {submittingPackage ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <BadgeCheck className="h-4 w-4" />
+                  )}
+                  {data.submission ? "Re-Scan & Resubmit Onboarding Package" : "Submit Onboarding & Run Automated Scan"}
+                </button>
               </div>
             </section>
           </>
