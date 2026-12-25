@@ -3,6 +3,10 @@ import fs from "fs";
 import path from "path";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import {
+  formatBirthdayMonthDay,
+  parseBirthdayMonthDay,
+} from "@/lib/hr/birthday";
 import { ensureHrSchema } from "@/lib/hr/schema";
 import {
   EMPLOYEE_DATA_PRIVACY_POLICY,
@@ -108,7 +112,7 @@ export async function GET(
         workEmail: emp.workEmail,
         personalEmail: emp.personalEmail || "",
         phone: emp.phone || "",
-        dateOfBirth: emp.dateOfBirth ? emp.dateOfBirth.toISOString().slice(0, 10) : "",
+        dateOfBirth: formatBirthdayMonthDay(emp.dateOfBirth),
         maritalStatus: emp.maritalStatus || "",
         weddingAnniversary: emp.weddingAnniversary ? emp.weddingAnniversary.toISOString().slice(0, 10) : "",
         location: emp.location || "",
@@ -321,8 +325,7 @@ export async function POST(
           return NextResponse.json({ error: "Accept the Data Privacy Policy first." }, { status: 400 });
         }
         const d = body.details || {};
-        const parsedDob = d.dateOfBirth ? new Date(String(d.dateOfBirth)) : null;
-        const validDob = parsedDob && !Number.isNaN(parsedDob.getTime()) ? parsedDob : undefined;
+        const validDob = parseBirthdayMonthDay(d.dateOfBirth);
         const parsedWedding = d.weddingAnniversary ? new Date(String(d.weddingAnniversary)) : null;
         const validWedding =
           parsedWedding && !Number.isNaN(parsedWedding.getTime()) ? parsedWedding : undefined;

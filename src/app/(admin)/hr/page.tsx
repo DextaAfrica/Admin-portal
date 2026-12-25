@@ -48,6 +48,7 @@ import { HrAttendanceLeavePanel } from "@/components/hr/HrAttendanceLeavePanel";
 import { HrFormsHub } from "@/components/hr/HrFormsHub";
 import { HrApprovalsQueuePanel } from "@/components/hr/HrApprovalsQueuePanel";
 import { HrCelebrationsPanel } from "@/components/hr/HrCelebrationsPanel";
+import { BIRTHDAY_MONTHS, formatBirthdayMonthDay } from "@/lib/hr/birthday";
 import { DonutBreakdownChart } from "@/components/dashboard/DashboardCharts";
 import { HrPayrollCompliancePanel } from "@/components/hr/HrPayrollCompliancePanel";
 import { HrPerformanceRelationsPanel } from "@/components/hr/HrPerformanceRelationsPanel";
@@ -1827,9 +1828,7 @@ export default function HrDashboardPage() {
                         fullName: selectedEmployee.fullName || "",
                         department: selectedEmployee.department || "Operations",
                         jobTitle: selectedEmployee.jobTitle || "",
-                        dateOfBirth: empAny.dateOfBirth
-                          ? new Date(empAny.dateOfBirth).toISOString().slice(0, 10)
-                          : "",
+                        dateOfBirth: formatBirthdayMonthDay(empAny.dateOfBirth),
                         startDate: selectedEmployee.startDate
                           ? new Date(selectedEmployee.startDate).toISOString().slice(0, 10)
                           : "",
@@ -2002,15 +2001,43 @@ export default function HrDashboardPage() {
                 <option value="CONTRACT">Contract Staff (WHT)</option>
               </select>
             </label>
-            <label className="block space-y-1">
-              <span className="font-bold">Date of Birth (Auto Birthday Email)</span>
-              <input
-                type="date"
-                value={editEmpForm.dateOfBirth}
-                onChange={(e) => setEditEmpForm((p) => ({ ...p, dateOfBirth: e.target.value }))}
-                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
-              />
-            </label>
+            <div className="block space-y-1">
+              <span className="font-bold">Birthday (Month &amp; Day Only)</span>
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={editEmpForm.dateOfBirth ? editEmpForm.dateOfBirth.split("-")[0] || "" : ""}
+                  onChange={(e) => {
+                    const m = e.target.value;
+                    const d = editEmpForm.dateOfBirth.split("-")[1] || "01";
+                    setEditEmpForm((p) => ({ ...p, dateOfBirth: m ? `${m}-${d}` : "" }));
+                  }}
+                  className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-2.5 py-2"
+                >
+                  <option value="">Month</option>
+                  {BIRTHDAY_MONTHS.map((m) => (
+                    <option key={m.value} value={m.value}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={editEmpForm.dateOfBirth ? editEmpForm.dateOfBirth.split("-")[1] || "" : ""}
+                  onChange={(e) => {
+                    const d = e.target.value;
+                    const m = editEmpForm.dateOfBirth.split("-")[0] || "01";
+                    setEditEmpForm((p) => ({ ...p, dateOfBirth: d ? `${m}-${d}` : "" }));
+                  }}
+                  className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-2.5 py-2"
+                >
+                  <option value="">Day</option>
+                  {Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, "0")).map((d) => (
+                    <option key={d} value={d}>
+                      {Number(d)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
             <label className="block space-y-1">
               <span className="font-bold">Start Date (Work Anniversary)</span>
               <input

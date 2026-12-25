@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { DextaLogo } from "@/components/ui/DextaLogo";
+import { BIRTHDAY_MONTHS } from "@/lib/hr/birthday";
 import {
   AlertTriangle,
   BadgeCheck,
@@ -235,7 +236,13 @@ export default function EmployeeOnboardingPortalPage() {
       if (!json.locked && json.employee) {
         setPersonalEmail(json.employee.personalEmail || "");
         setPhone(json.employee.phone || "");
-        setDateOfBirth(json.employee.dateOfBirth ? json.employee.dateOfBirth.slice(0, 10) : "");
+        setDateOfBirth(
+          json.employee.dateOfBirth
+            ? json.employee.dateOfBirth.length === 5
+              ? json.employee.dateOfBirth
+              : json.employee.dateOfBirth.slice(5, 10)
+            : ""
+        );
         setMaritalStatus(json.employee.maritalStatus || "");
         setWeddingAnniversary(
           json.employee.weddingAnniversary ? json.employee.weddingAnniversary.slice(0, 10) : ""
@@ -780,14 +787,42 @@ export default function EmployeeOnboardingPortalPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
-                    Date of Birth
+                    Birthday (Month &amp; Day only)
                   </label>
-                  <input
-                    type="date"
-                    value={dateOfBirth}
-                    onChange={(e) => setDateOfBirth(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
-                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={dateOfBirth ? dateOfBirth.split("-")[0] || "" : ""}
+                      onChange={(e) => {
+                        const m = e.target.value;
+                        const d = dateOfBirth.split("-")[1] || "01";
+                        setDateOfBirth(m ? `${m}-${d}` : "");
+                      }}
+                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                    >
+                      <option value="">Month</option>
+                      {BIRTHDAY_MONTHS.map((m) => (
+                        <option key={m.value} value={m.value}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={dateOfBirth ? dateOfBirth.split("-")[1] || "" : ""}
+                      onChange={(e) => {
+                        const d = e.target.value;
+                        const m = dateOfBirth.split("-")[0] || "01";
+                        setDateOfBirth(d ? `${m}-${d}` : "");
+                      }}
+                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                    >
+                      <option value="">Day</option>
+                      {Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, "0")).map((d) => (
+                        <option key={d} value={d}>
+                          {Number(d)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
