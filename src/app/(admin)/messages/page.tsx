@@ -23,8 +23,11 @@ import {
   Video,
   Phone,
   ExternalLink,
+  Download,
+  ShieldCheck,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 
 interface Channel {
@@ -139,6 +142,16 @@ export default function InternalMessagesPage() {
   const [isNewDmOpen, setIsNewDmOpen] = React.useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = React.useState(false);
   const [replyTarget, setReplyTarget] = React.useState<Message | null>(null);
+
+  // Schedule / Start Video Meeting Modal State
+  const [meetingModalOpen, setMeetingModalOpen] = React.useState(false);
+  const [meetingForm, setMeetingForm] = React.useState({
+    title: "",
+    agenda: "",
+    callMode: "VIDEO" as "VIDEO" | "AUDIO",
+    invitedUserIds: [] as string[],
+  });
+  const [startingMeeting, setStartingMeeting] = React.useState(false);
 
   // Voice Note Recorder State
   const [isRecording, setIsRecording] = React.useState(false);
@@ -285,24 +298,44 @@ export default function InternalMessagesPage() {
     }
   };
 
-  const handleStartMeeting = async (callMode: "VIDEO" | "AUDIO") => {
+  const openMeetingModal = (callMode: "VIDEO" | "AUDIO") => {
+    setMeetingForm({
+      title: `${activeChannel?.name || "Dexta Team"} ${callMode === "VIDEO" ? "Video Meeting" : "Voice Call"}`,
+      agenda: "",
+      callMode,
+      invitedUserIds: colleagues.map((c) => c.id),
+    });
+    setMeetingModalOpen(true);
+  };
+
+  const handleStartMeeting = async (e: React.FormEvent) => {
+    e.preventDefault();
     if (!activeChannelId) return;
+    setStartingMeeting(true);
     try {
       const res = await fetch("/api/messages/meetings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           channelId: activeChannelId,
-          callMode,
-          title: `${activeChannel?.name || "Dexta Team"} ${callMode === "VIDEO" ? "Video Meeting" : "Voice Call"}`,
+          callMode: meetingForm.callMode,
+          title: meetingForm.title,
+          agenda: meetingForm.agenda,
+          invitedUserIds: meetingForm.invitedUserIds,
         }),
       });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || "Could not start meeting");
-      toastSuccess("Meeting Started", "Invite posted in chat. Opening meeting room...");
+      toastSuccess(
+        "Meeting Started & Staff Notified",
+        `Notified ${d.notifiedCount || 0} invited staff member(s). Opening meeting room...`
+      );
+      setMeetingModalOpen(false);
       router.push(d.joinUrl);
     } catch (err: any) {
       toastError("Meeting Error", err.message);
+    } finally {
+      setStartingMeeting(false);
     }
   };
 
@@ -675,11 +708,23 @@ export default function InternalMessagesPage() {
           </div>
 
           <div className="flex items-center gap-1.5">
+            <span className="hidden xl:inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+              <ShieldCheck className="h-3 w-3" /> AES-256 E2E
+            </span>
+            {activeChannelId && (
+              <a
+                href={`/api/messages/backup?channelId=${encodeURIComponent(activeChannelId)}`}
+                className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300"
+                title="Download Encrypted Chat Backup (.dextabak)"
+              >
+                <Download className="h-4 w-4" />
+              </a>
+            )}
             {activeChannelId && !isBotActive && !selectedColleague && (
               <>
                 <button
                   type="button"
-                  onClick={() => void handleStartMeeting("AUDIO")}
+                  onClick={() => openMeetingModal("AUDIO")}
                   className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 cursor-pointer"
                   title="Start Voice Call"
                 >
@@ -687,9 +732,9 @@ export default function InternalMessagesPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => void handleStartMeeting("VIDEO")}
+                  onClick={() => openMeetingModal("VIDEO")}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
-                  title="Start Video Meeting"
+                  title="Start Video Meeting & Invite Staff"
                 >
                   <Video className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">Video Meeting</span>
@@ -1105,6 +1150,119 @@ export default function InternalMessagesPage() {
           )}
         </footer>
       </section>
+
+      {/* Modal: Start / Invite Staff to Video or Voice Meeting */}
+      <Modal
+        isOpen={meetingModalOpen}
+        onClose={() => !startingMeeting && setMeetingModalOpen(false)}
+        title={`Start ${meetingForm.callMode === "VIDEO" ? "Video Meeting" : "Voice Call"} & Invite Staff`}
+        description="Select which colleagues should be invited. Every selected staff member receives an in-app alert and Dexta-branded email invite."
+      >
+        <form onSubmit={handleStartMeeting} className="space-y-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input
+              type="text"
+              required
+              placeholder="Meeting Title"
+              value={meetingForm.title}
+              onChange={(e) => setMeetingForm((p) => ({ ...p, title: e.target.value }))}
+              className="sm:col-span-2 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
+            />
+            <select
+              value={meetingForm.callMode}
+              onChange={(e) =>
+                setMeetingForm((p) => ({ ...p, callMode: e.target.value as "VIDEO" | "AUDIO" }))
+              }
+              className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
+            >
+              <option value="VIDEO">Video Meeting</option>
+              <option value="AUDIO">Voice Call</option>
+            </select>
+          </div>
+          <input
+            type="text"
+            placeholder="Agenda / Topic (Optional)"
+            value={meetingForm.agenda}
+            onChange={(e) => setMeetingForm((p) => ({ ...p, agenda: e.target.value }))}
+            className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
+          />
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-slate-700 dark:text-slate-200">
+                Invite Staff ({meetingForm.invitedUserIds.length}/{colleagues.length})
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMeetingForm((p) => ({ ...p, invitedUserIds: colleagues.map((c) => c.id) }))
+                  }
+                  className="text-emerald-600 font-bold hover:underline cursor-pointer"
+                >
+                  Select All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMeetingForm((p) => ({ ...p, invitedUserIds: [] }))}
+                  className="text-slate-500 font-bold hover:underline cursor-pointer"
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+            <div className="max-h-48 overflow-y-auto rounded-xl border border-slate-200 dark:border-white/10 divide-y divide-slate-100 dark:divide-white/5">
+              {colleagues.length === 0 ? (
+                <p className="p-3 text-slate-400">No other active staff accounts found.</p>
+              ) : (
+                colleagues.map((col) => {
+                  const checked = meetingForm.invitedUserIds.includes(col.id);
+                  return (
+                    <label
+                      key={col.id}
+                      className="flex items-center gap-2.5 px-3 py-2 hover:bg-slate-50 dark:hover:bg-white/[0.03] cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setMeetingForm((p) => ({
+                            ...p,
+                            invitedUserIds: checked
+                              ? p.invitedUserIds.filter((id) => id !== col.id)
+                              : [...p.invitedUserIds, col.id],
+                          }))
+                        }
+                      />
+                      <span className="font-bold text-slate-900 dark:text-white">{col.fullName}</span>
+                      <span className="text-[10px] text-slate-500 ml-auto">
+                        {col.department} {col.employeeNumber ? `• ${col.employeeNumber}` : ""}
+                      </span>
+                    </label>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setMeetingModalOpen(false)}
+              className="px-4 py-2 rounded-xl border border-slate-200 font-bold"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={startingMeeting}
+              className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
+            >
+              {startingMeeting ? "Starting & Notifying..." : "Start Meeting & Notify Staff"}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

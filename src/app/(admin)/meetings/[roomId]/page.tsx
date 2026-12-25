@@ -30,6 +30,7 @@ export default function DextaVideoMeetingRoomPage() {
 
   const [roomTitle, setRoomTitle] = React.useState("Dexta Africa Video Meeting");
   const [hostName, setHostName] = React.useState("");
+  const [accessDenied, setAccessDenied] = React.useState(false);
   const [participants, setParticipants] = React.useState<Participant[]>([]);
   const [currentUserId, setCurrentUserId] = React.useState("");
 
@@ -123,10 +124,11 @@ export default function DextaVideoMeetingRoomPage() {
           });
       });
 
+    const peers = peersRef.current;
     return () => {
       mounted = false;
       localStreamRef.current?.getTracks().forEach((t) => t.stop());
-      Object.values(peersRef.current).forEach((pc) => pc.close());
+      Object.values(peers).forEach((pc) => pc.close());
     };
   }, []);
 
@@ -140,6 +142,10 @@ export default function DextaVideoMeetingRoomPage() {
         const res = await fetch(`/api/messages/meetings?roomId=${encodeURIComponent(roomId)}`, {
           cache: "no-store",
         });
+        if (res.status === 403) {
+          setAccessDenied(true);
+          return;
+        }
         if (!res.ok || !active) return;
         const data = await res.json();
         const meId: string = data.currentUserId || "";
@@ -245,6 +251,26 @@ export default function DextaVideoMeetingRoomPage() {
   };
 
   const remoteEntries = Object.entries(remoteStreams);
+
+  if (accessDenied) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center p-6">
+        <div className="max-w-md w-full rounded-3xl bg-slate-950 text-white border border-red-500/30 p-8 text-center space-y-4">
+          <h1 className="text-lg font-extrabold text-red-400">Private Meeting Room</h1>
+          <p className="text-xs text-slate-300">
+            You were not included on the invite list for this meeting. Ask the host to add you or start a new meeting from Dexta Messenger.
+          </p>
+          <button
+            type="button"
+            onClick={() => router.push("/messages")}
+            className="rounded-xl bg-[#ED2618] px-4 py-2 text-xs font-bold text-white cursor-pointer"
+          >
+            Back to Messages
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-[calc(100vh-7.5rem)] rounded-3xl bg-slate-950 text-white border border-slate-800 flex flex-col overflow-hidden">

@@ -10,6 +10,13 @@ import {
   saveChannelChatMeta,
 } from "@/lib/messages/assistant";
 import { syncUsersAndEmployeeProfiles } from "@/lib/hr/profile-sync";
+import { canAccessChannel } from "@/lib/messages/access";
+import { decryptVaultText, encryptVaultText } from "@/lib/hr/vault-crypto";
+
+function decodeMessageBody(raw: string | null | undefined): string {
+  if (!raw) return "";
+  return raw.startsWith("enc:v1:") ? decryptVaultText(raw, raw) : raw;
+}
 
 export const dynamic = "force-dynamic";
 
@@ -54,34 +61,6 @@ async function ensureDefaultChannels(user?: { id: string; fullName?: string | nu
   }
 }
 
-function canAccessChannel(
-  channel: any,
-  user: { id: string; role?: string | null; department?: string | null }
-): boolean {
-  const role = (user.role || "").toUpperCase();
-  const dept = (user.department || "OPERATIONS").toUpperCase();
-  const isExec = (role === "SUPER_ADMIN" && dept === "EXECUTIVE") || role === "MD" || role === "CEO" || dept === "EXECUTIVE";
-
-  if (channel.type === "DIRECT") {
-    try {
-      const participants: string[] = JSON.parse(channel.participantIds || "[]");
-      return participants.includes(user.id);
-    } catch {
-      return false;
-    }
-  }
-
-  if (isExec) return true;
-  if (channel.slug === "general" || channel.slug === "it-support") return true;
-
-  // Strict privacy: IT without Executive clearance cannot access Finance, HR, Executive, or CRM channels
-  if (dept === "IT") {
-    return channel.department === "IT" || channel.slug === "general";
-  }
-
-  return (channel.department || "").toUpperCase() === dept;
-}
-
 export async function GET(req: NextRequest) {
   try {
     const { user } = await getCurrentSession();
@@ -119,7 +98,12 @@ export async function GET(req: NextRequest) {
           ...ch,
           unreadCount,
           lastMessage: latest
-            ? { body: latest.body, senderName: latest.senderName, createdAt: latest.createdAt, priority: latest.priority }
+            ? {
+                body: decodeMessageBody(latest.body),
+                senderName: latest.senderName,
+                createdAt: latest.createdAt,
+                priority: latest.priority,
+              }
             : null,
         };
       })
@@ -132,7 +116,7 @@ export async function GET(req: NextRequest) {
     let messages: any[] = [];
     let channelMeta: any = null;
     if (activeChannel) {
-      [messages, channelMeta] = await Promise.all([
+      const [rawMessages, meta] = await Promise.all([
         db.internalMessage.findMany({
           where: { channelId: activeChannel.id },
           orderBy: { createdAt: "asc" },
@@ -140,6 +124,11 @@ export async function GET(req: NextRequest) {
         }),
         getChannelChatMeta(activeChannel.id),
       ]);
+      messages = rawMessages.map((m: any) => ({
+        ...m,
+        body: decodeMessageBody(m.body),
+      }));
+      channelMeta = meta;
     }
 
     // Colleagues list for Direct Messaging (privacy-safe: internal active staff synced with EmployeeProfile)
@@ -237,6 +226,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Forbidden: Channel access denied" }, { status: 403 });
     }
 
+    const plainBody =
+      (messageBody || "").trim() || (attachment?.type === "VOICE" ? "Voice Note" : "Media Attachment");
+
     const msg = await db.internalMessage.create({
       data: {
         channelId: targetChannel.id,
@@ -244,7 +236,7 @@ export async function POST(req: NextRequest) {
         senderName: user.fullName || user.email,
         senderDepartment: (user.department || "OPERATIONS").toUpperCase(),
         senderRole: (user.role || "STAFF").toUpperCase(),
-        body: (messageBody || "").trim() || (attachment?.type === "VOICE" ? "Voice Note" : "Media Attachment"),
+        body: encryptVaultText(plainBody),
         priority: String(priority).toUpperCase(),
         readByIds: JSON.stringify([user.id]),
       },
@@ -277,7 +269,7 @@ export async function POST(req: NextRequest) {
           senderName: "Dexta AI Assistant",
           senderDepartment: "AI",
           senderRole: "ASSISTANT",
-          body: botText,
+          body: encryptVaultText(botText),
           priority: "NORMAL",
           readByIds: JSON.stringify([user.id]),
         },
