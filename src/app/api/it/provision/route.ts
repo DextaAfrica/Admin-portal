@@ -221,7 +221,13 @@ export async function POST(req: NextRequest) {
             employmentType: "FULL_TIME",
             status: "ACTIVE",
             startDate: new Date(),
-            location: "Lagos Executive Hub, Nigeria",
+            location:
+              (
+                await prisma.systemSetting
+                  .findUnique({ where: { key: "COMPANY_OFFICE_ADDRESS" } })
+                  .catch(() => null)
+              )?.value?.trim() ||
+              "Flat 6a, Block 28, Road 14, Lekki Peninsula Scheme II, Ajah, Lagos State",
           },
         });
       } catch (hrErr) {

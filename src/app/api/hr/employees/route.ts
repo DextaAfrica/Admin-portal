@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { parseBirthdayMonthDay } from "@/lib/hr/birthday";
 import { prisma } from "@/lib/prisma";
 import { getCurrentSession } from "@/lib/auth/session";
 import { logAuditEvent } from "@/lib/auth/audit";
@@ -154,7 +155,11 @@ export async function POST(req: NextRequest) {
       employmentType,
       status,
       startDate: new Date(startDate),
-      ...(body.dateOfBirth ? { dateOfBirth: new Date(body.dateOfBirth) } : {}),
+      ...(parseBirthdayMonthDay(body.dateOfBirth)
+        ? { dateOfBirth: parseBirthdayMonthDay(body.dateOfBirth)! }
+        : {}),
+      ...(body.maritalStatus ? { maritalStatus: String(body.maritalStatus).trim() } : {}),
+      ...(body.weddingAnniversary ? { weddingAnniversary: new Date(body.weddingAnniversary) } : {}),
       ...(body.personalEmail ? { personalEmail: String(body.personalEmail).trim() } : {}),
       location,
       emergencyContact,
@@ -248,6 +253,8 @@ export async function PATCH(req: NextRequest) {
       fullName,
       personalEmail,
       dateOfBirth,
+      maritalStatus,
+      weddingAnniversary,
       startDate,
       status,
       department,
@@ -279,7 +286,13 @@ export async function PATCH(req: NextRequest) {
     const updateData = {
       ...(fullName && { fullName }),
       ...(personalEmail !== undefined && { personalEmail: personalEmail || null }),
-      ...(dateOfBirth !== undefined && { dateOfBirth: dateOfBirth ? new Date(dateOfBirth) : null }),
+      ...(dateOfBirth !== undefined && {
+        dateOfBirth: parseBirthdayMonthDay(dateOfBirth),
+      }),
+      ...(maritalStatus !== undefined && { maritalStatus: maritalStatus || null }),
+      ...(weddingAnniversary !== undefined && {
+        weddingAnniversary: weddingAnniversary ? new Date(weddingAnniversary) : null,
+      }),
       ...(startDate && { startDate: new Date(startDate) }),
       ...(status && { status }),
       ...(department && { department }),

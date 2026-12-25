@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import {
   Briefcase,
   UserPlus,
@@ -9,6 +10,10 @@ import {
   FileText,
   Plus,
   RefreshCw,
+  Copy,
+  ExternalLink,
+  Sparkles,
+  Clock,
 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
@@ -22,7 +27,9 @@ const CANDIDATE_STAGES = [
   "APPLIED",
   "HR_SCREENING",
   "DEPT_INTERVIEW",
-  "MGMT_APPROVAL",
+  "INTERVIEWED",
+  "PENDING_ACCOUNTS_APPROVAL",
+  "PENDING_MD_OFFER_APPROVAL",
   "OFFER_ISSUED",
   "HIRED",
   "REJECTED",
@@ -32,6 +39,8 @@ export function HrRecruitmentPanel({ scope, onRefreshOverview }: HrRecruitmentPa
   const { success: toastSuccess, error: toastError } = useToast();
   const [requisitions, setRequisitions] = React.useState<any[]>([]);
   const [candidates, setCandidates] = React.useState<any[]>([]);
+  const [interviewedInquiries, setInterviewedInquiries] = React.useState<any[]>([]);
+  const [jobOpenings, setJobOpenings] = React.useState<any[]>([]);
   const [loading, setLoading] = React.useState(true);
 
   const [reqModalOpen, setReqModalOpen] = React.useState(false);
@@ -67,11 +76,19 @@ export function HrRecruitmentPanel({ scope, onRefreshOverview }: HrRecruitmentPa
   const loadData = React.useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/hr/recruitment", { cache: "no-store" });
+      const [res, carRes] = await Promise.all([
+        fetch("/api/hr/recruitment", { cache: "no-store" }),
+        fetch("/api/careers", { cache: "no-store" }).catch(() => null),
+      ]);
       if (res.ok) {
         const d = await res.json();
         setRequisitions(d.requisitions || []);
         setCandidates(d.candidates || []);
+        setInterviewedInquiries(d.interviewedInquiries || []);
+      }
+      if (carRes && carRes.ok) {
+        const c = await carRes.json();
+        setJobOpenings(c.data || []);
       }
     } finally {
       setLoading(false);
@@ -180,9 +197,8 @@ export function HrRecruitmentPanel({ scope, onRefreshOverview }: HrRecruitmentPa
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         kind: "candidate",
+        action: "propose_offer",
         id: offerModalCand.id,
-        stage: "OFFER_ISSUED",
-        offerStatus: "ISSUED",
         offerSalary: Number(offerForm.offerSalary) || 0,
         offerResumption: offerForm.offerResumption || undefined,
         interviewScore: Number(offerForm.interviewScore) || undefined,
@@ -190,11 +206,54 @@ export function HrRecruitmentPanel({ scope, onRefreshOverview }: HrRecruitmentPa
       }),
     });
     if (!res.ok) {
-      toastError("Error", "Could not issue offer letter.");
+      toastError("Error", "Could not submit salary proposition.");
       return;
     }
-    toastSuccess("Offer Letter Issued", `Offer recorded for ${offerModalCand.fullName}.`);
+    toastSuccess(
+      "Salary Proposition Sent to Accounts",
+      `Proposed ₦${Number(offerForm.offerSalary || 0).toLocaleString()}/mo for ${offerModalCand.fullName}. Accounts & MD have been notified.`
+    );
     setOfferModalCand(null);
+    loadData();
+    onRefreshOverview();
+  };
+
+  const handleCandidateWorkflowAction = async (id: string, action: string) => {
+    const res = await fetch("/api/hr/recruitment", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "candidate", id, action }),
+    });
+    const d = await res.json();
+    if (!res.ok) {
+      toastError("Action Blocked", d.error || "Could not process approval.");
+      return;
+    }
+    toastSuccess(
+      action === "mgmt_approve_offer"
+        ? "Offer Approved & Congratulations Email Sent"
+        : "Salary Budget Approved",
+      action === "mgmt_approve_offer"
+        ? `Sent official offer + Guarantor onboarding link to ${d.candidate?.email}.`
+        : "Salary proposition cleared by Accounts and routed to MD for final offer sign-off."
+    );
+    loadData();
+    onRefreshOverview();
+  };
+
+  const handlePromoteInquiry = async (inq: any) => {
+    if (!inq.careerOpening?.id) return;
+    const res = await fetch(`/api/careers/${inq.careerOpening.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "PROMOTE_TO_OFFER", inquiryId: inq.id }),
+    });
+    const d = await res.json();
+    if (!res.ok) {
+      toastError("Error", d.error || "Could not promote applicant.");
+      return;
+    }
+    toastSuccess("Promoted to Offer Pipeline", d.message);
     loadData();
   };
 
@@ -229,96 +288,273 @@ export function HrRecruitmentPanel({ scope, onRefreshOverview }: HrRecruitmentPa
             <button
               type="button"
               onClick={() => setCandModalOpen(true)}
-              className="h-9 px-3.5 rounded-xl bg-[#ED2618] hover:bg-[#d01f12] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3.5 rounded-xl bg-[#ED2618] hover:bg-[#d01f12] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all hover:shadow-md"
             >
               <UserPlus className="h-3.5 w-3.5" />
               <span>Add Candidate</span>
             </button>
           )}
+          <Link
+            href="/careers"
+            className="h-9 px-3.5 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-bold flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-white/[0.05] transition-all"
+          >
+            <ExternalLink className="h-3.5 w-3.5 text-red-600" />
+            <span>Job Openings Studio</span>
+          </Link>
+        </div>
+      </div>
+
+      {/* Live Automated Hiring KPIs */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] p-4 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-sm">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Requisitions</p>
+          <p className="text-xl font-extrabold text-slate-900 dark:text-white mt-1">{requisitions.length}</p>
+          <p className="text-[11px] text-slate-400 mt-0.5">Headcount requests</p>
+        </div>
+        <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] p-4 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-sm">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Live Job Links</p>
+          <p className="text-xl font-extrabold text-red-600 mt-1">{jobOpenings.length}</p>
+          <p className="text-[11px] text-slate-400 mt-0.5">Shareable /apply portals</p>
+        </div>
+        <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] p-4 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-sm">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">ATS Applicants</p>
+          <p className="text-xl font-extrabold text-blue-600 mt-1">
+            {jobOpenings.reduce((s, j) => s + (j.inquiries?.length || 0), 0)}
+          </p>
+          <p className="text-[11px] text-slate-400 mt-0.5">Auto-scored &amp; acknowledged</p>
+        </div>
+        <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] p-4 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-sm">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">In Pipeline</p>
+          <p className="text-xl font-extrabold text-emerald-600 mt-1">{candidates.length}</p>
+          <p className="text-[11px] text-slate-400 mt-0.5">Interviews &amp; offers</p>
         </div>
       </div>
 
       {/* Manpower Requisitions */}
       <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] p-5 space-y-3">
-        <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-          <Briefcase className="h-4 w-4 text-[#ED2618]" />
-          <span>Manpower Requisitions ({requisitions.length})</span>
-        </h3>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <Briefcase className="h-4 w-4 text-[#ED2618]" />
+            <span>Manpower Requisitions ({requisitions.length})</span>
+          </h3>
+          <span className="text-[11px] text-slate-500">
+            Step-by-step approval workflow before opening public applications
+          </span>
+        </div>
         {requisitions.length === 0 ? (
           <p className="text-xs text-slate-400 py-4">No manpower requisitions submitted yet.</p>
         ) : (
-          <div className="space-y-2.5">
-            {requisitions.map((r) => (
+          <div className="space-y-3">
+            {requisitions.map((r) => {
+              const step =
+                r.status === "APPROVED"
+                  ? 4
+                  : r.status === "PENDING_MANAGEMENT_APPROVAL"
+                    ? 3
+                    : r.status === "PENDING_HR_REVIEW"
+                      ? 2
+                      : 1;
+              return (
+                <div
+                  key={r.id}
+                  className="p-4 rounded-2xl border border-slate-200/70 dark:border-white/[0.08] bg-slate-50/50 dark:bg-white/[0.015] space-y-3 text-xs transition-all duration-300 hover:border-red-500/30 hover:shadow-sm"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono font-bold text-[#ED2618]">{r.reference}</span>
+                        <span className="font-bold text-slate-900 dark:text-white text-sm">
+                          {r.jobTitle} ({r.headcount} slot{r.headcount > 1 ? "s" : ""})
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-300">
+                          <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                          {r.status.replace(/_/g, " ")}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                        {r.department} &bull; Requested by {r.requestedBy} &bull; {r.justification}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {r.status === "PENDING_HR_REVIEW" && scope?.isHr && (
+                        <button
+                          type="button"
+                          onClick={() => handleRequisitionAction(r.id, "hr_forward")}
+                          className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold cursor-pointer transition-colors"
+                        >
+                          Forward to Management
+                        </button>
+                      )}
+                      {r.status === "PENDING_MANAGEMENT_APPROVAL" && !scope?.isManagement && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-200/70 dark:bg-white/10 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                          <Clock className="w-3 h-3" /> Awaiting MD / Management Sign-Off
+                        </span>
+                      )}
+                      {r.status === "PENDING_MANAGEMENT_APPROVAL" && scope?.isManagement && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleRequisitionAction(r.id, "mgmt_approve")}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                          >
+                            <CheckCircle2 className="h-3 w-3" /> Approve Requisition
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRequisitionAction(r.id, "reject")}
+                            className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                          >
+                            <XCircle className="h-3 w-3" /> Reject
+                          </button>
+                        </>
+                      )}
+                      {r.status === "APPROVED" && (
+                        <Link
+                          href="/careers"
+                          className="px-3 py-1.5 rounded-lg bg-[#ED2618] text-white text-[11px] font-bold inline-flex items-center gap-1 hover:bg-red-700"
+                        >
+                          <Sparkles className="w-3 h-3" /> Create /apply Link
+                        </Link>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Animated 4-Step Progress Tracker */}
+                  <div className="grid grid-cols-4 gap-2 pt-1">
+                    {["1. Requested", "2. HR Review", "3. MD Approval", "4. Live Hiring"].map(
+                      (lbl, idx) => {
+                        const active = step >= idx + 1;
+                        return (
+                          <div key={lbl} className="space-y-1">
+                            <div
+                              className={`h-1.5 rounded-full transition-all duration-500 ${
+                                active ? "bg-[#ED2618]" : "bg-slate-200 dark:bg-white/10"
+                              }`}
+                            />
+                            <p
+                              className={`text-[10px] font-bold ${
+                                active ? "text-slate-800 dark:text-slate-200" : "text-slate-400"
+                              }`}
+                            >
+                              {lbl}
+                            </p>
+                          </div>
+                        );
+                      }
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Live ATS Job Links & Applicant Monitor */}
+      <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] p-5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-[#ED2618]" />
+            <span>Active Job Links &amp; Applicant Caps ({jobOpenings.length})</span>
+          </h3>
+          <Link href="/careers" className="text-xs font-bold text-[#ED2618] hover:underline">
+            Manage All &amp; Invite Applicants &rarr;
+          </Link>
+        </div>
+        {jobOpenings.length === 0 ? (
+          <p className="text-xs text-slate-400 py-3">
+            No live job links created yet. Open <strong>Job Openings Studio</strong> to upload an E-Flier, set an applicant cap (e.g. 20), and generate a shareable link.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {jobOpenings.slice(0, 6).map((job) => (
               <div
-                key={r.id}
-                className="p-4 rounded-xl border border-slate-100 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-3 text-xs"
+                key={job.id}
+                className="rounded-xl border border-slate-200/70 dark:border-white/[0.08] p-3.5 flex items-center justify-between gap-3 text-xs transition-all hover:border-red-500/30"
               >
                 <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-[#ED2618]">{r.reference}</span>
-                    <span className="font-bold text-slate-900 dark:text-white">
-                      {r.jobTitle} ({r.headcount})
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-white/10">
-                      {r.status}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    {r.department} &bull; Requested by {r.requestedBy} &bull; {r.justification}
+                  <p className="font-bold text-slate-900 dark:text-white">{job.title}</p>
+                  <p className="text-[11px] text-slate-500">
+                    {job.department} &bull; {job.inquiries?.length || 0}
+                    {job.maxApplicants ? ` / ${job.maxApplicants} max` : ""} applicants
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
-                  {r.status === "PENDING_HR_REVIEW" && scope?.isHr && (
-                    <button
-                      type="button"
-                      onClick={() => handleRequisitionAction(r.id, "hr_forward")}
-                      className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-[11px] font-bold cursor-pointer"
-                    >
-                      Forward to Management
-                    </button>
-                  )}
-                  {r.status === "PENDING_MANAGEMENT_APPROVAL" && scope?.isManagement && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => handleRequisitionAction(r.id, "mgmt_approve")}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
-                      >
-                        <CheckCircle2 className="h-3 w-3" /> Approve
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleRequisitionAction(r.id, "reject")}
-                        className="px-3 py-1.5 rounded-lg bg-red-600 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
-                      >
-                        <XCircle className="h-3 w-3" /> Reject
-                      </button>
-                    </>
-                  )}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const url = `${window.location.origin}/apply/${job.slug}`;
+                    navigator.clipboard?.writeText(url);
+                    toastSuccess("Apply Link Copied", url);
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 font-bold text-[11px] inline-flex items-center gap-1 hover:bg-slate-50 dark:hover:bg-white/[0.05] cursor-pointer shrink-0"
+                >
+                  <Copy className="w-3 h-3 text-red-600" /> Copy Link
+                </button>
               </div>
             ))}
           </div>
         )}
       </div>
 
+      {/* Interviewed & Shortlisted Applicants from Job Openings */}
+      {interviewedInquiries.length > 0 && (
+        <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] p-5 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+              <span>Completed Interviews &amp; Shortlisted from Job Openings ({interviewedInquiries.length})</span>
+            </h3>
+            <span className="text-[11px] text-slate-500">
+              1-click promote to Salary Proposition &amp; Offer Pipeline
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {interviewedInquiries.map((inq) => (
+              <div
+                key={inq.id}
+                className="rounded-xl border border-slate-200/70 dark:border-white/[0.08] p-3.5 flex items-center justify-between gap-3 text-xs"
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-slate-900 dark:text-white">{inq.applicantName}</span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">
+                      {inq.matchScore || 0}% Match
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    {inq.careerOpening?.title} &bull; {inq.stage} &bull; {inq.applicantEmail}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handlePromoteInquiry(inq)}
+                  className="px-3 py-1.5 rounded-lg bg-[#ED2618] text-white text-[11px] font-bold hover:bg-red-700 cursor-pointer shrink-0"
+                >
+                  Move to Offer
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Candidate Pipeline */}
       <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] p-5 space-y-3">
         <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
           <UserPlus className="h-4 w-4 text-emerald-500" />
-          <span>Candidate Pipeline &amp; Interviews ({candidates.length})</span>
+          <span>Offer Approval, Salary Proposition &amp; Auto-Onboarding ({candidates.length})</span>
         </h3>
         {candidates.length === 0 ? (
-          <p className="text-xs text-slate-400 py-4">No candidates in pipeline.</p>
+          <p className="text-xs text-slate-400 py-4">No candidates in offer pipeline yet. Promote an interviewed applicant above or add a candidate.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-100 dark:border-white/[0.06] text-[11px] text-slate-400 uppercase">
                   <th className="py-2.5 px-3">Candidate</th>
-                  <th className="py-2.5 px-3">Role &amp; Dept</th>
+                  <th className="py-2.5 px-3">Role &amp; Proposed Gross</th>
                   <th className="py-2.5 px-3">Stage</th>
-                  <th className="py-2.5 px-3 text-right">Actions</th>
+                  <th className="py-2.5 px-3 text-right">Workflow Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
@@ -329,8 +565,10 @@ export function HrRecruitmentPanel({ scope, onRefreshOverview }: HrRecruitmentPa
                       <p className="text-[11px] text-slate-400">{c.email}</p>
                     </td>
                     <td className="py-3 px-3">
-                      <p className="font-medium">{c.roleApplied}</p>
-                      <p className="text-[11px] text-slate-400">{c.department}</p>
+                      <p className="font-medium">{c.roleApplied} ({c.department})</p>
+                      <p className="text-[11px] font-mono text-emerald-600">
+                        {c.offerSalary ? `₦${Number(c.offerSalary).toLocaleString()}/mo` : "Salary not proposed yet"}
+                      </p>
                     </td>
                     <td className="py-3 px-3">
                       <select
@@ -340,20 +578,49 @@ export function HrRecruitmentPanel({ scope, onRefreshOverview }: HrRecruitmentPa
                       >
                         {CANDIDATE_STAGES.map((st) => (
                           <option key={st} value={st}>
-                            {st}
+                            {st.replace(/_/g, " ")}
                           </option>
                         ))}
                       </select>
                     </td>
-                    <td className="py-3 px-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => setOfferModalCand(c)}
-                        className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer hover:border-[#ED2618]"
-                      >
-                        <FileText className="h-3 w-3 text-[#ED2618]" />
-                        <span>Issue Offer</span>
-                      </button>
+                    <td className="py-3 px-3 text-right space-x-1.5 whitespace-nowrap">
+                      {(c.stage === "INTERVIEWED" || c.stage === "APPLIED" || c.stage === "HR_SCREENING" || c.stage === "DEPT_INTERVIEW") && (
+                        <button
+                          type="button"
+                          onClick={() => setOfferModalCand(c)}
+                          className="px-3 py-1.5 rounded-lg bg-[#ED2618] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer hover:bg-red-700"
+                        >
+                          <FileText className="h-3 w-3" /> Propose Salary
+                        </button>
+                      )}
+                      {c.stage === "PENDING_ACCOUNTS_APPROVAL" && (scope?.isFinance || scope?.isManagement) && (
+                        <button
+                          type="button"
+                          onClick={() => handleCandidateWorkflowAction(c.id, "accounts_approve_salary")}
+                          className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer hover:bg-blue-700"
+                        >
+                          <CheckCircle2 className="h-3 w-3" /> Accounts Approve Budget
+                        </button>
+                      )}
+                      {(c.stage === "PENDING_MD_OFFER_APPROVAL" || c.stage === "PENDING_ACCOUNTS_APPROVAL") &&
+                        (scope?.isManagement || scope?.isHrManager) && (
+                          <button
+                            type="button"
+                            onClick={() => handleCandidateWorkflowAction(c.id, "mgmt_approve_offer")}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer hover:bg-emerald-700"
+                          >
+                            <Sparkles className="h-3 w-3" /> Approve &amp; Send Congrats Email
+                          </button>
+                        )}
+                      {c.stage === "OFFER_ISSUED" && (scope?.isHr || scope?.isManagement) && (
+                        <button
+                          type="button"
+                          onClick={() => handleCandidateStage(c.id, "HIRED")}
+                          className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-white dark:text-slate-900 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <UserPlus className="h-3 w-3" /> Mark Hired &amp; Auto-Onboard
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}

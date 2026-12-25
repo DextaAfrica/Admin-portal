@@ -6,13 +6,6 @@ import { logAuditEvent } from "@/lib/auth/audit";
 import { signMfaChallengeToken, hashCode } from "@/lib/auth/mfa";
 import { sendEmail } from "@/lib/email/dispatcher";
 import { LoginSchema } from "@/lib/auth/validation";
-import {
-  createSession,
-  SESSION_DURATION_DAYS,
-  getCookieDomain,
-  getSessionCookieName,
-} from "@/lib/auth/session";
-import { resolveUserHomeDashboard } from "@/lib/auth/workspace-routing";
 
 export async function POST(req: NextRequest) {
   try {
@@ -139,62 +132,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Enterprise authentication flow:
-    // If user has not enabled 2FA, authenticate immediately and establish session
-    if (!user.twoFactorEnabled) {
-      const session = await createSession({
-        userId: user.id,
-        ipAddress: req.headers.get("x-forwarded-for") || "127.0.0.1",
-        userAgent: req.headers.get("user-agent") || "unknown",
-      });
-
-      await prisma.user.update({
-        where: { id: user.id },
-        data: { lastLoginAt: new Date() },
-      }).catch((err) => {
-        console.warn("Could not update lastLoginAt:", err);
-      });
-
-      await logAuditEvent({
-        actorId: user.id,
-        actorEmail: user.email,
-        action: "AUTH_LOGIN_SUCCESS",
-        entity: "User",
-        entityId: user.id,
-        ipAddress: req.headers.get("x-forwarded-for") || "127.0.0.1",
-        userAgent: req.headers.get("user-agent"),
-        metadata: { method: "PASSWORD" },
-      }).catch(() => {});
-
-      const targetDashboard = resolveUserHomeDashboard(user as any);
-      const res = NextResponse.json({
-        requiresMfa: false,
-        redirectUrl: targetDashboard,
-        user: {
-          id: user.id,
-          email: user.email,
-          fullName: user.fullName,
-          role: user.role,
-          department: (user as any).department,
-          primaryWorkspace: (user as any).primaryWorkspace,
-        },
-      });
-
-      const cookieDomain = getCookieDomain(req.headers.get("host"));
-      res.cookies.set(getSessionCookieName(req.headers.get("host")), session.sessionToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax",
-        maxAge: SESSION_DURATION_DAYS * 24 * 60 * 60,
-        path: "/",
-        ...(cookieDomain ? { domain: cookieDomain } : {}),
-      });
-
-      return res;
-    }
-
-    // Zero-trust MFA challenge flow (for users with 2FA enabled):
-    // Generate an enterprise one-time verification token (valid for 5 minutes)
+    // Mandatory Zero-Trust 2FA / Email OTP challenge for ALL accounts:
+    // No dashboard session cookie is issued until OTP/TOTP verification succeeds.
     const sessionOtp = String(crypto.randomInt(100000, 999999));
 
     await prisma.systemSetting.upsert({
@@ -244,9 +183,6 @@ export async function POST(req: NextRequest) {
       );
       const emailResult = await Promise.race([emailPromise, timeoutPromise]);
       emailOtpSent = Boolean(emailResult?.success);
-      if (process.env.NODE_ENV !== "production") {
-        console.log(`[MFA-DEV] Verification code queued for ${user.email}: ${sessionOtp}`);
-      }
     } catch {
       emailOtpSent = false;
     }

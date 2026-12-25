@@ -48,6 +48,7 @@ import { HrAttendanceLeavePanel } from "@/components/hr/HrAttendanceLeavePanel";
 import { HrFormsHub } from "@/components/hr/HrFormsHub";
 import { HrApprovalsQueuePanel } from "@/components/hr/HrApprovalsQueuePanel";
 import { HrCelebrationsPanel } from "@/components/hr/HrCelebrationsPanel";
+import { BIRTHDAY_MONTHS, formatBirthdayMonthDay } from "@/lib/hr/birthday";
 import { DonutBreakdownChart } from "@/components/dashboard/DashboardCharts";
 import { HrPayrollCompliancePanel } from "@/components/hr/HrPayrollCompliancePanel";
 import { HrPerformanceRelationsPanel } from "@/components/hr/HrPerformanceRelationsPanel";
@@ -167,6 +168,9 @@ export default function HrDashboardPage() {
     annualLeaveBalance: "20",
   });
   const [savingEmpEdit, setSavingEmpEdit] = React.useState(false);
+  const [bulkOnboardingOpen, setBulkOnboardingOpen] = React.useState(false);
+  const [bulkOnlyIncomplete, setBulkOnlyIncomplete] = React.useState(true);
+  const [sendingBulkOnboarding, setSendingBulkOnboarding] = React.useState(false);
   const [reviewLeave, setReviewLeave] = React.useState<LeaveRequest | null>(null);
   const [reviewerDecision, setReviewerDecision] = React.useState<"APPROVED" | "REJECTED">("APPROVED");
   const [reviewerNotes, setReviewerNotes] = React.useState("");
@@ -191,7 +195,7 @@ export default function HrDashboardPage() {
     jobTitle: "",
     employmentType: "FULL_TIME",
     startDate: new Date().toISOString().split("T")[0],
-    location: "Lagos Executive Hub, Nigeria",
+    location: "Flat 6a, Block 28, Road 14, Lekki Peninsula Scheme II, Ajah, Lagos State",
     emergencyContact: "",
     notes: "",
   });
@@ -347,7 +351,7 @@ export default function HrDashboardPage() {
         jobTitle: "",
         employmentType: "FULL_TIME",
         startDate: new Date().toISOString().split("T")[0],
-        location: "Lagos Executive Hub, Nigeria",
+        location: "Flat 6a, Block 28, Road 14, Lekki Peninsula Scheme II, Ajah, Lagos State",
         emergencyContact: "",
         notes: "",
       });
@@ -487,8 +491,8 @@ export default function HrDashboardPage() {
         </div>
       </div>
 
-      {/* Navigation Tabs (Wrap-Safe Responsive) */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200/80 dark:border-white/10 pb-2">
+      {/* Navigation Tabs (6 Clean Executive HR Hubs) */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200/80 dark:border-white/10 pb-2.5">
         {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isManager || hrScope?.isFinance) && (
           <button
             type="button"
@@ -510,7 +514,7 @@ export default function HrDashboardPage() {
               type="button"
               onClick={() => setActiveTab("directory")}
               className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
-                activeTab === "directory"
+                activeTab === "directory" || activeTab === "documents" || activeTab === "celebrations"
                   ? "bg-[#ED2618] text-white shadow-sm"
                   : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
               }`}
@@ -521,30 +525,20 @@ export default function HrDashboardPage() {
 
             <button
               type="button"
-              onClick={() => setActiveTab("attendance")}
-              className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
-                activeTab === "attendance"
-                  ? "bg-[#ED2618] text-white shadow-sm"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
-              }`}
-            >
-              <Clock className="h-3.5 w-3.5" />
-              <span>Attendance</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("leave")}
+              onClick={() => setActiveTab("attendance_leave")}
               className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 relative ${
-                activeTab === "leave"
+                activeTab === "attendance_leave" ||
+                activeTab === "attendance" ||
+                activeTab === "leave" ||
+                activeTab === "forms"
                   ? "bg-[#ED2618] text-white shadow-sm"
                   : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
               }`}
             >
               <Calendar className="h-3.5 w-3.5" />
-              <span>Leave</span>
+              <span>Leave &amp; Attendance</span>
               {(overviewMetrics?.pendingLeaves ?? pendingLeavesCount) > 0 && (
-                <span className="rounded-full bg-[#ED2618] px-1.5 py-0.2 text-[10px] font-extrabold text-white">
+                <span className="rounded-full bg-white/20 px-1.5 py-0.2 text-[10px] font-extrabold">
                   {overviewMetrics?.pendingLeaves ?? pendingLeavesCount}
                 </span>
               )}
@@ -554,26 +548,13 @@ export default function HrDashboardPage() {
               type="button"
               onClick={() => setActiveTab("recruitment")}
               className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
-                activeTab === "recruitment"
+                activeTab === "recruitment" || activeTab === "performance_relations"
                   ? "bg-[#ED2618] text-white shadow-sm"
                   : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
               }`}
             >
               <Briefcase className="h-3.5 w-3.5" />
-              <span>Hiring</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("performance_relations")}
-              className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
-                activeTab === "performance_relations"
-                  ? "bg-[#ED2618] text-white shadow-sm"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
-              }`}
-            >
-              <Target className="h-3.5 w-3.5" />
-              <span>Reviews &amp; Relations</span>
+              <span>Hiring &amp; Reviews</span>
             </button>
           </>
         )}
@@ -589,85 +570,186 @@ export default function HrDashboardPage() {
             }`}
           >
             <Banknote className="h-3.5 w-3.5" />
-            <span>Payroll Worksheet</span>
+            <span>Payroll</span>
           </button>
         )}
 
-        {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isSuperAdmin) && (
+        {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isFinance || hrScope?.isSuperAdmin) && (
           <button
             type="button"
             onClick={() => setActiveTab("approvals")}
             className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
-              activeTab === "approvals"
+              activeTab === "approvals" || activeTab === "reports"
                 ? "bg-[#ED2618] text-white shadow-sm"
                 : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
             }`}
           >
             <Shield className="h-3.5 w-3.5" />
-            <span>{hrScope?.isHrAssistant ? "My Queued Requests" : "HR Approvals"}</span>
-          </button>
-        )}
-
-        {(hrScope?.isHr || hrScope?.isManagement) && (
-          <button
-            type="button"
-            onClick={() => setActiveTab("documents")}
-            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
-              activeTab === "documents"
-                ? "bg-[#ED2618] text-white shadow-sm"
-                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
-            }`}
-          >
-            <FileCheck className="h-3.5 w-3.5" />
-            <span>Documents</span>
-          </button>
-        )}
-
-        {(hrScope?.isHr || hrScope?.isManagement) && (
-          <button
-            type="button"
-            onClick={() => setActiveTab("forms")}
-            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
-              activeTab === "forms"
-                ? "bg-[#ED2618] text-white shadow-sm"
-                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
-            }`}
-          >
-            <FileText className="h-3.5 w-3.5" />
-            <span>HR Forms</span>
-          </button>
-        )}
-
-        {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isSuperAdmin) && (
-          <button
-            type="button"
-            onClick={() => setActiveTab("celebrations")}
-            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
-              activeTab === "celebrations"
-                ? "bg-[#ED2618] text-white shadow-sm"
-                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
-            }`}
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>Birthdays &amp; Milestones</span>
-          </button>
-        )}
-
-        {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isFinance) && (
-          <button
-            type="button"
-            onClick={() => setActiveTab("reports")}
-            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
-              activeTab === "reports"
-                ? "bg-[#ED2618] text-white shadow-sm"
-                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
-            }`}
-          >
-            <FileSpreadsheet className="h-3.5 w-3.5" />
-            <span>Reports</span>
+            <span>{hrScope?.isHrAssistant ? "My Queue & Reports" : "Approvals & Reports"}</span>
           </button>
         )}
       </div>
+
+      {/* Sub-navigation pills for grouped hubs */}
+      {(activeTab === "directory" || activeTab === "documents" || activeTab === "celebrations") && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab("directory")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+              activeTab === "directory"
+                ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                : "bg-slate-100 dark:bg-white/[0.05] text-slate-600 dark:text-slate-300"
+            }`}
+          >
+            Staff Directory
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("documents")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+              activeTab === "documents"
+                ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                : "bg-slate-100 dark:bg-white/[0.05] text-slate-600 dark:text-slate-300"
+            }`}
+          >
+            Vault Documents
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("celebrations")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+              activeTab === "celebrations"
+                ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                : "bg-slate-100 dark:bg-white/[0.05] text-slate-600 dark:text-slate-300"
+            }`}
+          >
+            Birthdays &amp; Milestones
+          </button>
+          {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isSuperAdmin) && (
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setBulkOnboardingOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#ED2618] text-white hover:bg-red-700 cursor-pointer"
+              >
+                <Mail className="w-3.5 h-3.5" />
+                Bulk Send Onboarding Links
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const res = await fetch("/api/hr/onboarding-link", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ action: "send_reminders" }),
+                    });
+                    const d = await res.json();
+                    if (!res.ok) {
+                      toastError("Reminder Error", d.error || "Could not send onboarding reminders.");
+                      return;
+                    }
+                    toastSuccess(
+                      "Onboarding Reminders Sent",
+                      d.remindedCount > 0
+                        ? `Emailed ${d.remindedCount} staff member(s) with incomplete onboarding.`
+                        : "All active onboarding staff have completed their required steps."
+                    );
+                  } catch {
+                    toastError("Reminder Error", "Network error while sending onboarding reminders.");
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#ED2618]/10 text-[#ED2618] hover:bg-[#ED2618]/20 cursor-pointer"
+              >
+                <Mail className="w-3.5 h-3.5" />
+                Send Onboarding Reminders
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {(activeTab === "attendance_leave" || activeTab === "attendance" || activeTab === "leave" || activeTab === "forms") && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab("attendance_leave")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+              activeTab === "attendance_leave" || activeTab === "attendance" || activeTab === "leave"
+                ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                : "bg-slate-100 dark:bg-white/[0.05] text-slate-600 dark:text-slate-300"
+            }`}
+          >
+            Leave Controller &amp; Attendance
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("forms")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+              activeTab === "forms"
+                ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                : "bg-slate-100 dark:bg-white/[0.05] text-slate-600 dark:text-slate-300"
+            }`}
+          >
+            Digital HR Forms (Leave / Guarantor / Training)
+          </button>
+        </div>
+      )}
+
+      {(activeTab === "recruitment" || activeTab === "performance_relations") && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab("recruitment")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+              activeTab === "recruitment"
+                ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                : "bg-slate-100 dark:bg-white/[0.05] text-slate-600 dark:text-slate-300"
+            }`}
+          >
+            Hiring &amp; Requisitions
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("performance_relations")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+              activeTab === "performance_relations"
+                ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                : "bg-slate-100 dark:bg-white/[0.05] text-slate-600 dark:text-slate-300"
+            }`}
+          >
+            Reviews, Training &amp; Relations
+          </button>
+        </div>
+      )}
+
+      {(activeTab === "approvals" || activeTab === "reports") && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab("approvals")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+              activeTab === "approvals"
+                ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                : "bg-slate-100 dark:bg-white/[0.05] text-slate-600 dark:text-slate-300"
+            }`}
+          >
+            {hrScope?.isHrAssistant ? "My Queued Requests" : "HR Approvals Queue"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("reports")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+              activeTab === "reports"
+                ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                : "bg-slate-100 dark:bg-white/[0.05] text-slate-600 dark:text-slate-300"
+            }`}
+          >
+            HR Reports &amp; Exports
+          </button>
+        </div>
+      )}
 
       {/* HR ASSISTANT GOVERNANCE NOTICE */}
       {hrScope?.isHrAssistant && (
@@ -1328,8 +1410,21 @@ export default function HrDashboardPage() {
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-50 dark:bg-red-500/10 text-[#ED2618]">
                       <FileText className="h-5 w-5" />
                     </div>
-                    <Badge variant="success" className="text-[10px]">
-                      Verified Vault
+                    <Badge
+                      variant={
+                        (doc as any).verificationStatus === "REJECTED_REUPLOAD"
+                          ? "danger"
+                          : (doc as any).verificationStatus === "PENDING_HR_REVIEW"
+                            ? "warning"
+                            : "success"
+                      }
+                      className="text-[10px]"
+                    >
+                      {(doc as any).verificationStatus === "REJECTED_REUPLOAD"
+                        ? "Re-upload Required"
+                        : (doc as any).verificationStatus === "PENDING_HR_REVIEW"
+                          ? "Pending HR Scan"
+                          : "Verified Vault"}
                     </Badge>
                   </div>
 
@@ -1343,21 +1438,67 @@ export default function HrDashboardPage() {
                     <p className="text-[11px] text-slate-400 mt-1">
                       Category: {doc.category.replace("_", " ")} • Added {formatDate(doc.createdAt)}
                     </p>
+                    {(doc as any).sha256Hash && (
+                      <p className="text-[10px] font-mono text-slate-400 truncate mt-0.5" title={(doc as any).sha256Hash}>
+                        SHA256: {(doc as any).sha256Hash.slice(0, 16)}...
+                      </p>
+                    )}
                   </div>
 
-                  <div className="pt-2 border-t border-slate-100 dark:border-white/10 flex items-center justify-between">
-                    <span className="text-[11px] text-slate-400 font-mono">
-                      {emp.employeeNumber}
-                    </span>
+                  <div className="pt-2 border-t border-slate-100 dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
                     <a
-                      href={doc.fileUrl}
+                      href={doc.fileUrl?.startsWith("vault://") ? `/api/hr/documents/${doc.id}/download` : doc.fileUrl}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-1 text-xs font-bold text-[#ED2618] hover:underline"
                     >
                       <Download className="h-3.5 w-3.5" />
-                      <span>Access Document</span>
+                      <span>Inspect File</span>
                     </a>
+                    {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isSuperAdmin) && (
+                      <div className="flex items-center gap-1.5">
+                        {(doc as any).verificationStatus !== "VERIFIED" && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const res = await fetch("/api/hr/documents", {
+                                method: "PATCH",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ id: doc.id, verificationStatus: "VERIFIED" }),
+                              });
+                              if (res.ok) {
+                                toastSuccess("Document Verified", `${doc.title} locked to vault.`);
+                                fetchData();
+                              }
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold hover:bg-emerald-700 cursor-pointer"
+                          >
+                            Verify
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await fetch("/api/hr/documents", {
+                              method: "PATCH",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({
+                                id: doc.id,
+                                verificationStatus: "REJECTED_REUPLOAD",
+                                scanNotes: "Document unreadable or incomplete. Please upload a clearer scan.",
+                              }),
+                            });
+                            if (res.ok) {
+                              toastSuccess("Re-upload Requested", `Notified ${emp.fullName} to re-upload.`);
+                              fetchData();
+                            }
+                          }}
+                          className="px-2.5 py-1 rounded-lg border border-red-200 text-red-600 text-[11px] font-bold hover:bg-red-50 cursor-pointer"
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               ))
@@ -1649,22 +1790,45 @@ export default function HrDashboardPage() {
             </div>
 
             <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-white/10">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 className="font-bold text-slate-900 dark:text-white">
                   Internal Vault Documents ({selectedEmployee.documents?.length || 0})
                 </h4>
                 {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isSuperAdmin) && (
-                  <button
-                    type="button"
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await fetch("/api/hr/onboarding-link", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ employeeId: selectedEmployee.id }),
+                        });
+                        const d = await res.json();
+                        if (!res.ok) {
+                          toastError("Link Error", d.error || "Could not generate onboarding link.");
+                          return;
+                        }
+                        toastSuccess(
+                          "Onboarding Vault Link Emailed",
+                          d.emailSent
+                            ? `Dispatched encrypted vault link to ${selectedEmployee.workEmail} (check Mailpit in dev). IT has been notified.`
+                            : "Vault link generated, but SMTP delivery failed."
+                        );
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#ED2618] text-white px-3 py-1.5 text-xs font-bold hover:bg-red-700 cursor-pointer"
+                    >
+                      <Mail className="w-3.5 h-3.5" /> Send Onboarding Vault Link
+                    </button>
+                    <button
+                      type="button"
                     onClick={() => {
                       const empAny = selectedEmployee as any;
                       setEditEmpForm({
                         fullName: selectedEmployee.fullName || "",
                         department: selectedEmployee.department || "Operations",
                         jobTitle: selectedEmployee.jobTitle || "",
-                        dateOfBirth: empAny.dateOfBirth
-                          ? new Date(empAny.dateOfBirth).toISOString().slice(0, 10)
-                          : "",
+                        dateOfBirth: formatBirthdayMonthDay(empAny.dateOfBirth),
                         startDate: selectedEmployee.startDate
                           ? new Date(selectedEmployee.startDate).toISOString().slice(0, 10)
                           : "",
@@ -1686,6 +1850,7 @@ export default function HrDashboardPage() {
                   >
                     <Edit3 className="w-3.5 h-3.5" /> Edit Profile, Birthday &amp; Salary
                   </button>
+                  </div>
                 )}
               </div>
               <div className="space-y-2">
@@ -1836,15 +2001,43 @@ export default function HrDashboardPage() {
                 <option value="CONTRACT">Contract Staff (WHT)</option>
               </select>
             </label>
-            <label className="block space-y-1">
-              <span className="font-bold">Date of Birth (Auto Birthday Email)</span>
-              <input
-                type="date"
-                value={editEmpForm.dateOfBirth}
-                onChange={(e) => setEditEmpForm((p) => ({ ...p, dateOfBirth: e.target.value }))}
-                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
-              />
-            </label>
+            <div className="block space-y-1">
+              <span className="font-bold">Birthday (Month &amp; Day Only)</span>
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={editEmpForm.dateOfBirth ? editEmpForm.dateOfBirth.split("-")[0] || "" : ""}
+                  onChange={(e) => {
+                    const m = e.target.value;
+                    const d = editEmpForm.dateOfBirth.split("-")[1] || "01";
+                    setEditEmpForm((p) => ({ ...p, dateOfBirth: m ? `${m}-${d}` : "" }));
+                  }}
+                  className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-2.5 py-2"
+                >
+                  <option value="">Month</option>
+                  {BIRTHDAY_MONTHS.map((m) => (
+                    <option key={m.value} value={m.value}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={editEmpForm.dateOfBirth ? editEmpForm.dateOfBirth.split("-")[1] || "" : ""}
+                  onChange={(e) => {
+                    const d = e.target.value;
+                    const m = editEmpForm.dateOfBirth.split("-")[0] || "01";
+                    setEditEmpForm((p) => ({ ...p, dateOfBirth: d ? `${m}-${d}` : "" }));
+                  }}
+                  className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-2.5 py-2"
+                >
+                  <option value="">Day</option>
+                  {Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, "0")).map((d) => (
+                    <option key={d} value={d}>
+                      {Number(d)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
             <label className="block space-y-1">
               <span className="font-bold">Start Date (Work Anniversary)</span>
               <input
@@ -2114,6 +2307,103 @@ export default function HrDashboardPage() {
               </div>
             </div>
           )}
+        </div>
+      </Modal>
+
+      {/* Bulk Send Onboarding Vault Links Modal */}
+      <Modal
+        isOpen={bulkOnboardingOpen}
+        onClose={() => !sendingBulkOnboarding && setBulkOnboardingOpen(false)}
+        title="Bulk Send 5-Day Onboarding Vault Links"
+        description="Issue encrypted, OTP-protected onboarding vault links to existing or new staff in one batch so they can submit their credentials, Biodata, Bank/PFA/TIN, and celebration dates."
+        maxWidth="md"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={sendingBulkOnboarding}
+              onClick={() => setBulkOnboardingOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              isLoading={sendingBulkOnboarding}
+              onClick={async () => {
+                setSendingBulkOnboarding(true);
+                try {
+                  const res = await fetch("/api/hr/onboarding-link", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      action: "send_bulk",
+                      onlyMissingDocs: bulkOnlyIncomplete,
+                    }),
+                  });
+                  const d = await res.json();
+                  if (!res.ok) {
+                    toastError("Bulk Dispatch Failed", d.error || "Could not send onboarding links.");
+                    return;
+                  }
+                  toastSuccess(
+                    "Bulk Onboarding Links Sent",
+                    `Dispatched ${d.sentCount} email(s) (${d.skippedCount} skipped, ${d.failedCount} failed). IT Security has been notified.`
+                  );
+                  setBulkOnboardingOpen(false);
+                } catch {
+                  toastError("Bulk Dispatch Failed", "Network error while sending onboarding links.");
+                } finally {
+                  setSendingBulkOnboarding(false);
+                }
+              }}
+            >
+              Dispatch Links Now
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3 text-xs text-slate-600 dark:text-slate-300">
+          <p>
+            Every recipient receives a Dexta-branded email with their unique <strong>5-day</strong> onboarding link protected by one-time email OTP and AES-256-GCM vault encryption.
+          </p>
+          <div className="space-y-2 pt-1">
+            <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 dark:border-white/10 p-3 cursor-pointer">
+              <input
+                type="radio"
+                name="bulkOnboardingTarget"
+                checked={bulkOnlyIncomplete}
+                onChange={() => setBulkOnlyIncomplete(true)}
+                className="mt-0.5"
+              />
+              <div>
+                <p className="font-bold text-slate-900 dark:text-white">
+                  Staff Missing Documents or Incomplete Onboarding (Recommended)
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  Skips staff who already accepted the NDPA policy, saved bank details, and uploaded 4+ documents.
+                </p>
+              </div>
+            </label>
+            <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 dark:border-white/10 p-3 cursor-pointer">
+              <input
+                type="radio"
+                name="bulkOnboardingTarget"
+                checked={!bulkOnlyIncomplete}
+                onChange={() => setBulkOnlyIncomplete(false)}
+                className="mt-0.5"
+              />
+              <div>
+                <p className="font-bold text-slate-900 dark:text-white">
+                  All Active Staff ({employees.length})
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  Issues or refreshes a 5-day onboarding vault link for every active employee to update records.
+                </p>
+              </div>
+            </label>
+          </div>
         </div>
       </Modal>
 

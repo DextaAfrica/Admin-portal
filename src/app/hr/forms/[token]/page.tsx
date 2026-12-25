@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
+import { DextaLogo } from "@/components/ui/DextaLogo";
 import { CheckCircle2, FileText, Loader2, Printer, Send } from "lucide-react";
 
 interface FormRecord {
@@ -127,6 +128,7 @@ export default function ShareableHrFormPage() {
         {/* Top Banner */}
         <div className="bg-zinc-900 text-white px-6 py-6 sm:px-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b-4 border-red-600">
           <div>
+            <DextaLogo forceLightText className="h-8 w-auto mb-3" />
             <p className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-red-400">
               DEXTA AFRICA LIMITED • {meta.code}
             </p>

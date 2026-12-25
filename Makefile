@@ -73,7 +73,7 @@ dev-up:
 	@echo "🔥 Dexta Africa Dev Container Running (Live Hot-Reloading):"
 	@echo "   - Next.js Dev UI:     http://localhost:3000"
 	@echo "   - Health Check:       http://localhost:3000/api/health"
-	@echo "   - Mailpit Email UI:   http://localhost:8025"
+	@echo "   - Mailpit Email UI:   http://localhost:8125"
 	@echo ""
 
 dev-down:
@@ -93,7 +93,7 @@ up:
 	@echo "🚀 Dexta Africa Local Stack Ready:"
 	@echo "   - Portal Application: http://localhost:3000"
 	@echo "   - Health Check:       http://localhost:3000/api/health"
-	@echo "   - Mailpit Email UI:   http://localhost:8025"
+	@echo "   - Mailpit Email UI:   http://localhost:8125"
 	@echo ""
 
 down:

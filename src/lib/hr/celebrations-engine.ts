@@ -1,6 +1,17 @@
 import { prisma } from "@/lib/prisma";
 import { sendEmail } from "@/lib/email/dispatcher";
 import { ensureHrSchema } from "@/lib/hr/schema";
+import {
+  renderDextaEmailFooter,
+  renderDextaEmailHeader,
+  resolveEmailAssetOrigin,
+} from "@/lib/hr/email-brand";
+
+export type HrCelebrationType =
+  | "BIRTHDAY"
+  | "WORK_ANNIVERSARY"
+  | "WEDDING_ANNIVERSARY"
+  | "APPRECIATION";
 
 export function buildBirthdayEmailHtml(params: {
   fullName: string;
@@ -8,16 +19,18 @@ export function buildBirthdayEmailHtml(params: {
   department: string;
   customMessage?: string;
 }): string {
+  const origin = resolveEmailAssetOrigin();
   const greeting =
     params.customMessage?.trim() ||
     `Wishing you a joyful birthday filled with good health, fulfillment, and continued success. Thank you for the energy and excellence you bring to ${params.department} as ${params.jobTitle}.`;
 
   return `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e4e4e7; border-radius: 16px; overflow: hidden; color: #18181b;">
-      <div style="background: linear-gradient(135deg, #18181b 0%, #27272a 100%); color: #ffffff; padding: 28px 26px; border-bottom: 4px solid #ed2618; text-align: center;">
-        <p style="margin: 0; font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: #f87171; font-weight: 800;">DEXTA AFRICA LIMITED</p>
-        <h1 style="margin: 10px 0 0; font-size: 26px; font-weight: 800;">Happy Birthday, ${params.fullName}!</h1>
-      </div>
+      ${renderDextaEmailHeader({
+        origin,
+        eyebrow: "DEXTA AFRICA LIMITED • BIRTHDAY CELEBRATION",
+        title: `Happy Birthday, ${params.fullName}!`,
+      })}
       <div style="padding: 28px 26px; line-height: 1.7; font-size: 14px; color: #3f3f46;">
         <p style="margin: 0 0 14px;">Dear <strong>${params.fullName}</strong>,</p>
         <p style="margin: 0 0 18px;">${greeting}</p>
@@ -25,6 +38,7 @@ export function buildBirthdayEmailHtml(params: {
           From all of us at Dexta Africa Limited — Have a wonderful celebration!
         </div>
       </div>
+      ${renderDextaEmailFooter()}
     </div>
   `;
 }
@@ -36,6 +50,7 @@ export function buildWorkAnniversaryEmailHtml(params: {
   yearsCount: number;
   customMessage?: string;
 }): string {
+  const origin = resolveEmailAssetOrigin();
   const yearLabel = params.yearsCount === 1 ? "1 Year" : `${params.yearsCount} Years`;
   const message =
     params.customMessage?.trim() ||
@@ -43,10 +58,11 @@ export function buildWorkAnniversaryEmailHtml(params: {
 
   return `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e4e4e7; border-radius: 16px; overflow: hidden; color: #18181b;">
-      <div style="background: linear-gradient(135deg, #18181b 0%, #27272a 100%); color: #ffffff; padding: 28px 26px; border-bottom: 4px solid #ed2618; text-align: center;">
-        <p style="margin: 0; font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: #f87171; font-weight: 800;">DEXTA AFRICA LIMITED • MILESTONE</p>
-        <h1 style="margin: 10px 0 0; font-size: 24px; font-weight: 800;">Happy ${yearLabel} Work Anniversary!</h1>
-      </div>
+      ${renderDextaEmailHeader({
+        origin,
+        eyebrow: "DEXTA AFRICA LIMITED • WORK ANNIVERSARY",
+        title: `Happy ${yearLabel} Work Anniversary!`,
+      })}
       <div style="padding: 28px 26px; line-height: 1.7; font-size: 14px; color: #3f3f46;">
         <p style="margin: 0 0 14px;">Dear <strong>${params.fullName}</strong>,</p>
         <p style="margin: 0 0 18px;">${message}</p>
@@ -54,6 +70,74 @@ export function buildWorkAnniversaryEmailHtml(params: {
           Thank you for ${yearLabel} of excellence at Dexta Africa Limited!
         </div>
       </div>
+      ${renderDextaEmailFooter()}
+    </div>
+  `;
+}
+
+export function buildWeddingAnniversaryEmailHtml(params: {
+  fullName: string;
+  yearsCount: number;
+  customMessage?: string;
+}): string {
+  const origin = resolveEmailAssetOrigin();
+  const yearLabel =
+    params.yearsCount >= 1
+      ? params.yearsCount === 1
+        ? "1st Wedding Anniversary"
+        : `${params.yearsCount}th Wedding Anniversary`
+      : "Wedding Anniversary";
+  const message =
+    params.customMessage?.trim() ||
+    `Warmest congratulations to you and your spouse on your ${yearLabel}! At Dexta Africa Limited, we celebrate not only your professional excellence but also the joy, love, and harmony in your home.`;
+
+  return `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e4e4e7; border-radius: 16px; overflow: hidden; color: #18181b;">
+      ${renderDextaEmailHeader({
+        origin,
+        eyebrow: "DEXTA AFRICA LIMITED • FAMILY MILESTONE",
+        title: `Happy ${yearLabel}, ${params.fullName}!`,
+      })}
+      <div style="padding: 28px 26px; line-height: 1.7; font-size: 14px; color: #3f3f46;">
+        <p style="margin: 0 0 14px;">Dear <strong>${params.fullName}</strong>,</p>
+        <p style="margin: 0 0 18px;">${message}</p>
+        <div style="background: #fdf2f8; border: 1px solid #fbcfe8; border-radius: 12px; padding: 14px 18px; text-align: center; color: #9d174d; font-weight: 700; font-size: 13px;">
+          Wishing you many more blissful years together — Dexta Africa Family
+        </div>
+      </div>
+      ${renderDextaEmailFooter()}
+    </div>
+  `;
+}
+
+export function buildAppreciationEmailHtml(params: {
+  fullName: string;
+  jobTitle: string;
+  department: string;
+  customTitle?: string;
+  customMessage?: string;
+}): string {
+  const origin = resolveEmailAssetOrigin();
+  const title = params.customTitle?.trim() || `Thank You for Making a Difference, ${params.fullName}!`;
+  const message =
+    params.customMessage?.trim() ||
+    `We want to take a moment to recognize and appreciate your outstanding contributions as ${params.jobTitle} in ${params.department}. Your commitment, professionalism, and teamwork help Dexta Africa Limited thrive every day.`;
+
+  return `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e4e4e7; border-radius: 16px; overflow: hidden; color: #18181b;">
+      ${renderDextaEmailHeader({
+        origin,
+        eyebrow: "DEXTA AFRICA LIMITED • EMPLOYEE APPRECIATION",
+        title,
+      })}
+      <div style="padding: 28px 26px; line-height: 1.7; font-size: 14px; color: #3f3f46;">
+        <p style="margin: 0 0 14px;">Dear <strong>${params.fullName}</strong>,</p>
+        <p style="margin: 0 0 18px;">${message}</p>
+        <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 12px; padding: 14px 18px; text-align: center; color: #1e40af; font-weight: 700; font-size: 13px;">
+          With gratitude from Leadership &amp; People Operations — Dexta Africa Limited
+        </div>
+      </div>
+      ${renderDextaEmailFooter()}
     </div>
   `;
 }
@@ -67,8 +151,9 @@ export async function sendHrCelebrationEmail(params: {
     jobTitle: string;
     department: string;
   };
-  type: "BIRTHDAY" | "WORK_ANNIVERSARY";
+  type: HrCelebrationType;
   yearsCount?: number;
+  customTitle?: string;
   customMessage?: string;
   force?: boolean;
 }): Promise<{ success: boolean; skipped?: boolean; error?: string }> {
@@ -85,26 +170,45 @@ export async function sendHrCelebrationEmail(params: {
   }
 
   const yearsCount = params.yearsCount || 1;
-  const subject =
-    params.type === "BIRTHDAY"
-      ? `Happy Birthday, ${params.employee.fullName}! — Dexta Africa Limited`
-      : `Happy ${yearsCount === 1 ? "1 Year" : `${yearsCount} Years`} Work Anniversary, ${params.employee.fullName}!`;
+  let subject = "";
+  let html = "";
 
-  const html =
-    params.type === "BIRTHDAY"
-      ? buildBirthdayEmailHtml({
-          fullName: params.employee.fullName,
-          jobTitle: params.employee.jobTitle,
-          department: params.employee.department,
-          customMessage: params.customMessage,
-        })
-      : buildWorkAnniversaryEmailHtml({
-          fullName: params.employee.fullName,
-          jobTitle: params.employee.jobTitle,
-          department: params.employee.department,
-          yearsCount,
-          customMessage: params.customMessage,
-        });
+  if (params.type === "BIRTHDAY") {
+    subject = `Happy Birthday, ${params.employee.fullName}! — Dexta Africa Limited`;
+    html = buildBirthdayEmailHtml({
+      fullName: params.employee.fullName,
+      jobTitle: params.employee.jobTitle,
+      department: params.employee.department,
+      customMessage: params.customMessage,
+    });
+  } else if (params.type === "WORK_ANNIVERSARY") {
+    subject = `Happy ${yearsCount === 1 ? "1 Year" : `${yearsCount} Years`} Work Anniversary, ${params.employee.fullName}!`;
+    html = buildWorkAnniversaryEmailHtml({
+      fullName: params.employee.fullName,
+      jobTitle: params.employee.jobTitle,
+      department: params.employee.department,
+      yearsCount,
+      customMessage: params.customMessage,
+    });
+  } else if (params.type === "WEDDING_ANNIVERSARY") {
+    subject = `Happy Wedding Anniversary, ${params.employee.fullName}! — Dexta Africa Limited`;
+    html = buildWeddingAnniversaryEmailHtml({
+      fullName: params.employee.fullName,
+      yearsCount,
+      customMessage: params.customMessage,
+    });
+  } else {
+    subject =
+      params.customTitle?.trim() ||
+      `Thank You & Appreciation, ${params.employee.fullName} — Dexta Africa Limited`;
+    html = buildAppreciationEmailHtml({
+      fullName: params.employee.fullName,
+      jobTitle: params.employee.jobTitle,
+      department: params.employee.department,
+      customTitle: params.customTitle,
+      customMessage: params.customMessage,
+    });
+  }
 
   const res = await sendEmail({ to, subject, html, includeBulkHeaders: false });
 
@@ -122,7 +226,10 @@ export async function sendHrCelebrationEmail(params: {
       email: to,
       type: params.type,
       year,
-      yearsCount: params.type === "WORK_ANNIVERSARY" ? yearsCount : 0,
+      yearsCount:
+        params.type === "WORK_ANNIVERSARY" || params.type === "WEDDING_ANNIVERSARY"
+          ? yearsCount
+          : 0,
       status: res.success ? "SENT" : "FAILED",
       error: res.error || null,
     },
@@ -166,6 +273,18 @@ export async function processDailyHrCelebrations(): Promise<{
         const r = await sendHrCelebrationEmail({
           employee: emp,
           type: "WORK_ANNIVERSARY",
+          yearsCount: years,
+        });
+        if (r.success && !r.skipped) sentCount += 1;
+      }
+    }
+    if (emp.weddingAnniversary) {
+      const wa = new Date(emp.weddingAnniversary);
+      const years = currentYear - wa.getUTCFullYear();
+      if (years >= 1 && wa.getUTCMonth() === todayMonth && wa.getUTCDate() === todayDate) {
+        const r = await sendHrCelebrationEmail({
+          employee: emp,
+          type: "WEDDING_ANNIVERSARY",
           yearsCount: years,
         });
         if (r.success && !r.skipped) sentCount += 1;

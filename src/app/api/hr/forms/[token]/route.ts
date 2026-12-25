@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { ensureHrSchema } from "@/lib/hr/schema";
+import { decryptVaultText, encryptVaultText } from "@/lib/hr/vault-crypto";
 
 export const dynamic = "force-dynamic";
 
@@ -27,8 +28,8 @@ export async function GET(
         employeeName: submission.employeeName,
         employeeEmail: submission.employeeEmail,
         status: submission.status,
-        payload: JSON.parse(submission.payloadJson || "{}"),
-        attachments: JSON.parse(submission.attachmentsJson || "[]"),
+        payload: JSON.parse(decryptVaultText(submission.payloadJson, "{}")),
+        attachments: JSON.parse(decryptVaultText(submission.attachmentsJson, "[]")),
         updatedAt: submission.updatedAt,
       },
     });
@@ -95,8 +96,8 @@ export async function POST(
         employeeName,
         employeeEmail,
         status: "SUBMITTED",
-        payloadJson,
-        attachmentsJson,
+        payloadJson: encryptVaultText(payloadJson),
+        attachmentsJson: encryptVaultText(attachmentsJson),
       },
     });
 
