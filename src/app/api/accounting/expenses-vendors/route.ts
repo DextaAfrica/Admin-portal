@@ -172,25 +172,29 @@ export async function POST(req: NextRequest) {
       const totalAmount = Math.round((subtotal + vatAmount - whtDeducted) * 100) / 100;
       const billNumber = `BILL-${new Date().getFullYear()}-${Math.floor(10000 + Math.random() * 90000)}`;
 
-      const glExpId = await getAccountIdByCode("5000");
-      const glApId = await getAccountIdByCode("2000");
-      const glWhtId = await getAccountIdByCode("2110");
+      let journalId: string | null = null;
+      if (canApprove) {
+        const glExpId = await getAccountIdByCode("5000");
+        const glApId = await getAccountIdByCode("2000");
+        const glWhtId = await getAccountIdByCode("2110");
 
-      const lines = [
-        { accountId: glExpId, description: `${billNumber}: ${description}`, debit: subtotal + vatAmount, credit: 0 },
-        { accountId: glApId, description: `Payable to ${vendor.name}`, debit: 0, credit: totalAmount },
-      ];
-      if (whtDeducted > 0) {
-        lines.push({ accountId: glWhtId, description: `WHT (${vendor.whtRate}%) on ${billNumber}`, debit: 0, credit: whtDeducted });
+        const lines = [
+          { accountId: glExpId, description: `${billNumber}: ${description}`, debit: subtotal + vatAmount, credit: 0 },
+          { accountId: glApId, description: `Payable to ${vendor.name}`, debit: 0, credit: totalAmount },
+        ];
+        if (whtDeducted > 0) {
+          lines.push({ accountId: glWhtId, description: `WHT (${vendor.whtRate}%) on ${billNumber}`, debit: 0, credit: whtDeducted });
+        }
+
+        const journal = await postBalancedJournalEntry({
+          memo: `Vendor Bill ${billNumber} — ${vendor.name}`,
+          reference: billNumber,
+          sourceType: "VENDOR_BILL",
+          createdBy: user.fullName,
+          lines,
+        });
+        journalId = journal.id;
       }
-
-      const journal = await postBalancedJournalEntry({
-        memo: `Vendor Bill ${billNumber} — ${vendor.name}`,
-        reference: billNumber,
-        sourceType: "VENDOR_BILL",
-        createdBy: user.fullName,
-        lines,
-      });
 
       const bill = await prisma.vendorBill.create({
         data: {
@@ -204,8 +208,8 @@ export async function POST(req: NextRequest) {
           totalAmount,
           amountPaid: 0,
           balanceDue: totalAmount,
-          status: "APPROVED",
-          journalEntryId: journal.id,
+          status: canApprove ? "APPROVED" : "DRAFT",
+          journalEntryId: journalId,
         },
       });
 

@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getCurrentSession } from "@/lib/auth/session";
 import { s3Client, activeBucketName, storageProvider } from "@/lib/storage/s3";
+import {
+  decryptStoragePayload,
+  isEncryptedStoragePayload,
+} from "@/lib/storage/vault-encryption";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import fs from "fs";
 import path from "path";
@@ -53,17 +58,27 @@ export async function GET(req: NextRequest) {
         const response = await s3Client.send(command);
         if (response.Body) {
           const byteArray = await response.Body.transformToByteArray();
-          const buffer = Buffer.from(byteArray);
-          const mimeType = response.ContentType || defaultMime;
+          const rawBuf = Buffer.from(byteArray);
+          const isEncrypted = isEncryptedStoragePayload(rawBuf);
+          if (isEncrypted) {
+            const { user } = await getCurrentSession();
+            if (!user) {
+              return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+            }
+          }
+          const buffer = isEncrypted ? decryptStoragePayload(rawBuf) : rawBuf;
+          const mimeType = isEncrypted ? defaultMime : response.ContentType || defaultMime;
 
-          return new NextResponse(buffer, {
+          return new NextResponse(new Uint8Array(buffer), {
             status: 200,
             headers: {
               "Content-Type": mimeType,
               "Content-Length": String(buffer.length),
-              "Cache-Control": "public, max-age=31536000, immutable",
+              "Cache-Control": isEncrypted
+                ? "private, no-store, no-cache, must-revalidate"
+                : "public, max-age=31536000, immutable",
               "X-Content-Type-Options": "nosniff",
-              "Access-Control-Allow-Origin": "*",
+              "Access-Control-Allow-Origin": isEncrypted ? "null" : "*",
               ...sandboxHeader,
             },
           });
@@ -81,13 +96,23 @@ export async function GET(req: NextRequest) {
     for (const rootDir of candidateDirs) {
       const resolvedPath = path.resolve(rootDir, cleanKey);
       if (resolvedPath.startsWith(rootDir + path.sep) && fs.existsSync(resolvedPath)) {
-        const fileBuffer = fs.readFileSync(resolvedPath);
-        return new NextResponse(fileBuffer, {
+        const rawBuf = fs.readFileSync(resolvedPath);
+        const isEncrypted = isEncryptedStoragePayload(rawBuf);
+        if (isEncrypted) {
+          const { user } = await getCurrentSession();
+          if (!user) {
+            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+          }
+        }
+        const fileBuffer = isEncrypted ? decryptStoragePayload(rawBuf) : rawBuf;
+        return new NextResponse(new Uint8Array(fileBuffer), {
           status: 200,
           headers: {
             "Content-Type": defaultMime,
             "Content-Length": String(fileBuffer.length),
-            "Cache-Control": "public, max-age=31536000, immutable",
+            "Cache-Control": isEncrypted
+              ? "private, no-store, no-cache, must-revalidate"
+              : "public, max-age=31536000, immutable",
             "X-Content-Type-Options": "nosniff",
             "Access-Control-Allow-Origin": "*",
             ...sandboxHeader,

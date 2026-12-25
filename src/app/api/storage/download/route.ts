@@ -3,6 +3,10 @@ import { getCurrentSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { logAuditEvent } from "@/lib/auth/audit";
 import { s3Client, activeBucketName, storageProvider, getPresignedDownloadUrl } from "@/lib/storage/s3";
+import {
+  decryptStoragePayload,
+  isEncryptedStoragePayload,
+} from "@/lib/storage/vault-encryption";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import fs from "fs";
 import path from "path";
@@ -44,45 +48,75 @@ export async function GET(req: NextRequest) {
       metadata: { key: asset.key, fileName: asset.fileName, fileSize: asset.fileSize },
     });
 
-    // 1. Cloudflare R2 / AWS S3 Cloud Storage
+    // 1. Cloudflare R2 / AWS S3 Cloud Storage (fetch & decrypt if encrypted)
     if (s3Client && storageProvider !== "local") {
       try {
-        const presignedUrl = await getPresignedDownloadUrl({
-          key: asset.key,
-          expiresInSeconds: 300,
+        const command = new GetObjectCommand({
+          Bucket: activeBucketName,
+          Key: asset.key,
         });
+        const response = await s3Client.send(command);
+        if (response.Body) {
+          const byteArray = await response.Body.transformToByteArray();
+          const rawBuf = Buffer.from(byteArray);
+          const isEncrypted = isEncryptedStoragePayload(rawBuf);
+          const finalBuf = isEncrypted ? decryptStoragePayload(rawBuf) : rawBuf;
 
-        // If redirect requested, send 302 directly to the signed URL
-        const redirectParam = searchParams.get("redirect");
-        if (redirectParam !== "false") {
-          return NextResponse.redirect(presignedUrl);
+          if (!isEncrypted && searchParams.get("redirect") === "false") {
+            const presignedUrl = await getPresignedDownloadUrl({
+              key: asset.key,
+              expiresInSeconds: 300,
+            });
+            return NextResponse.json({
+              success: true,
+              downloadUrl: presignedUrl,
+              fileName: asset.fileName,
+              fileSize: asset.fileSize,
+              mimeType: asset.mimeType,
+            });
+          }
+
+          return new NextResponse(new Uint8Array(finalBuf), {
+            headers: {
+              "Content-Disposition": `attachment; filename="${encodeURIComponent(asset.fileName)}"`,
+              "Content-Type": asset.mimeType || "application/octet-stream",
+              "Content-Length": String(finalBuf.length),
+              "X-Content-Type-Options": "nosniff",
+              "Cache-Control": isEncrypted ? "private, no-store, no-cache, must-revalidate" : "private, max-age=300",
+            },
+          });
         }
-
-        return NextResponse.json({
-          success: true,
-          downloadUrl: presignedUrl,
-          fileName: asset.fileName,
-          fileSize: asset.fileSize,
-          mimeType: asset.mimeType,
-        });
       } catch (s3Err) {
-        console.error("Presigned download generation error:", s3Err);
+        console.error("S3 download/decryption error:", s3Err);
       }
     }
 
-    // 2. Server Disk Storage Streaming Fallback
+    // 2. Server Disk Storage Streaming Fallback (decrypt if encrypted, with path-traversal containment)
     const cleanKey = asset.key.replace(/^\/+/, "");
-    const localFilePath = path.join(process.cwd(), "public", "uploads", cleanKey);
+    const candidateRoots = [
+      path.resolve(process.cwd(), "public", "uploads"),
+      path.resolve(process.cwd(), "data", "uploads"),
+    ];
 
-    if (fs.existsSync(localFilePath)) {
-      const fileBuffer = fs.readFileSync(localFilePath);
-      return new NextResponse(fileBuffer, {
-        headers: {
-          "Content-Disposition": `attachment; filename="${encodeURIComponent(asset.fileName)}"`,
-          "Content-Type": asset.mimeType || "application/octet-stream",
-          "Content-Length": String(fileBuffer.length),
-        },
-      });
+    for (const rootDir of candidateRoots) {
+      const localFilePath = path.resolve(rootDir, cleanKey);
+      if (!localFilePath.startsWith(rootDir + path.sep)) {
+        continue;
+      }
+      if (fs.existsSync(localFilePath)) {
+        const rawBuf = fs.readFileSync(localFilePath);
+        const isEncrypted = isEncryptedStoragePayload(rawBuf);
+        const fileBuffer = isEncrypted ? decryptStoragePayload(rawBuf) : rawBuf;
+        return new NextResponse(new Uint8Array(fileBuffer), {
+          headers: {
+            "Content-Disposition": `attachment; filename="${encodeURIComponent(asset.fileName)}"`,
+            "Content-Type": asset.mimeType || "application/octet-stream",
+            "Content-Length": String(fileBuffer.length),
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": isEncrypted ? "private, no-store, no-cache, must-revalidate" : "private, max-age=300",
+          },
+        });
+      }
     }
 
     // 3. Fallback: If asset URL is a public CDN link
@@ -94,7 +128,7 @@ export async function GET(req: NextRequest) {
   } catch (err: unknown) {
     console.error("Download error:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to download asset" },
+      { error: "Failed to download asset" },
       { status: 500 }
     );
   }

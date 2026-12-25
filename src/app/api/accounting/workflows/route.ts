@@ -134,6 +134,25 @@ export async function POST(req: NextRequest) {
     if (action === "ops_manager_forward_to_finance") {
       const { user } = await getCurrentSession();
       if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      const role = String(user.role || "").toUpperCase();
+      const blueprint = String((user as any).roleBlueprint || "").toUpperCase();
+      const seniority = String((user as any).seniorityLevel || "").toUpperCase();
+      const dept = String(user.department || "").toUpperCase();
+      const canOpsClear =
+        role === "SUPER_ADMIN" ||
+        role === "ADMIN" ||
+        dept === "EXECUTIVE" ||
+        seniority === "EXECUTIVE" ||
+        blueprint === "OPS_MANAGER" ||
+        (dept === "OPERATIONS" && seniority === "SENIOR");
+
+      if (!canOpsClear) {
+        return NextResponse.json(
+          { error: "Forbidden: Only the Operations Manager or Executive can clear Operations requests to Finance." },
+          { status: 403 }
+        );
+      }
+
       const id = String(body.id || "");
       const approval = await prisma.interDeptApproval.findUnique({ where: { id } });
       if (!approval) return NextResponse.json({ error: "Request not found." }, { status: 404 });
