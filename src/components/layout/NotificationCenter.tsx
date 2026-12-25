@@ -33,9 +33,63 @@ export function NotificationCenter() {
   const [notifications, setNotifications] = React.useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = React.useState(0);
   const [isLoading, setIsLoading] = React.useState(false);
-  const [activeFilter, setActiveFilter] = React.useState<"ALL" | "APPROVALS" | "EMAILS" | "FINANCE">("ALL");
+  const [activeFilter, setActiveFilter] = React.useState<
+    "ALL" | "APPROVALS" | "MESSAGES" | "EMAILS" | "FINANCE"
+  >("ALL");
   const [processingId, setProcessingId] = React.useState<string | null>(null);
+  const [pushEnabled, setPushEnabled] = React.useState(false);
+  const [enablingPush, setEnablingPush] = React.useState(false);
   const containerRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (typeof window === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+      return;
+    }
+    navigator.serviceWorker
+      .register("/sw.js")
+      .then((reg) => reg.pushManager.getSubscription())
+      .then((sub) => setPushEnabled(Boolean(sub)))
+      .catch(() => {});
+  }, []);
+
+  const handleEnableDevicePush = async () => {
+    if (typeof window === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+      return;
+    }
+    setEnablingPush(true);
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") return;
+
+      const reg = await navigator.serviceWorker.register("/sw.js");
+      await navigator.serviceWorker.ready;
+      const keyRes = await fetch("/api/notifications/push", { cache: "no-store" });
+      if (!keyRes.ok) return;
+      const { publicKey } = await keyRes.json();
+
+      const pad = "=".repeat((4 - (publicKey.length % 4)) % 4);
+      const base64 = (publicKey + pad).replace(/-/g, "+").replace(/_/g, "/");
+      const raw = window.atob(base64);
+      const appServerKey = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i += 1) appServerKey[i] = raw.charCodeAt(i);
+
+      const sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: appServerKey,
+      });
+
+      const saveRes = await fetch("/api/notifications/push", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ subscription: sub.toJSON() }),
+      });
+      if (saveRes.ok) setPushEnabled(true);
+    } catch {
+      // ignore unsupported environments
+    } finally {
+      setEnablingPush(false);
+    }
+  };
 
   const fetchNotifications = React.useCallback(async () => {
     try {
@@ -122,6 +176,7 @@ export function NotificationCenter() {
 
   const filteredNotifications = notifications.filter((item) => {
     if (activeFilter === "APPROVALS") return item.type.startsWith("APPROVAL");
+    if (activeFilter === "MESSAGES") return item.type === "INTERNAL_MESSAGE";
     if (activeFilter === "EMAILS") return item.type.includes("EMAIL");
     if (activeFilter === "FINANCE") return item.type === "TRANSACTION";
     return true;
@@ -167,7 +222,7 @@ export function NotificationCenter() {
 
       {/* Slide-out / Dropdown Card */}
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-[340px] sm:w-[420px] rounded-2xl border border-slate-200/90 dark:border-white/[0.12] bg-white dark:bg-[#12141C] p-4 shadow-2xl backdrop-blur-xl z-50 animate-fade-in text-slate-900 dark:text-white">
+        <div className="absolute right-0 mt-2 w-[calc(100vw-2rem)] sm:w-[430px] max-w-[430px] rounded-2xl border border-slate-200/90 dark:border-white/[0.12] bg-white dark:bg-[#12141C] p-4 shadow-2xl backdrop-blur-xl z-50 animate-fade-in text-slate-900 dark:text-white">
           {/* Header */}
           <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/[0.08]">
             <div className="flex items-center gap-2">
@@ -182,20 +237,37 @@ export function NotificationCenter() {
               )}
             </div>
 
-            {unreadCount > 0 && (
-              <button
-                type="button"
-                onClick={handleMarkAllRead}
-                className="text-[11px] font-semibold text-slate-500 hover:text-[#ED2618] dark:text-slate-400 dark:hover:text-white transition-colors cursor-pointer"
-              >
-                Mark all read
-              </button>
-            )}
+            <div className="flex items-center gap-2">
+              {!pushEnabled ? (
+                <button
+                  type="button"
+                  disabled={enablingPush}
+                  onClick={handleEnableDevicePush}
+                  className="text-[10px] font-bold px-2 py-1 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 hover:bg-emerald-500/20 cursor-pointer"
+                  title="Receive OS notifications even when signed out"
+                >
+                  {enablingPush ? "Enabling..." : "Enable Device Alerts"}
+                </button>
+              ) : (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600">
+                  Device Alerts On
+                </span>
+              )}
+              {unreadCount > 0 && (
+                <button
+                  type="button"
+                  onClick={handleMarkAllRead}
+                  className="text-[11px] font-semibold text-slate-500 hover:text-[#ED2618] dark:text-slate-400 dark:hover:text-white transition-colors cursor-pointer"
+                >
+                  Mark all read
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Category Filter Tabs */}
           <div className="flex items-center gap-1 py-2 border-b border-slate-100 dark:border-white/[0.06] overflow-x-auto no-scrollbar">
-            {(["ALL", "APPROVALS", "EMAILS", "FINANCE"] as const).map((filter) => (
+            {(["ALL", "MESSAGES", "APPROVALS", "EMAILS", "FINANCE"] as const).map((filter) => (
               <button
                 key={filter}
                 type="button"
