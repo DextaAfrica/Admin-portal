@@ -92,8 +92,9 @@ export async function GET(req: NextRequest) {
       allMappings,
     });
   } catch (err: unknown) {
+    console.error("GET /api/auth/email-sync error:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to load email sync settings" },
+      { error: "Failed to load email sync settings" },
       { status: 500 }
     );
   }
@@ -122,9 +123,20 @@ export async function PUT(req: NextRequest) {
 
     const targetAccountEmail = requestedAccount || user.email.toLowerCase();
 
-    if (!EMAIL_REGEX.test(receivingEmail)) {
+    if (!EMAIL_REGEX.test(targetAccountEmail) || targetAccountEmail.length > 160) {
+      return NextResponse.json({ error: "Invalid target account email." }, { status: 400 });
+    }
+
+    if (!EMAIL_REGEX.test(receivingEmail) || receivingEmail.length > 160) {
       return NextResponse.json(
-        { error: "Please enter a valid receiving email address (e.g. peter4tech@gmail.com)." },
+        { error: "Please enter a valid receiving email address (max 160 chars)." },
+        { status: 400 }
+      );
+    }
+
+    if (receivingEmail === targetAccountEmail) {
+      return NextResponse.json(
+        { error: "Receiving email must be different from the account email." },
         { status: 400 }
       );
     }
@@ -202,8 +214,9 @@ export async function PUT(req: NextRequest) {
       testDelivery,
     });
   } catch (err: unknown) {
+    console.error("PUT /api/auth/email-sync error:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to save email sync settings" },
+      { error: "Failed to save email sync settings" },
       { status: 500 }
     );
   }
@@ -245,8 +258,9 @@ export async function DELETE(req: NextRequest) {
 
     return NextResponse.json({ success: true, accountEmail: targetAccountEmail });
   } catch (err: unknown) {
+    console.error("DELETE /api/auth/email-sync error:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to remove email sync" },
+      { error: "Failed to remove email sync" },
       { status: 500 }
     );
   }
