@@ -11,8 +11,10 @@ function fmtNgn(val: number): string {
 
 export function RevenueExpenseBarChart({
   data,
+  hideFigures = false,
 }: {
   data: Array<{ label: string; revenue: number; expense: number }>;
+  hideFigures?: boolean;
 }) {
   const [hoveredIdx, setHoveredIdx] = React.useState<number | null>(null);
   const maxVal = Math.max(
@@ -58,8 +60,10 @@ export function RevenueExpenseBarChart({
               {isHovered && (
                 <div className="absolute -top-2 z-20 whitespace-nowrap rounded-lg bg-slate-900 text-white px-2.5 py-1.5 text-[10px] shadow-lg pointer-events-none">
                   <div className="font-bold">{d.label}</div>
-                  <div className="text-emerald-400">Rev: {fmtNgn(d.revenue)}</div>
-                  <div className="text-red-400">Exp: {fmtNgn(d.expense)}</div>
+                  <div className={hideFigures ? "blur-sm select-none" : ""}>
+                    <div className="text-emerald-400">Rev: {fmtNgn(d.revenue)}</div>
+                    <div className="text-red-400">Exp: {fmtNgn(d.expense)}</div>
+                  </div>
                 </div>
               )}
               <div className="w-full h-40 flex items-end justify-center gap-1">
@@ -88,11 +92,13 @@ export function AgingBreakdownCard({
   subtitle,
   buckets,
   accent,
+  hideFigures = false,
 }: {
   title: string;
   subtitle: string;
   buckets: { current: number; days30: number; days60: number; days90Plus: number };
   accent: "emerald" | "amber";
+  hideFigures?: boolean;
 }) {
   const total =
     buckets.current + buckets.days30 + buckets.days60 + buckets.days90Plus;
@@ -110,7 +116,7 @@ export function AgingBreakdownCard({
           <h3 className="text-sm font-bold text-slate-900 dark:text-white">{title}</h3>
           <p className="text-xs text-slate-500">{subtitle}</p>
         </div>
-        <span className="text-sm font-extrabold text-slate-900 dark:text-white">
+        <span className={`text-sm font-extrabold text-slate-900 dark:text-white ${hideFigures ? "blur-md select-none" : ""}`}>
           {fmtNgn(total)}
         </span>
       </div>
@@ -122,7 +128,7 @@ export function AgingBreakdownCard({
             <div key={r.label} className="space-y-1">
               <div className="flex justify-between text-xs">
                 <span className="text-slate-600 dark:text-slate-300">{r.label}</span>
-                <span className="font-semibold text-slate-900 dark:text-white">
+                <span className={`font-semibold text-slate-900 dark:text-white ${hideFigures ? "blur-sm select-none" : ""}`}>
                   {fmtNgn(r.val)} ({pct}%)
                 </span>
               </div>
@@ -144,8 +150,10 @@ const DONUT_COLORS = ["#ED2618", "#0EA5E9", "#10B981", "#F59E0B", "#8B5CF6", "#E
 
 export function ExpenseDonutChart({
   data,
+  hideFigures = false,
 }: {
   data: Array<{ category: string; amount: number }>;
+  hideFigures?: boolean;
 }) {
   const total = data.reduce((s, d) => s + d.amount, 0);
   const radius = 52;
@@ -193,7 +201,7 @@ export function ExpenseDonutChart({
               <span className="text-[10px] uppercase tracking-wider text-slate-400">
                 Total
               </span>
-              <span className="text-xs font-extrabold text-slate-900 dark:text-white">
+              <span className={`text-xs font-extrabold text-slate-900 dark:text-white ${hideFigures ? "blur-sm select-none" : ""}`}>
                 {fmtNgn(total)}
               </span>
             </div>
@@ -211,7 +219,7 @@ export function ExpenseDonutChart({
                     />
                     {d.category}
                   </span>
-                  <span className="font-semibold text-slate-900 dark:text-white">
+                  <span className={`font-semibold text-slate-900 dark:text-white ${hideFigures ? "blur-sm select-none" : ""}`}>
                     {fmtNgn(d.amount)} ({pct}%)
                   </span>
                 </div>

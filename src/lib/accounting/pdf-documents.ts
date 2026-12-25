@@ -213,6 +213,102 @@ export async function generateFinancialPackPdfBuffer(statements: {
   page.drawText(formatMoney(statements.trialBalance.totalDebits), { x: 375, y, size: 9, font: fontBold, color: crimson });
   page.drawText(formatMoney(statements.trialBalance.totalCredits), { x: 470, y, size: 9, font: fontBold, color: crimson });
 
+  page.drawText("CONFIDENTIAL — DEXTA AFRICA LIMITED • INTERNAL FINANCIAL CONTROL", {
+    x: 40,
+    y: 28,
+    size: 7.5,
+    font: fontBold,
+    color: muted,
+  });
+
+  const bytes = await doc.save();
+  return Buffer.from(bytes);
+}
+
+export async function generateSpreadsheetPdfBuffer(params: {
+  title: string;
+  sheetName: string;
+  rows: Array<Array<string | number>>;
+  exportedBy: string;
+}): Promise<Buffer> {
+  const doc = await PDFDocument.create();
+  const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const fontReg = await doc.embedFont(StandardFonts.Helvetica);
+
+  const dark = rgb(0.09, 0.09, 0.11);
+  const crimson = rgb(0.93, 0.15, 0.09);
+  const muted = rgb(0.45, 0.46, 0.5);
+
+  const pageWidth = 842; // Landscape A4
+  const pageHeight = 595;
+  let page = doc.addPage([pageWidth, pageHeight]);
+
+  const drawHeader = (p: typeof page) => {
+    p.drawRectangle({ x: 0, y: pageHeight - 58, width: pageWidth, height: 58, color: dark });
+    p.drawText(`DEXTA AFRICA LIMITED — ${params.title.slice(0, 50).toUpperCase()}`, {
+      x: 32,
+      y: pageHeight - 28,
+      size: 12,
+      font: fontBold,
+      color: rgb(1, 1, 1),
+    });
+    p.drawText(
+      `Sheet: ${params.sheetName} • Exported by ${params.exportedBy} on ${new Date().toLocaleString()} • CONFIDENTIAL`,
+      {
+        x: 32,
+        y: pageHeight - 44,
+        size: 8,
+        font: fontReg,
+        color: rgb(0.82, 0.82, 0.86),
+      }
+    );
+  };
+
+  drawHeader(page);
+  let y = pageHeight - 82;
+
+  const maxCols = Math.min(8, Math.max(1, ...params.rows.map((r) => r.length)));
+  const usableWidth = pageWidth - 64;
+  const colWidth = usableWidth / maxCols;
+
+  for (let rIdx = 0; rIdx < params.rows.length; rIdx++) {
+    if (y < 42) {
+      page.drawText("CONFIDENTIAL — DEXTA AFRICA FINANCE VAULT", {
+        x: 32,
+        y: 18,
+        size: 7.5,
+        font: fontBold,
+        color: crimson,
+      });
+      page = doc.addPage([pageWidth, pageHeight]);
+      drawHeader(page);
+      y = pageHeight - 82;
+    }
+
+    const row = params.rows[rIdx] || [];
+    const isHeader = rIdx === 0;
+    if (isHeader) {
+      page.drawRectangle({ x: 32, y: y - 5, width: usableWidth, height: 18, color: rgb(0.95, 0.95, 0.97) });
+    }
+
+    for (let c = 0; c < maxCols; c++) {
+      const cellText = String(row[c] ?? "").slice(0, 22);
+      page.drawText(cellText, {
+        x: 36 + c * colWidth,
+        y,
+        size: isHeader ? 8.5 : 8,
+        font: isHeader ? fontBold : fontReg,
+        color: isHeader ? crimson : dark,
+      });
+    }
+    y -= 17;
+  }
+
+  page.drawText(
+    `CONFIDENTIAL — DEXTA AFRICA LIMITED • Watermarked for ${params.exportedBy}`,
+    { x: 32, y: 18, size: 7.5, font: fontBold, color: muted }
+  );
+
   const bytes = await doc.save();
   return Buffer.from(bytes);
 }

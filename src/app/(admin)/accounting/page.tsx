@@ -27,7 +27,13 @@ import {
   Banknote,
   ShieldCheck,
   Clock,
+  Eye,
+  EyeOff,
+  Lock,
+  Sparkles,
 } from "lucide-react";
+import { SpreadsheetStudio } from "@/components/accounting/SpreadsheetStudio";
+import { ToolPickerModal, type CatalogToolItem } from "@/components/accounting/ToolPickerModal";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
@@ -39,7 +45,7 @@ import {
 } from "@/components/accounting/AccountingCharts";
 
 type PrimaryView = "overview" | "books" | "operations" | "reports";
-type BooksSubTab = "coa" | "journals" | "banking" | "budgets_assets";
+type BooksSubTab = "coa" | "journals" | "banking" | "budgets_assets" | "vault";
 type OpsSubTab = "invoices" | "expenses_vendors" | "supply_chain" | "comms_sync";
 
 function mapInitialRoute(tabParam: string | null): {
@@ -55,6 +61,8 @@ function mapInitialRoute(tabParam: string | null): {
       return { view: "books", booksTab: "banking", opsTab: "invoices" };
     case "budgets_assets":
       return { view: "books", booksTab: "budgets_assets", opsTab: "invoices" };
+    case "vault":
+      return { view: "books", booksTab: "vault", opsTab: "invoices" };
     case "operations":
     case "invoices":
       return { view: "operations", booksTab: "coa", opsTab: "invoices" };
@@ -100,6 +108,32 @@ export default function AccountingErpPage() {
   }, [initial]);
   const [isLoading, setIsLoading] = React.useState(true);
   const [isBusy, setIsBusy] = React.useState(false);
+  const [hideFigures, setHideFigures] = React.useState(false);
+  const [liveSync, setLiveSync] = React.useState(true);
+  const [isToolPickerOpen, setIsToolPickerOpen] = React.useState(false);
+  const [toolsCatalog, setToolsCatalog] = React.useState<{ packageName: string; tools: CatalogToolItem[] }>({
+    packageName: "Dexta Core Accounting Package",
+    tools: [],
+  });
+
+  React.useEffect(() => {
+    try {
+      if (sessionStorage.getItem("dexta_accounting_hide_figures") === "1") {
+        setHideFigures(true);
+      }
+    } catch {}
+  }, []);
+
+  const toggleHideFigures = () => {
+    setHideFigures((prev) => {
+      const next = !prev;
+      try {
+        sessionStorage.setItem("dexta_accounting_hide_figures", next ? "1" : "0");
+      } catch {}
+      return next;
+    });
+  };
+  const figCls = hideFigures ? "blur-md select-none transition-all duration-200" : "transition-all duration-200";
 
   // Management Report Period Filters
   const now = new Date();
@@ -110,6 +144,7 @@ export default function AccountingErpPage() {
 
   // Core Data States
   const [overview, setOverview] = React.useState<any>(null);
+  const [overviewError, setOverviewError] = React.useState<string | null>(null);
   const [accounts, setAccounts] = React.useState<any[]>([]);
   const [journals, setJournals] = React.useState<any[]>([]);
   const [bankData, setBankData] = React.useState<any>({ bankAccounts: [], statementLines: [], recentJournals: [] });
@@ -223,7 +258,7 @@ export default function AccountingErpPage() {
   const loadAll = React.useCallback(async () => {
     setIsLoading(true);
     try {
-      const [ovRes, accRes, jeRes, bankRes, invRes, apRes, baRes, scRes, wfRes] = await Promise.all([
+      const [ovRes, accRes, jeRes, bankRes, invRes, apRes, baRes, scRes, wfRes, toolsRes] = await Promise.all([
         fetch(`/api/accounting/overview?${reportQuery}`),
         fetch("/api/accounting/accounts"),
         fetch("/api/accounting/journals"),
@@ -233,9 +268,16 @@ export default function AccountingErpPage() {
         fetch("/api/accounting/budgets-assets"),
         fetch("/api/accounting/supply-chain"),
         fetch("/api/accounting/workflows"),
+        fetch("/api/accounting/tools"),
       ]);
 
-      if (ovRes.ok) setOverview(await ovRes.json());
+      if (ovRes.ok) {
+        setOverview(await ovRes.json());
+        setOverviewError(null);
+      } else {
+        const errData = await ovRes.json().catch(() => ({}));
+        setOverviewError(errData.error || `Failed to load financial statements (HTTP ${ovRes.status})`);
+      }
       if (accRes.ok) setAccounts((await accRes.json()).accounts || []);
       if (jeRes.ok) setJournals((await jeRes.json()).entries || []);
       if (bankRes.ok) {
@@ -253,6 +295,10 @@ export default function AccountingErpPage() {
         setWorkflowData(d);
         setMsgChannelId((prev) => prev || d.channels?.[0]?.id || "");
       }
+      if (toolsRes.ok) {
+        const td = await toolsRes.json();
+        setToolsCatalog({ packageName: td.packageName || "Dexta Core Accounting Package", tools: td.tools || [] });
+      }
     } catch {
       toastError("Load Error", "Failed to load Accounting & ERP workspace.");
     } finally {
@@ -263,6 +309,14 @@ export default function AccountingErpPage() {
   React.useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  React.useEffect(() => {
+    if (!liveSync) return;
+    const timer = setInterval(() => {
+      loadAll();
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [liveSync, loadAll]);
 
   const runAction = async (url: string, payload: Record<string, unknown>, successTitle: string) => {
     setIsBusy(true);
@@ -319,18 +373,20 @@ export default function AccountingErpPage() {
   const isJournalBalanced = journalDebitSum > 0 && Math.abs(journalDebitSum - journalCreditSum) < 0.01;
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-[1560px] mx-auto space-y-6">
+    <div className="p-3 sm:p-5 lg:p-6 max-w-[1560px] mx-auto space-y-4">
       {/* Premium Header Shell */}
-      <div className="rounded-3xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-5 sm:p-7 shadow-xs">
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-5">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
+      <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-4 sm:p-5 shadow-xs">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <Badge variant="crimson">Dexta Finance ERP</Badge>
               <Badge variant={canApprove ? "success" : "warning"}>
                 <ShieldCheck className="h-3 w-3 mr-1" />
                 {canApprove ? "Account Manager (Approver)" : "Account Officer (Maker)"}
               </Badge>
-              {statements?.trialBalance?.isBalanced ? (
+              {!statements ? (
+                <Badge variant="outline">Syncing Books...</Badge>
+              ) : statements.trialBalance?.isBalanced ? (
                 <Badge variant="success">
                   <CheckCircle2 className="h-3 w-3 mr-1" />
                   Books Balanced
@@ -348,23 +404,34 @@ export default function AccountingErpPage() {
                 </Badge>
               )}
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
               Accounting, Treasury &amp; Financial Control
             </h1>
-            <p className="text-xs sm:text-sm text-slate-500 max-w-2xl">
-              Maker-checker double-entry bookkeeping, bank reconciliation, receivables/payables, supply chain, and executive monthly/quarterly reports.
+            <p className="text-xs text-slate-500 max-w-2xl">
+              Maker-checker double-entry bookkeeping, encrypted Excel/PDF vault, receivables/payables, and monthly/quarterly executive reports.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setLiveSync((v) => !v)}
+              className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                liveSync
+                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                  : "border-slate-200 dark:border-white/10 text-slate-500"
+              }`}
+            >
+              <span className={`h-2 w-2 rounded-full ${liveSync ? "bg-emerald-500 animate-pulse" : "bg-slate-400"}`} />
+              {liveSync ? "Live Sync" : "Paused"}
+            </button>
             <Button
               size="sm"
-              variant="outline"
-              onClick={loadAll}
-              isLoading={isLoading}
-              leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+              variant={hideFigures ? "primary" : "outline"}
+              onClick={toggleHideFigures}
+              leftIcon={hideFigures ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
             >
-              Refresh
+              {hideFigures ? "Show" : "Hide"}
             </Button>
             <Button
               size="sm"
@@ -372,21 +439,21 @@ export default function AccountingErpPage() {
               onClick={() => setIsReqModalOpen(true)}
               leftIcon={<Send className="h-3.5 w-3.5" />}
             >
-              Payment Request
+              Cash Request
             </Button>
             <Button
               size="sm"
               variant="primary"
-              onClick={() => setPrimaryView("reports")}
-              leftIcon={<BarChart3 className="h-3.5 w-3.5" />}
+              onClick={() => setIsToolPickerOpen(true)}
+              leftIcon={<Sparkles className="h-3.5 w-3.5" />}
             >
-              Management Reports
+              Tool Picker
             </Button>
           </div>
         </div>
 
         {/* Clean 4-View Top Navigation */}
-        <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2">
           {[
             { id: "overview" as PrimaryView, label: "Command Overview", icon: BarChart3, count: totalApprovalQueue },
             { id: "books" as PrimaryView, label: "Books & Journals", icon: BookOpen },
@@ -440,8 +507,8 @@ export default function AccountingErpPage() {
                     <span>{card.label}</span>
                     <Icon className={`h-4 w-4 ${card.tone}`} />
                   </div>
-                  <div className="text-2xl font-extrabold text-slate-900 dark:text-white">{card.val}</div>
-                  <div className="text-[11px] text-slate-500 truncate">{card.sub}</div>
+                  <div className={`text-2xl font-extrabold text-slate-900 dark:text-white ${figCls}`}>{card.val}</div>
+                  <div className={`text-[11px] text-slate-500 truncate ${figCls}`}>{card.sub}</div>
                 </div>
               );
             })}
@@ -533,18 +600,35 @@ export default function AccountingErpPage() {
                   </div>
                 ))}
 
-                {pendingInterDept.map((apr: any) => (
+                {pendingInterDept.map((apr: any) => {
+                  let prepMeta: any = null;
+                  try {
+                    prepMeta = apr.metadata ? JSON.parse(apr.metadata) : null;
+                  } catch {}
+                  return (
                   <div key={apr.id} className="rounded-2xl border border-slate-200/80 dark:border-white/10 p-4 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <Badge variant="crimson">{apr.fromDepartment} &bull; {apr.ticketNumber}</Badge>
-                      {apr.amount && <span className="font-mono text-xs font-extrabold">{fmtMoney(apr.amount, apr.currency)}</span>}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <Badge variant="crimson">{apr.fromDepartment} &bull; {apr.ticketNumber}</Badge>
+                        {prepMeta?.officerPrepared && <Badge variant="success">Voucher {prepMeta.voucherRef}</Badge>}
+                      </div>
+                      {apr.amount && <span className={`font-mono text-xs font-extrabold ${figCls}`}>{fmtMoney(apr.amount, apr.currency)}</span>}
                     </div>
                     <div className="text-xs font-bold text-slate-900 dark:text-white">{apr.title}</div>
-                    <div className="text-[11px] text-slate-500">From {apr.requesterName}</div>
+                    <div className="text-[11px] text-slate-500">
+                      From {apr.requesterName} {prepMeta?.preparedBy ? `• Prepared by ${prepMeta.preparedBy}` : ""}
+                    </div>
+                    {!canApprove && !prepMeta?.officerPrepared && (
+                      <div className="flex gap-2 pt-1">
+                        <Button size="sm" variant="outline" isLoading={isBusy} onClick={() => runAction("/api/accounting/workflows", { action: "officer_prepare_disbursement", id: apr.id, bankAccountId: payBankId }, "Cash Voucher Prepared for Manager")}>
+                          Prepare Cash Voucher
+                        </Button>
+                      </div>
+                    )}
                     {canApprove && (
                       <div className="flex flex-wrap gap-2 pt-1">
-                        <Button size="sm" variant="primary" isLoading={isBusy} onClick={() => runAction("/api/accounting/workflows", { action: "decide_approval", id: apr.id, decision: "APPROVE_AND_PAY", bankAccountId: payBankId }, "Approved & Posted")}>
-                          Approve &amp; Pay
+                        <Button size="sm" variant="primary" isLoading={isBusy} onClick={() => runAction("/api/accounting/workflows", { action: "decide_approval", id: apr.id, decision: "APPROVE_AND_PAY", bankAccountId: payBankId }, "Approved & Cash Disbursed")}>
+                          Approve &amp; Disburse
                         </Button>
                         <Button size="sm" variant="outline" isLoading={isBusy} onClick={() => runAction("/api/accounting/workflows", { action: "decide_approval", id: apr.id, decision: "ESCALATE_MD" }, "Escalated to MD")}>
                           Escalate &rarr; MD
@@ -555,21 +639,22 @@ export default function AccountingErpPage() {
                       </div>
                     )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2">
-              <RevenueExpenseBarChart data={charts.monthlySeries || []} />
+              <RevenueExpenseBarChart data={charts.monthlySeries || []} hideFigures={hideFigures} />
             </div>
-            <ExpenseDonutChart data={charts.expenseByCategory || []} />
+            <ExpenseDonutChart data={charts.expenseByCategory || []} hideFigures={hideFigures} />
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <AgingBreakdownCard title="Accounts Receivable Aging" subtitle="Customer invoices by overdue window" buckets={charts.arAging} accent="emerald" />
-            <AgingBreakdownCard title="Accounts Payable Aging" subtitle="Vendor bills awaiting settlement" buckets={charts.apAging} accent="amber" />
+            <AgingBreakdownCard title="Accounts Receivable Aging" subtitle="Customer invoices by overdue window" buckets={charts.arAging} accent="emerald" hideFigures={hideFigures} />
+            <AgingBreakdownCard title="Accounts Payable Aging" subtitle="Vendor bills awaiting settlement" buckets={charts.apAging} accent="amber" hideFigures={hideFigures} />
           </div>
         </div>
       )}
@@ -583,6 +668,7 @@ export default function AccountingErpPage() {
               { id: "journals" as BooksSubTab, label: `Journal Entries (${journals.length})`, icon: Layers },
               { id: "banking" as BooksSubTab, label: "Banking & Reconciliation", icon: Landmark },
               { id: "budgets_assets" as BooksSubTab, label: "Budgets & Fixed Assets", icon: PieChart },
+              { id: "vault" as BooksSubTab, label: "Vault & Excel Studio", icon: Lock },
             ].map((t) => {
               const Icon = t.icon;
               return (
@@ -602,6 +688,8 @@ export default function AccountingErpPage() {
               );
             })}
           </div>
+
+          {booksSubTab === "vault" && <SpreadsheetStudio />}
 
           {booksSubTab === "coa" && (
             <div className="rounded-3xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-5 sm:p-6 space-y-4">
@@ -630,7 +718,7 @@ export default function AccountingErpPage() {
                         <td className="py-3 font-mono font-bold text-slate-700 dark:text-slate-300">{acc.code}</td>
                         <td className="py-3 font-semibold text-slate-900 dark:text-white">{acc.name}</td>
                         <td className="py-3"><Badge variant="outline">{acc.type}</Badge></td>
-                        <td className="py-3 text-right font-mono font-bold text-slate-900 dark:text-white">{fmtMoney(acc.currentBalance, acc.currency)}</td>
+                        <td className={`py-3 text-right font-mono font-bold text-slate-900 dark:text-white ${figCls}`}>{fmtMoney(acc.currentBalance, acc.currency)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -716,7 +804,7 @@ export default function AccountingErpPage() {
                     </div>
                     <div className="text-sm font-bold text-slate-900 dark:text-white">{b.accountName}</div>
                     <div className="font-mono text-xs text-slate-500">Acct: {b.accountNumber}</div>
-                    <div className="text-xl font-extrabold text-emerald-600">{fmtMoney(b.currentBalance, b.currency)}</div>
+                    <div className={`text-xl font-extrabold text-emerald-600 ${figCls}`}>{fmtMoney(b.currentBalance, b.currency)}</div>
                   </div>
                 ))}
               </div>
@@ -1009,8 +1097,8 @@ export default function AccountingErpPage() {
                       <div className="font-bold">{run.title}</div>
                       <div className="text-[11px] text-slate-500">Net {fmtMoney(run.totalNet)}</div>
                     </div>
-                    {run.isSyncedToGl ? <Badge variant="success">Synced</Badge> : canApprove && (
-                      <Button size="sm" variant="primary" onClick={() => runAction("/api/accounting/workflows", { action: "sync_payroll_to_gl", payrollRunId: run.id, bankAccountId: payBankId }, "Payroll Synced")}>Sync GL</Button>
+                    {run.isSyncedToGl ? <Badge variant="success">Paid &amp; Synced</Badge> : canApprove && (
+                      <Button size="sm" variant="primary" onClick={() => runAction("/api/accounting/workflows", { action: "process_salary_payment", payrollRunId: run.id, bankAccountId: payBankId }, "Salaries Paid, GL Posted & Payslips Emailed")}>Pay Salaries &amp; Sync GL</Button>
                     )}
                   </div>
                 ))}
@@ -1051,13 +1139,13 @@ export default function AccountingErpPage() {
       )}
 
       {/* VIEW 4: MANAGEMENT FINANCIAL REPORTS (MONTHLY / QUARTERLY / ANNUAL) */}
-      {primaryView === "reports" && statements && (
-        <div className="space-y-6">
-          <div className="rounded-3xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      {primaryView === "reports" && (
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div>
               <Badge variant="crimson">Executive Management Pack</Badge>
               <h2 className="text-lg font-extrabold text-slate-900 dark:text-white mt-1">
-                Financial Statements &mdash; {statements.periodMeta?.label}
+                Financial Statements &mdash; {statements?.periodMeta?.label || `${reportPeriod.toUpperCase()} ${reportYear}`}
               </h2>
               <p className="text-xs text-slate-500">Filter Profit &amp; Loss, Balance Sheet, and Trial Balance by Month, Quarter (Q1–Q4), or Fiscal Year</p>
             </div>
@@ -1099,15 +1187,32 @@ export default function AccountingErpPage() {
             </div>
           </div>
 
+          {!statements ? (
+            <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-8 text-center space-y-3">
+              {isLoading ? (
+                <p className="text-xs text-slate-500">Computing Trial Balance, Profit &amp; Loss, and Balance Sheet...</p>
+              ) : (
+                <>
+                  <p className="text-sm font-bold text-[#ED2618]">
+                    {overviewError || "Financial statements could not be loaded."}
+                  </p>
+                  <Button size="sm" variant="outline" onClick={loadAll} leftIcon={<RefreshCw className="h-3.5 w-3.5" />}>
+                    Retry Sync
+                  </Button>
+                </>
+              )}
+            </div>
+          ) : (
+            <>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="rounded-3xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-5 sm:p-6 space-y-3">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">Profit &amp; Loss ({statements.periodMeta?.label})</h3>
               <div className="space-y-2 text-xs">
-                <div className="flex justify-between font-semibold"><span>Period Revenue</span><span className="font-mono text-emerald-600">{fmtMoney(statements.profitAndLoss.totalRevenue)}</span></div>
-                <div className="flex justify-between font-semibold"><span>Period Expenses</span><span className="font-mono text-[#ED2618]">{fmtMoney(statements.profitAndLoss.totalExpenses)}</span></div>
+                <div className="flex justify-between font-semibold"><span>Period Revenue</span><span className={`font-mono text-emerald-600 ${figCls}`}>{fmtMoney(statements.profitAndLoss.totalRevenue)}</span></div>
+                <div className="flex justify-between font-semibold"><span>Period Expenses</span><span className={`font-mono text-[#ED2618] ${figCls}`}>{fmtMoney(statements.profitAndLoss.totalExpenses)}</span></div>
                 <div className="flex justify-between border-t border-slate-200 dark:border-white/10 pt-2 text-sm font-extrabold">
                   <span>Net Income / (Loss)</span>
-                  <span className="font-mono">{fmtMoney(statements.profitAndLoss.netIncome)}</span>
+                  <span className={`font-mono ${figCls}`}>{fmtMoney(statements.profitAndLoss.netIncome)}</span>
                 </div>
               </div>
             </div>
@@ -1115,12 +1220,12 @@ export default function AccountingErpPage() {
             <div className="rounded-3xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-5 sm:p-6 space-y-3">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">Balance Sheet (As of Period End)</h3>
               <div className="space-y-2 text-xs">
-                <div className="flex justify-between font-semibold"><span>Total Assets</span><span className="font-mono">{fmtMoney(statements.balanceSheet.totalAssets)}</span></div>
-                <div className="flex justify-between font-semibold"><span>Total Liabilities</span><span className="font-mono">{fmtMoney(statements.balanceSheet.totalLiabilities)}</span></div>
-                <div className="flex justify-between font-semibold"><span>Total Equity (incl. Earnings)</span><span className="font-mono">{fmtMoney(statements.balanceSheet.totalEquity)}</span></div>
+                <div className="flex justify-between font-semibold"><span>Total Assets</span><span className={`font-mono ${figCls}`}>{fmtMoney(statements.balanceSheet.totalAssets)}</span></div>
+                <div className="flex justify-between font-semibold"><span>Total Liabilities</span><span className={`font-mono ${figCls}`}>{fmtMoney(statements.balanceSheet.totalLiabilities)}</span></div>
+                <div className="flex justify-between font-semibold"><span>Total Equity (incl. Earnings)</span><span className={`font-mono ${figCls}`}>{fmtMoney(statements.balanceSheet.totalEquity)}</span></div>
                 <div className="flex justify-between border-t border-slate-200 dark:border-white/10 pt-2 text-sm font-extrabold">
                   <span>Liabilities + Equity</span>
-                  <span className="font-mono text-emerald-600">{fmtMoney(statements.balanceSheet.totalLiabilitiesAndEquity)}</span>
+                  <span className={`font-mono text-emerald-600 ${figCls}`}>{fmtMoney(statements.balanceSheet.totalLiabilitiesAndEquity)}</span>
                 </div>
               </div>
             </div>
@@ -1147,18 +1252,20 @@ export default function AccountingErpPage() {
                     <td className="py-2 font-mono font-bold">{r.code}</td>
                     <td className="py-2 font-medium">{r.name}</td>
                     <td className="py-2 text-slate-500">{r.type}</td>
-                    <td className="py-2 text-right font-mono">{r.debitBalance > 0 ? fmtMoney(r.debitBalance) : "-"}</td>
-                    <td className="py-2 text-right font-mono">{r.creditBalance > 0 ? fmtMoney(r.creditBalance) : "-"}</td>
+                    <td className={`py-2 text-right font-mono ${figCls}`}>{r.debitBalance > 0 ? fmtMoney(r.debitBalance) : "-"}</td>
+                    <td className={`py-2 text-right font-mono ${figCls}`}>{r.creditBalance > 0 ? fmtMoney(r.creditBalance) : "-"}</td>
                   </tr>
                 ))}
                 <tr className="border-t-2 border-slate-300 dark:border-white/20 font-extrabold">
                   <td colSpan={3} className="py-2.5">TOTAL TRIAL BALANCE</td>
-                  <td className="py-2.5 text-right font-mono">{fmtMoney(statements.trialBalance.totalDebits)}</td>
-                  <td className="py-2.5 text-right font-mono">{fmtMoney(statements.trialBalance.totalCredits)}</td>
+                  <td className={`py-2.5 text-right font-mono ${figCls}`}>{fmtMoney(statements.trialBalance.totalDebits)}</td>
+                  <td className={`py-2.5 text-right font-mono ${figCls}`}>{fmtMoney(statements.trialBalance.totalCredits)}</td>
                 </tr>
               </tbody>
             </table>
           </div>
+            </>
+          )}
         </div>
       )}
 
@@ -1425,6 +1532,17 @@ export default function AccountingErpPage() {
           </div>
         </div>
       </Modal>
+      <ToolPickerModal
+        isOpen={isToolPickerOpen}
+        onClose={() => setIsToolPickerOpen(false)}
+        packageName={toolsCatalog.packageName}
+        tools={toolsCatalog.tools}
+        onLaunchTool={(tool) => {
+          if (tool.targetView) setPrimaryView(tool.targetView);
+          if (tool.targetView === "books" && tool.targetSubTab) setBooksSubTab(tool.targetSubTab as BooksSubTab);
+          if (tool.targetView === "operations" && tool.targetSubTab) setOpsSubTab(tool.targetSubTab as OpsSubTab);
+        }}
+      />
     </div>
   );
 }

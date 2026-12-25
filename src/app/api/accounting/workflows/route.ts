@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getCurrentSession } from "@/lib/auth/session";
 import { requireAccountingAccess } from "@/lib/accounting/auth-guard";
 import { getAccountIdByCode, postBalancedJournalEntry } from "@/lib/accounting/ledger-engine";
+import { dispatchPayslipEmailForItem } from "@/lib/hr/payslip-email";
 import { sendEmail } from "@/lib/email/dispatcher";
 import { logAuditEvent } from "@/lib/auth/audit";
 
@@ -63,13 +65,15 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const { user, denied } = await requireAccountingAccess(true);
-    if (denied || !user) return denied!;
-
     const body = await req.json();
     const action = String(body.action || "");
 
+    // Any internal staff member (all departments) can submit a cash / payment request to Accounts
     if (action === "submit_payment_request") {
+      const { user } = await getCurrentSession();
+      if (!user || String(user.role || "").toUpperCase() === "CLIENT") {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
       const title = String(body.title || "").trim();
       const description = String(body.description || "").trim();
       const category = String(body.category || "BUDGET_DISBURSEMENT").toUpperCase();
@@ -80,6 +84,16 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Title and description are required." }, { status: 400 });
       }
 
+      const userDept = String(user.department || "OPERATIONS").toUpperCase();
+      const userBlueprint = String((user as any).roleBlueprint || "").toUpperCase();
+      const userSeniority = String((user as any).seniorityLevel || "").toUpperCase();
+      const isOpsOfficeSubordinate =
+        userDept === "OPERATIONS" &&
+        userBlueprint !== "OPS_MANAGER" &&
+        userSeniority !== "EXECUTIVE" &&
+        String(user.role || "").toUpperCase() !== "SUPER_ADMIN";
+
+      const targetDept = isOpsOfficeSubordinate ? "OPERATIONS" : "FINANCE";
       const ticketNumber = `APR-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
       const approval = await prisma.interDeptApproval.create({
         data: {
@@ -87,8 +101,8 @@ export async function POST(req: NextRequest) {
           title,
           description,
           category,
-          fromDepartment: String(user.department || "OPERATIONS").toUpperCase(),
-          toDepartment: "FINANCE",
+          fromDepartment: userDept,
+          toDepartment: targetDept,
           requesterId: user.id,
           requesterName: user.fullName,
           requesterEmail: user.email,
@@ -96,34 +110,115 @@ export async function POST(req: NextRequest) {
           status: "PENDING",
           amount: amount > 0 ? amount : null,
           currency: String(body.currency || "NGN").toUpperCase(),
+          metadata: isOpsOfficeSubordinate
+            ? JSON.stringify({ requiresFinanceAfterOps: true })
+            : null,
         },
       });
 
       await prisma.dashboardNotification
         .create({
           data: {
-            title: `Payment Request ${ticketNumber}`,
-            message: `${user.fullName} (${user.department}) requested ${amount > 0 ? `NGN ${amount.toLocaleString()}` : "approval"}: ${title}`,
-            type: "APPROVAL",
-            department: "FINANCE",
-            link: "/accounting?tab=workflows",
+            title: `Cash Request ${ticketNumber}`,
+            message: `${user.fullName} (${userDept}) requested ${amount > 0 ? `NGN ${amount.toLocaleString()}` : "approval"}: ${title}${isOpsOfficeSubordinate ? " (Awaiting Operations Manager review)" : ""}`,
+            type: "APPROVAL_REQUEST",
+            department: targetDept,
+            link: targetDept === "OPERATIONS" ? "/dashboard?tab=approvals" : "/accounting?view=overview",
           },
         })
         .catch(() => {});
 
-      return NextResponse.json({ approval }, { status: 201 });
+      return NextResponse.json({ approval, routedTo: targetDept }, { status: 201 });
+    }
+
+    if (action === "ops_manager_forward_to_finance") {
+      const { user } = await getCurrentSession();
+      if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      const id = String(body.id || "");
+      const approval = await prisma.interDeptApproval.findUnique({ where: { id } });
+      if (!approval) return NextResponse.json({ error: "Request not found." }, { status: 404 });
+
+      const updated = await prisma.interDeptApproval.update({
+        where: { id },
+        data: {
+          toDepartment: "FINANCE",
+          decisionNotes: `Cleared by Operations Manager (${user.fullName}) and routed to Accounts`,
+        },
+      });
+      await prisma.dashboardNotification
+        .create({
+          data: {
+            title: `Ops-Cleared Cash Request ${approval.ticketNumber}`,
+            message: `Operations Manager (${user.fullName}) cleared "${approval.title}" for Account Officer & Account Manager disbursement.`,
+            type: "APPROVAL_REQUEST",
+            department: "FINANCE",
+            link: "/accounting?view=overview",
+          },
+        })
+        .catch(() => {});
+      return NextResponse.json({ approval: updated });
+    }
+
+    const { user, canApprove, denied } = await requireAccountingAccess(true);
+    if (denied || !user) return denied!;
+
+    if (action === "officer_prepare_disbursement") {
+      const id = String(body.id || "");
+      const bankAccountId = body.bankAccountId ? String(body.bankAccountId) : null;
+      const voucherRef = String(body.voucherRef || `VCH-${Math.floor(10000 + Math.random() * 90000)}`).trim();
+
+      const approval = await prisma.interDeptApproval.findUnique({ where: { id } });
+      if (!approval) return NextResponse.json({ error: "Cash request not found." }, { status: 404 });
+
+      const updated = await prisma.interDeptApproval.update({
+        where: { id },
+        data: {
+          metadata: JSON.stringify({
+            officerPrepared: true,
+            preparedBy: user.fullName,
+            preparedAt: new Date().toISOString(),
+            bankAccountId,
+            voucherRef,
+          }),
+        },
+      });
+
+      await prisma.dashboardNotification
+        .create({
+          data: {
+            title: `Disbursement Prepared: ${approval.ticketNumber}`,
+            message: `${user.fullName} prepared cash voucher ${voucherRef} for Account Manager approval.`,
+            type: "APPROVAL_REQUEST",
+            department: "FINANCE",
+            link: "/accounting?view=overview",
+          },
+        })
+        .catch(() => {});
+
+      return NextResponse.json({ approval: updated });
     }
 
     if (action === "decide_approval") {
+      if (!canApprove) {
+        return NextResponse.json(
+          { error: "Forbidden: Only the Account Manager can approve and disburse cash." },
+          { status: 403 }
+        );
+      }
       const id = String(body.id || "");
       const decision = String(body.decision || "").toUpperCase(); // APPROVE_AND_PAY | ESCALATE_MD | RETURN_QUERY
       const decisionNotes = body.decisionNotes ? String(body.decisionNotes).trim() : null;
-      const bankAccountId = body.bankAccountId ? String(body.bankAccountId) : null;
 
       const approval = await prisma.interDeptApproval.findUnique({ where: { id } });
       if (!approval) {
         return NextResponse.json({ error: "Approval request not found." }, { status: 404 });
       }
+      let metaBankId: string | null = null;
+      try {
+        const parsedMeta = approval.metadata ? JSON.parse(approval.metadata) : null;
+        if (parsedMeta?.bankAccountId) metaBankId = String(parsedMeta.bankAccountId);
+      } catch {}
+      const bankAccountId = body.bankAccountId ? String(body.bankAccountId) : metaBankId;
 
       if (decision === "ESCALATE_MD") {
         const updated = await prisma.interDeptApproval.update({
@@ -228,7 +323,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Unsupported approval decision" }, { status: 400 });
     }
 
-    if (action === "sync_payroll_to_gl") {
+    if (action === "sync_payroll_to_gl" || action === "process_salary_payment") {
+      if (!canApprove) {
+        return NextResponse.json(
+          { error: "Forbidden: Only the Account Manager can disburse salaries and post payroll to GL." },
+          { status: 403 }
+        );
+      }
       const payrollRunId = String(body.payrollRunId || "");
       const bankAccountId = body.bankAccountId ? String(body.bankAccountId) : null;
 
@@ -239,7 +340,10 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "This payroll run has already been posted to the General Ledger." }, { status: 400 });
       }
 
-      const run = await prisma.payrollRun.findUnique({ where: { id: payrollRunId } });
+      const run = await prisma.payrollRun.findUnique({
+        where: { id: payrollRunId },
+        include: { items: true },
+      });
       if (!run) return NextResponse.json({ error: "Payroll run not found." }, { status: 404 });
 
       const totalExpense = Math.round((run.totalGross + run.totalEmployerPension + run.totalNsitf) * 100) / 100;
@@ -293,7 +397,24 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      return NextResponse.json({ journal });
+      let payslipsDispatched = 0;
+      if (run.status !== "PAID") {
+        await prisma.payrollRun.update({
+          where: { id: run.id },
+          data: { status: "PAID", paidBy: user.fullName, paidAt: new Date() },
+        });
+        for (const item of run.items || []) {
+          if (item.payslipEmailStatus !== "SENT") {
+            const r = await dispatchPayslipEmailForItem(
+              { id: run.id, period: run.period, title: run.title },
+              item as any
+            );
+            if (r.success) payslipsDispatched++;
+          }
+        }
+      }
+
+      return NextResponse.json({ journal, payslipsDispatched });
     }
 
     if (action === "convert_deal_to_invoice") {

@@ -6,15 +6,26 @@ export function canApproveAccounting(user: {
   roleBlueprint?: string | null;
   department?: string | null;
   seniorityLevel?: string | null;
+  jobTitle?: string | null;
 }): boolean {
   const role = String(user.role || "").toUpperCase();
   const blueprint = String(user.roleBlueprint || "").toUpperCase();
   const seniority = String(user.seniorityLevel || "").toUpperCase();
   const dept = String(user.department || "").toUpperCase();
+  const title = String(user.jobTitle || "").toUpperCase();
 
   if (blueprint === "FINANCE_OFFICER" || blueprint === "PAYROLL_OFFICER") {
     return false;
   }
+
+  const isManagerTitle =
+    title.includes("CHIEF FINANCIAL") ||
+    title.includes("CFO") ||
+    title.includes("FINANCE CONTROLLER") ||
+    title.includes("HEAD OF FINANCE") ||
+    title.includes("ACCOUNT MANAGER") ||
+    title.includes("FINANCE MANAGER") ||
+    title.includes("DIRECTOR");
 
   return (
     role === "SUPER_ADMIN" ||
@@ -22,6 +33,7 @@ export function canApproveAccounting(user: {
     blueprint === "FINANCE_MANAGER" ||
     dept === "EXECUTIVE" ||
     seniority === "EXECUTIVE" ||
+    isManagerTitle ||
     (dept === "FINANCE" && (seniority === "SENIOR" || seniority === "EXECUTIVE" || role === "ADMIN"))
   );
 }

@@ -1843,6 +1843,26 @@ model GoodsReceiptNote {
   createdAt      DateTime @default(now())
 }
 
+model FinanceVaultDocument {
+  id            String   @id @default(uuid())
+  title         String
+  category      String   @default("TEMPLATE") // TEMPLATE | BANK_STATEMENT | RECONCILIATION | TAX_FILING | AUDIT_PACK | SUPPORTING_DOC
+  fileName      String
+  mimeType      String
+  fileSize      Int
+  sha256Hash    String
+  scanStatus    String   @default("VERIFIED") // VERIFIED | QUARANTINED
+  encryptedData String   // AES-256-GCM encrypted payload (base64/json)
+  sheetJson     String?  // Encrypted parsed workbook JSON for in-app spreadsheet studio
+  uploadedBy    String
+  approvedBy    String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([category])
+  @@index([createdAt])
+}
+
 
 
 

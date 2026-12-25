@@ -65,25 +65,6 @@ export async function ensureDefaultChartOfAccounts() {
       });
     }
   }
-
-  // Ensure at least one default BankAccount exists linked to 1020
-  const bankCount = await prisma.bankAccount.count();
-  if (bankCount === 0) {
-    const glBank = await prisma.glAccount.findUnique({ where: { code: "1020" } });
-    await prisma.bankAccount.create({
-      data: {
-        accountName: "Dexta Africa Operating Account",
-        bankName: "Zenith Bank Plc",
-        accountNumber: "1010000001",
-        currency: "NGN",
-        glAccountId: glBank?.id || null,
-        openingBalance: 0,
-        currentBalance: 0,
-        isPrimary: true,
-        isActive: true,
-      },
-    });
-  }
 }
 
 export async function getAccountIdByCode(code: string): Promise<string> {
