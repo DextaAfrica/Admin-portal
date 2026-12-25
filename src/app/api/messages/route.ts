@@ -9,6 +9,7 @@ import {
   getChannelChatMeta,
   saveChannelChatMeta,
 } from "@/lib/messages/assistant";
+import { syncUsersAndEmployeeProfiles } from "@/lib/hr/profile-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -86,7 +87,7 @@ export async function GET(req: NextRequest) {
     const { user } = await getCurrentSession();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    await ensureDefaultChannels(user);
+    await Promise.all([ensureDefaultChannels(user), syncUsersAndEmployeeProfiles()]);
 
     const { searchParams } = new URL(req.url);
     const channelId = searchParams.get("channelId");
@@ -141,11 +142,35 @@ export async function GET(req: NextRequest) {
       ]);
     }
 
-    // Colleagues list for Direct Messaging (privacy-safe: only id, fullName, department, jobTitle)
-    const colleagues = await prisma.user.findMany({
-      where: { status: "ACTIVE", id: { not: user.id } },
-      select: { id: true, fullName: true, department: true, jobTitle: true },
-      orderBy: { fullName: "asc" },
+    // Colleagues list for Direct Messaging (privacy-safe: internal active staff synced with EmployeeProfile)
+    const [rawColleagues, empProfiles] = await Promise.all([
+      prisma.user.findMany({
+        where: {
+          status: "ACTIVE",
+          id: { not: user.id },
+          role: { notIn: ["CLIENT", "INVESTOR", "PARTNER"] },
+          primaryWorkspace: { not: "client" },
+        },
+        select: { id: true, email: true, fullName: true, department: true, jobTitle: true },
+        orderBy: { fullName: "asc" },
+      }),
+      prisma.employeeProfile.findMany({
+        select: { userId: true, workEmail: true, employeeNumber: true, jobTitle: true, department: true },
+      }),
+    ]);
+
+    const empByUserId = new Map(empProfiles.filter((e) => e.userId).map((e) => [e.userId!, e]));
+    const empByEmail = new Map(empProfiles.map((e) => [e.workEmail.toLowerCase(), e]));
+
+    const colleagues = rawColleagues.map((u) => {
+      const emp = empByUserId.get(u.id) || empByEmail.get(u.email.toLowerCase());
+      return {
+        id: u.id,
+        fullName: u.fullName,
+        department: emp?.department || u.department,
+        jobTitle: emp?.jobTitle || u.jobTitle,
+        employeeNumber: emp?.employeeNumber || null,
+      };
     });
 
     return NextResponse.json({
@@ -170,7 +195,7 @@ export async function POST(req: NextRequest) {
     const { user } = await getCurrentSession();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    await ensureDefaultChannels(user);
+    await Promise.all([ensureDefaultChannels(user), syncUsersAndEmployeeProfiles()]);
 
     const body = await req.json();
     const { channelId, recipientUserId, messageBody, priority = "NORMAL", replyTo } = body;

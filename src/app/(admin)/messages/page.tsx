@@ -55,6 +55,7 @@ interface Colleague {
   fullName: string;
   department: string;
   jobTitle: string | null;
+  employeeNumber?: string | null;
 }
 
 interface ChannelMeta {
@@ -367,6 +368,7 @@ export default function InternalMessagesPage() {
                     </p>
                     <p className="text-[10px] text-slate-500 truncate">
                       {col.jobTitle || col.department} • {col.department}
+                      {col.employeeNumber ? ` • ${col.employeeNumber}` : ""}
                     </p>
                   </div>
                 </button>
@@ -792,10 +794,11 @@ export default function InternalMessagesPage() {
           {isBotActive && (
             <div className="flex flex-wrap items-center gap-1.5 pb-1">
               {[
+                "Show all synced staff",
                 "What is my leave balance?",
                 "Check payroll status",
+                "Check KPI & performance status",
                 "How do 5-day onboarding links work?",
-                "How to sync biometric scanner?",
                 "Draft a team announcement",
               ].map((prompt) => (
                 <button

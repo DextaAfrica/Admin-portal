@@ -63,7 +63,7 @@ export async function generateDextaBotReply(
   const q = rawPrompt.replace(/@dexta/gi, "").trim().toLowerCase();
   const firstName = (user.fullName || "Colleague").split(" ")[0];
 
-  const [emp, pendingLeaves, payrollRuns] = await Promise.all([
+  const [emp, pendingLeaves, payrollRuns, allStaff, kpiCount] = await Promise.all([
     prisma.employeeProfile
       .findFirst({
         where: { OR: [{ userId: user.id }, { workEmail: user.email.toLowerCase() }] },
@@ -78,7 +78,27 @@ export async function generateDextaBotReply(
       .catch(() => null),
     prisma.leaveRequest.count({ where: { status: "PENDING" } }).catch(() => 0),
     prisma.payrollRun.findMany({ orderBy: { period: "desc" }, take: 1 }).catch(() => []),
+    prisma.employeeProfile
+      .findMany({
+        where: { status: { in: ["ACTIVE", "PROBATION", "ON_LEAVE", "ONBOARDING"] } },
+        select: { fullName: true, department: true, jobTitle: true, employeeNumber: true },
+        orderBy: { fullName: "asc" },
+      })
+      .catch(() => []),
+    prisma.performanceKPI.count().catch(() => 0),
   ]);
+
+  if (/staff|team|directory|colleague|who|synced|people|department/.test(q)) {
+    const preview = allStaff
+      .slice(0, 12)
+      .map((s) => `• ${s.fullName} (${s.employeeNumber}) — ${s.jobTitle} • ${s.department}`)
+      .join("\n");
+    return `Hi ${firstName}! **${allStaff.length}** active staff profiles are synced across User Accounts & HR Directory:\n${preview || "• No staff profiles found."}${allStaff.length > 12 ? `\n...and ${allStaff.length - 12} more.` : ""}`;
+  }
+
+  if (/kpi|performance|appraisal|score/.test(q)) {
+    return `Hi ${firstName}! **KPI & Performance Monitor** status:\n• Active KPIs tracked: **${kpiCount}** across **${allStaff.length}** synced staff.\n• Covers all departments including HR, Finance, IT, Operations, and Sales.\n• Open HR → Performance & Exit → **1. Performance Monitor** to view live scorecards or apply role KPI templates.`;
+  }
 
   if (/leave|holiday|vacation|balance|off/.test(q)) {
     if (emp) {

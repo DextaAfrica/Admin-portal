@@ -7,6 +7,7 @@ import { CreateHrEmployeeSchema, formatZodError } from "@/lib/validation/schemas
 import { backendApi } from "@/lib/backend-api";
 import { dispatchHrDepartmentNotifications } from "@/lib/hr/notifications";
 import { resolveHrScope } from "@/lib/hr/access";
+import { syncUsersAndEmployeeProfiles } from "@/lib/hr/profile-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,8 @@ export async function GET(req: NextRequest) {
         { status: 403 }
       );
     }
+
+    await syncUsersAndEmployeeProfiles();
 
     const { searchParams } = new URL(req.url);
     const department = searchParams.get("department");
@@ -397,6 +400,8 @@ export async function DELETE(req: NextRequest) {
         { status: 403 }
       );
     }
+
+    await syncUsersAndEmployeeProfiles();
 
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
