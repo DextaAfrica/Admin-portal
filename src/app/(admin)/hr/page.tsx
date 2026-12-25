@@ -1365,8 +1365,21 @@ export default function HrDashboardPage() {
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-50 dark:bg-red-500/10 text-[#ED2618]">
                       <FileText className="h-5 w-5" />
                     </div>
-                    <Badge variant="success" className="text-[10px]">
-                      Verified Vault
+                    <Badge
+                      variant={
+                        (doc as any).verificationStatus === "REJECTED_REUPLOAD"
+                          ? "danger"
+                          : (doc as any).verificationStatus === "PENDING_HR_REVIEW"
+                            ? "warning"
+                            : "success"
+                      }
+                      className="text-[10px]"
+                    >
+                      {(doc as any).verificationStatus === "REJECTED_REUPLOAD"
+                        ? "Re-upload Required"
+                        : (doc as any).verificationStatus === "PENDING_HR_REVIEW"
+                          ? "Pending HR Scan"
+                          : "Verified Vault"}
                     </Badge>
                   </div>
 
@@ -1380,12 +1393,14 @@ export default function HrDashboardPage() {
                     <p className="text-[11px] text-slate-400 mt-1">
                       Category: {doc.category.replace("_", " ")} • Added {formatDate(doc.createdAt)}
                     </p>
+                    {(doc as any).sha256Hash && (
+                      <p className="text-[10px] font-mono text-slate-400 truncate mt-0.5" title={(doc as any).sha256Hash}>
+                        SHA256: {(doc as any).sha256Hash.slice(0, 16)}...
+                      </p>
+                    )}
                   </div>
 
-                  <div className="pt-2 border-t border-slate-100 dark:border-white/10 flex items-center justify-between">
-                    <span className="text-[11px] text-slate-400 font-mono">
-                      {emp.employeeNumber}
-                    </span>
+                  <div className="pt-2 border-t border-slate-100 dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
                     <a
                       href={doc.fileUrl}
                       target="_blank"
@@ -1393,8 +1408,52 @@ export default function HrDashboardPage() {
                       className="inline-flex items-center gap-1 text-xs font-bold text-[#ED2618] hover:underline"
                     >
                       <Download className="h-3.5 w-3.5" />
-                      <span>Access Document</span>
+                      <span>Inspect File</span>
                     </a>
+                    {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isSuperAdmin) && (
+                      <div className="flex items-center gap-1.5">
+                        {(doc as any).verificationStatus !== "VERIFIED" && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const res = await fetch("/api/hr/documents", {
+                                method: "PATCH",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ id: doc.id, verificationStatus: "VERIFIED" }),
+                              });
+                              if (res.ok) {
+                                toastSuccess("Document Verified", `${doc.title} locked to vault.`);
+                                fetchData();
+                              }
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold hover:bg-emerald-700 cursor-pointer"
+                          >
+                            Verify
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await fetch("/api/hr/documents", {
+                              method: "PATCH",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({
+                                id: doc.id,
+                                verificationStatus: "REJECTED_REUPLOAD",
+                                scanNotes: "Document unreadable or incomplete. Please upload a clearer scan.",
+                              }),
+                            });
+                            if (res.ok) {
+                              toastSuccess("Re-upload Requested", `Notified ${emp.fullName} to re-upload.`);
+                              fetchData();
+                            }
+                          }}
+                          className="px-2.5 py-1 rounded-lg border border-red-200 text-red-600 text-[11px] font-bold hover:bg-red-50 cursor-pointer"
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               ))
@@ -1686,13 +1745,39 @@ export default function HrDashboardPage() {
             </div>
 
             <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-white/10">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 className="font-bold text-slate-900 dark:text-white">
                   Internal Vault Documents ({selectedEmployee.documents?.length || 0})
                 </h4>
                 {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isSuperAdmin) && (
-                  <button
-                    type="button"
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await fetch("/api/hr/onboarding-link", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ employeeId: selectedEmployee.id }),
+                        });
+                        const d = await res.json();
+                        if (!res.ok) {
+                          toastError("Link Error", d.error || "Could not generate onboarding link.");
+                          return;
+                        }
+                        navigator.clipboard?.writeText(d.onboardingUrl);
+                        toastSuccess(
+                          "Onboarding Link Sent & Copied",
+                          d.emailSent
+                            ? `Emailed secure NDPA upload link to ${selectedEmployee.workEmail}.`
+                            : `Link copied to clipboard: ${d.onboardingUrl}`
+                        );
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#ED2618] text-white px-3 py-1.5 text-xs font-bold hover:bg-red-700 cursor-pointer"
+                    >
+                      <Mail className="w-3.5 h-3.5" /> Send Onboarding Vault Link
+                    </button>
+                    <button
+                      type="button"
                     onClick={() => {
                       const empAny = selectedEmployee as any;
                       setEditEmpForm({
@@ -1723,6 +1808,7 @@ export default function HrDashboardPage() {
                   >
                     <Edit3 className="w-3.5 h-3.5" /> Edit Profile, Birthday &amp; Salary
                   </button>
+                  </div>
                 )}
               </div>
               <div className="space-y-2">

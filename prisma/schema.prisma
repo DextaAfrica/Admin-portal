@@ -289,6 +289,11 @@ model EmployeeProfile {
   nhfEnabled         Boolean            @default(false)
   whtEnabled         Boolean            @default(false)
   pensionExempt      Boolean            @default(false)
+  onboardingToken    String?            @unique
+  privacyPolicyAcceptedAt DateTime?
+  privacyPolicyVersion String?
+  privacyConsentIp   String?
+  retentionExpiresAt DateTime?
   annualLeaveBalance Int                @default(20)
   usedLeaveDays      Int                @default(0)
   compensation       String?            // Optional encrypted or formatted salary tier / grade
@@ -316,11 +321,16 @@ model EmployeeDocument {
   employee    EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   title       String
   category    String          // "BIODATA", "CV", "QUALIFICATIONS", "IDENTIFICATION", "GUARANTOR", "CONTRACT", "NEXT_OF_KIN", "BANK_PENSION", "EMERGENCY_CONTACT"
-  fileUrl     String
-  fileSize    Int             @default(0)
-  mimeType    String          @default("application/pdf")
-  verified    Boolean         @default(true)
-  createdAt   DateTime        @default(now())
+  fileUrl            String
+  fileSize           Int             @default(0)
+  mimeType           String          @default("application/pdf")
+  verified           Boolean         @default(true)
+  verificationStatus String          @default("PENDING_HR_REVIEW") // "PENDING_HR_REVIEW", "VERIFIED", "REJECTED_REUPLOAD"
+  scanNotes          String?
+  reviewedBy         String?
+  reviewedAt         DateTime?
+  sha256Hash         String?
+  createdAt          DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
 
   @@index([employeeId])
