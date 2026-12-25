@@ -36,6 +36,12 @@ export default function EmployeeOnboardingVaultPage() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [locked, setLocked] = useState(true);
+  const [maskedEmail, setMaskedEmail] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpCode, setOtpCode] = useState("");
+  const [requestingOtp, setRequestingOtp] = useState(false);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [employee, setEmployee] = useState<any>(null);
   const [policy, setPolicy] = useState<any>(null);
   const [checklist, setChecklist] = useState<DocSpec[]>([]);
@@ -54,6 +60,8 @@ export default function EmployeeOnboardingVaultPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Invalid onboarding link");
+      setLocked(Boolean(data.locked));
+      setMaskedEmail(data.employee?.maskedEmail || "");
       setEmployee(data.employee);
       setPolicy(data.policy);
       setChecklist(data.checklist || []);
@@ -69,6 +77,48 @@ export default function EmployeeOnboardingVaultPage() {
     loadPortal();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
+
+  const handleRequestOtp = async () => {
+    if (!token) return;
+    setRequestingOtp(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/hr/onboarding/${encodeURIComponent(token)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "request_otp" }),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || "Failed to send access code");
+      setOtpSent(true);
+      if (d.maskedEmail) setMaskedEmail(d.maskedEmail);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Could not send code");
+    } finally {
+      setRequestingOtp(false);
+    }
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token || !otpCode.trim()) return;
+    setVerifyingOtp(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/hr/onboarding/${encodeURIComponent(token)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "verify_otp", code: otpCode.trim() }),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || "Invalid access code");
+      await loadPortal();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Verification failed");
+    } finally {
+      setVerifyingOtp(false);
+    }
+  };
 
   const handleAcceptPolicy = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -130,6 +180,76 @@ export default function EmployeeOnboardingVaultPage() {
           <Lock className="w-10 h-10 text-red-600 mx-auto" />
           <h1 className="text-lg font-extrabold text-zinc-900">Onboarding Vault Unavailable</h1>
           <p className="text-sm text-zinc-500">{error || "This onboarding link is invalid or expired."}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (locked) {
+    return (
+      <div className="min-h-screen bg-zinc-50 flex items-center justify-center p-4 sm:p-6">
+        <div className="max-w-md w-full bg-white rounded-3xl border border-zinc-200 p-7 sm:p-8 shadow-sm space-y-5">
+          <div className="w-12 h-12 rounded-2xl bg-red-50 border border-red-200 flex items-center justify-center">
+            <Lock className="w-6 h-6 text-red-600" />
+          </div>
+          <div>
+            <p className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-red-600">
+              AES-256 ENCRYPTED ONBOARDING VAULT
+            </p>
+            <h1 className="text-xl font-extrabold text-zinc-900 mt-1">
+              Verify Your Identity, {employee.fullName}
+            </h1>
+            <p className="text-xs text-zinc-500 mt-1 leading-relaxed">
+              To protect your personal documents under NDPA 2023, request a 6-digit one-time passcode sent to your registered email ({maskedEmail || "on file"}).
+            </p>
+          </div>
+
+          {error && (
+            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-bold text-red-700">
+              {error}
+            </div>
+          )}
+
+          {!otpSent ? (
+            <button
+              type="button"
+              disabled={requestingOtp}
+              onClick={handleRequestOtp}
+              className="w-full py-3 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 disabled:opacity-60 cursor-pointer"
+            >
+              {requestingOtp ? "Sending One-Time Code..." : "Send 6-Digit One-Time Code"}
+            </button>
+          ) : (
+            <form onSubmit={handleVerifyOtp} className="space-y-3">
+              <p className="text-xs text-emerald-700 font-semibold bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+                A 6-digit encrypted access code has been sent to <strong>{maskedEmail}</strong>.
+              </p>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                required
+                placeholder="Enter 6-digit code"
+                value={otpCode}
+                onChange={(e) => setOtpCode(e.target.value)}
+                className="w-full text-center font-mono text-xl font-extrabold tracking-[0.35em] rounded-xl border border-zinc-200 px-4 py-3"
+              />
+              <button
+                type="submit"
+                disabled={verifyingOtp}
+                className="w-full py-3 rounded-xl bg-zinc-900 text-white text-xs font-bold hover:bg-zinc-800 disabled:opacity-60 cursor-pointer"
+              >
+                {verifyingOtp ? "Decrypting Vault..." : "Unlock Encrypted Vault"}
+              </button>
+              <button
+                type="button"
+                onClick={handleRequestOtp}
+                className="w-full text-xs font-semibold text-zinc-500 hover:text-zinc-900 cursor-pointer"
+              >
+                Resend Code
+              </button>
+            </form>
+          )}
         </div>
       </div>
     );

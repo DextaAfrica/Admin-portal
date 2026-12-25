@@ -1402,7 +1402,7 @@ export default function HrDashboardPage() {
 
                   <div className="pt-2 border-t border-slate-100 dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
                     <a
-                      href={doc.fileUrl}
+                      href={doc.fileUrl?.startsWith("vault://") ? `/api/hr/documents/${doc.id}/download` : doc.fileUrl}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-1 text-xs font-bold text-[#ED2618] hover:underline"
