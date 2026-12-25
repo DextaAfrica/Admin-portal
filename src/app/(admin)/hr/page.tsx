@@ -32,6 +32,8 @@ import {
   FileSpreadsheet,
   Trash2,
   Upload,
+  Sparkles,
+  Edit3,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -43,6 +45,10 @@ import { CreateHrEmployeeSchema, formatZodError } from "@/lib/validation/schemas
 import { HrSelfServicePanel } from "@/components/hr/HrSelfServicePanel";
 import { HrRecruitmentPanel } from "@/components/hr/HrRecruitmentPanel";
 import { HrAttendanceLeavePanel } from "@/components/hr/HrAttendanceLeavePanel";
+import { HrFormsHub } from "@/components/hr/HrFormsHub";
+import { HrApprovalsQueuePanel } from "@/components/hr/HrApprovalsQueuePanel";
+import { HrCelebrationsPanel } from "@/components/hr/HrCelebrationsPanel";
+import { DonutBreakdownChart } from "@/components/dashboard/DashboardCharts";
 import { HrPayrollCompliancePanel } from "@/components/hr/HrPayrollCompliancePanel";
 import { HrPerformanceRelationsPanel } from "@/components/hr/HrPerformanceRelationsPanel";
 import { HrReportsPanel } from "@/components/hr/HrReportsPanel";
@@ -121,6 +127,9 @@ export default function HrDashboardPage() {
     | "payroll_compliance"
     | "performance_relations"
     | "documents"
+    | "forms"
+    | "approvals"
+    | "celebrations"
     | "reports"
   >("overview");
   const [hrScope, setHrScope] = React.useState<any>(null);
@@ -140,10 +149,31 @@ export default function HrDashboardPage() {
   // Modals
   const [isOnboardOpen, setIsOnboardOpen] = React.useState(false);
   const [selectedEmployee, setSelectedEmployee] = React.useState<Employee | null>(null);
+  const [editEmpOpen, setEditEmpOpen] = React.useState(false);
+  const [editEmpForm, setEditEmpForm] = React.useState({
+    fullName: "",
+    department: "",
+    jobTitle: "",
+    dateOfBirth: "",
+    startDate: "",
+    monthlyGross: "",
+    employmentCategory: "STAFF",
+    bankName: "",
+    bankAccountNumber: "",
+    pfaName: "",
+    pensionPin: "",
+    taxId: "",
+    annualRentPaid: "",
+    annualLeaveBalance: "20",
+  });
+  const [savingEmpEdit, setSavingEmpEdit] = React.useState(false);
   const [reviewLeave, setReviewLeave] = React.useState<LeaveRequest | null>(null);
   const [reviewerDecision, setReviewerDecision] = React.useState<"APPROVED" | "REJECTED">("APPROVED");
   const [reviewerNotes, setReviewerNotes] = React.useState("");
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [confirmDeleteDoc, setConfirmDeleteDoc] = React.useState<{ id: string; title: string } | null>(null);
+  const [confirmDeleteStaff, setConfirmDeleteStaff] = React.useState<Employee | null>(null);
+  const [isDeletingHrItem, setIsDeletingHrItem] = React.useState(false);
 
   // Smart Document Import State
   const [isSmartImportOpen, setIsSmartImportOpen] = React.useState(false);
@@ -457,8 +487,8 @@ export default function HrDashboardPage() {
         </div>
       </div>
 
-      {/* Navigation Tabs (Clean LeadStack-style 5-tab bar) */}
-      <div className="flex items-center gap-2 border-b border-slate-200/80 dark:border-white/10 pb-2 overflow-x-auto no-scrollbar flex-nowrap">
+      {/* Navigation Tabs (Wrap-Safe Responsive) */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200/80 dark:border-white/10 pb-2">
         {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isManager || hrScope?.isFinance) && (
           <button
             type="button"
@@ -548,7 +578,7 @@ export default function HrDashboardPage() {
           </>
         )}
 
-        {(hrScope?.canRunPayroll || hrScope?.isManagement || hrScope?.isFinance) && (
+        {(hrScope?.canRunPayroll || hrScope?.isHr || hrScope?.isManagement || hrScope?.isFinance || hrScope?.isSuperAdmin) && (
           <button
             type="button"
             onClick={() => setActiveTab("payroll_compliance")}
@@ -559,7 +589,22 @@ export default function HrDashboardPage() {
             }`}
           >
             <Banknote className="h-3.5 w-3.5" />
-            <span>Payroll</span>
+            <span>Payroll Worksheet</span>
+          </button>
+        )}
+
+        {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isSuperAdmin) && (
+          <button
+            type="button"
+            onClick={() => setActiveTab("approvals")}
+            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
+              activeTab === "approvals"
+                ? "bg-[#ED2618] text-white shadow-sm"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
+            }`}
+          >
+            <Shield className="h-3.5 w-3.5" />
+            <span>{hrScope?.isHrAssistant ? "My Queued Requests" : "HR Approvals"}</span>
           </button>
         )}
 
@@ -578,6 +623,36 @@ export default function HrDashboardPage() {
           </button>
         )}
 
+        {(hrScope?.isHr || hrScope?.isManagement) && (
+          <button
+            type="button"
+            onClick={() => setActiveTab("forms")}
+            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
+              activeTab === "forms"
+                ? "bg-[#ED2618] text-white shadow-sm"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
+            }`}
+          >
+            <FileText className="h-3.5 w-3.5" />
+            <span>HR Forms</span>
+          </button>
+        )}
+
+        {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isSuperAdmin) && (
+          <button
+            type="button"
+            onClick={() => setActiveTab("celebrations")}
+            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
+              activeTab === "celebrations"
+                ? "bg-[#ED2618] text-white shadow-sm"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>Birthdays &amp; Milestones</span>
+          </button>
+        )}
+
         {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isFinance) && (
           <button
             type="button"
@@ -593,6 +668,22 @@ export default function HrDashboardPage() {
           </button>
         )}
       </div>
+
+      {/* HR ASSISTANT GOVERNANCE NOTICE */}
+      {hrScope?.isHrAssistant && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/80 dark:bg-amber-500/10 dark:border-amber-500/20 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200">
+          <span>
+            <strong>HR Assistant Desk:</strong> Any staff onboarding, profile edits, leave approvals, payroll submissions, or form reviews you initiate are automatically routed to the <strong>HR Manager Approval Queue</strong> before concluding.
+          </span>
+          <button
+            type="button"
+            onClick={() => setActiveTab("approvals")}
+            className="self-start sm:self-center px-3 py-1 rounded-lg bg-amber-600 text-white font-bold text-[11px] hover:bg-amber-700 shrink-0 cursor-pointer"
+          >
+            View My Queue
+          </button>
+        </div>
+      )}
 
       {/* OVERVIEW HOME TAB (LeadStack-style Simple Action Hub) */}
       {activeTab === "overview" && (
@@ -754,6 +845,57 @@ export default function HrDashboardPage() {
               </p>
               <p className="mt-1 text-[11px] text-slate-400">Staff contracts uploaded</p>
             </div>
+          </div>
+
+          {/* Live HR Analytics Charts */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <DonutBreakdownChart
+              title="Workforce by Department"
+              subtitle="Live headcount distribution across Dexta Africa divisions"
+              centerLabel="STAFF"
+              centerValue={String(employees.length)}
+              segments={(() => {
+                const palette = ["#ED2618", "#2563EB", "#059669", "#D97706", "#7C3AED", "#0891B2"];
+                const counts = new Map<string, number>();
+                for (const e of employees) {
+                  counts.set(e.department || "Other", (counts.get(e.department || "Other") || 0) + 1);
+                }
+                return Array.from(counts.entries()).map(([dept, count], idx) => ({
+                  label: dept,
+                  value: count,
+                  color: palette[idx % palette.length],
+                  displayValue: `${count} staff`,
+                }));
+              })()}
+            />
+            <DonutBreakdownChart
+              title="Employment & Leave Posture"
+              subtitle="Active workforce status & leave utilization"
+              centerLabel="ACTIVE"
+              centerValue={String(employees.filter((e) => e.status === "ACTIVE").length)}
+              segments={[
+                {
+                  label: "Active Staff",
+                  value: employees.filter((e) => e.status === "ACTIVE").length,
+                  color: "#059669",
+                },
+                {
+                  label: "On Probation / Onboarding",
+                  value: employees.filter((e) => e.status === "PROBATION" || e.status === "ONBOARDING").length,
+                  color: "#D97706",
+                },
+                {
+                  label: "On Leave",
+                  value: employees.filter((e) => e.status === "ON_LEAVE").length,
+                  color: "#2563EB",
+                },
+                {
+                  label: "Pending Leave Requests",
+                  value: leaves.filter((l) => l.status !== "APPROVED" && l.status !== "REJECTED").length,
+                  color: "#ED2618",
+                },
+              ]}
+            />
           </div>
 
           {/* Alerts & Visual Insights */}
@@ -1000,6 +1142,17 @@ export default function HrDashboardPage() {
 
       {/* REPORTS & MANAGEMENT EXPORTS */}
       {activeTab === "reports" && <HrReportsPanel scope={hrScope} />}
+
+      {/* DIGITAL HR FORMS HUB */}
+      {activeTab === "forms" && <HrFormsHub scope={hrScope} employees={employees} />}
+
+      {/* HR MANAGER APPROVALS & HR ASSISTANT QUEUE */}
+      {activeTab === "approvals" && (
+        <HrApprovalsQueuePanel scope={hrScope} onRefreshOverview={fetchData} />
+      )}
+
+      {/* BIRTHDAYS & WORK ANNIVERSARIES */}
+      {activeTab === "celebrations" && <HrCelebrationsPanel scope={hrScope} />}
 
       {/* TAB 1: STAFF DIRECTORY */}
       {activeTab === "directory" && (
@@ -1496,9 +1649,45 @@ export default function HrDashboardPage() {
             </div>
 
             <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-white/10">
-              <h4 className="font-bold text-slate-900 dark:text-white">
-                Internal Vault Documents ({selectedEmployee.documents?.length || 0})
-              </h4>
+              <div className="flex items-center justify-between">
+                <h4 className="font-bold text-slate-900 dark:text-white">
+                  Internal Vault Documents ({selectedEmployee.documents?.length || 0})
+                </h4>
+                {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isSuperAdmin) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const empAny = selectedEmployee as any;
+                      setEditEmpForm({
+                        fullName: selectedEmployee.fullName || "",
+                        department: selectedEmployee.department || "Operations",
+                        jobTitle: selectedEmployee.jobTitle || "",
+                        dateOfBirth: empAny.dateOfBirth
+                          ? new Date(empAny.dateOfBirth).toISOString().slice(0, 10)
+                          : "",
+                        startDate: selectedEmployee.startDate
+                          ? new Date(selectedEmployee.startDate).toISOString().slice(0, 10)
+                          : "",
+                        monthlyGross: String(
+                          empAny.monthlyGross || (empAny.baseSalary || 0) + (empAny.allowances || 0) || ""
+                        ),
+                        employmentCategory: empAny.employmentCategory || "STAFF",
+                        bankName: empAny.bankName || "",
+                        bankAccountNumber: empAny.bankAccountNumber || "",
+                        pfaName: empAny.pfaName || "",
+                        pensionPin: empAny.pensionPin || "",
+                        taxId: empAny.taxId || "",
+                        annualRentPaid: String(empAny.annualRentPaid || ""),
+                        annualLeaveBalance: String(selectedEmployee.annualLeaveBalance ?? 20),
+                      });
+                      setEditEmpOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 dark:bg-white dark:text-slate-900 text-white px-3 py-1.5 text-xs font-bold cursor-pointer"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" /> Edit Profile, Birthday &amp; Salary
+                  </button>
+                )}
+              </div>
               <div className="space-y-2">
                 {selectedEmployee.documents?.map((doc) => (
                   <div
@@ -1525,23 +1714,7 @@ export default function HrDashboardPage() {
                       {(hrScope?.isHr || hrScope?.isManagement) && (
                         <button
                           type="button"
-                          onClick={async () => {
-                            if (!confirm(`Delete document "${doc.title}"?`)) return;
-                            const res = await fetch(`/api/hr/documents?id=${encodeURIComponent(doc.id)}`, {
-                              method: "DELETE",
-                            });
-                            if (!res.ok) {
-                              toastError("Delete Failed", "Could not delete document.");
-                              return;
-                            }
-                            toastSuccess("Document Deleted", `"${doc.title}" removed from vault.`);
-                            setSelectedEmployee((prev) =>
-                              prev
-                                ? { ...prev, documents: prev.documents.filter((d) => d.id !== doc.id) }
-                                : null
-                            );
-                            fetchData();
-                          }}
+                          onClick={() => setConfirmDeleteDoc({ id: doc.id, title: doc.title })}
                           className="inline-flex items-center gap-1 font-bold text-slate-400 hover:text-red-500 cursor-pointer"
                           title="Delete document"
                         >
@@ -1563,22 +1736,7 @@ export default function HrDashboardPage() {
                   size="xs"
                   variant="danger"
                   leftIcon={<Trash2 className="h-3.5 w-3.5" />}
-                  onClick={async () => {
-                    if (!confirm(`Permanently delete ${selectedEmployee.fullName} (${selectedEmployee.employeeNumber})?`)) {
-                      return;
-                    }
-                    const res = await fetch(`/api/hr/employees?id=${encodeURIComponent(selectedEmployee.id)}`, {
-                      method: "DELETE",
-                    });
-                    if (!res.ok) {
-                      const d = await res.json().catch(() => ({}));
-                      toastError("Delete Failed", d.error || "Could not delete staff record.");
-                      return;
-                    }
-                    toastSuccess("Staff Record Deleted", `${selectedEmployee.fullName} has been removed.`);
-                    setSelectedEmployee(null);
-                    fetchData();
-                  }}
+                  onClick={() => setConfirmDeleteStaff(selectedEmployee)}
                 >
                   Delete Staff Record
                 </Button>
@@ -1586,6 +1744,202 @@ export default function HrDashboardPage() {
             )}
           </div>
         )}
+      </Modal>
+
+      {/* EDIT EMPLOYEE PROFILE, BIRTHDAY & COMPENSATION MODAL */}
+      <Modal
+        isOpen={editEmpOpen && Boolean(selectedEmployee)}
+        onClose={() => setEditEmpOpen(false)}
+        title={`Edit Staff Record — ${selectedEmployee?.fullName || ""}`}
+        description="Update Birthday, Job Title, Compensation, Bank, PFA, RSA PIN, and Annual Rent for NTA 2025 Payroll & Automated Celebrations."
+        maxWidth="2xl"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!selectedEmployee) return;
+            setSavingEmpEdit(true);
+            try {
+              const res = await fetch("/api/hr/employees", {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  id: selectedEmployee.id,
+                  ...editEmpForm,
+                  monthlyGross: editEmpForm.monthlyGross ? Number(editEmpForm.monthlyGross) : undefined,
+                  annualRentPaid: editEmpForm.annualRentPaid ? Number(editEmpForm.annualRentPaid) : 0,
+                  annualLeaveBalance: Number(editEmpForm.annualLeaveBalance) || 20,
+                }),
+              });
+              const data = await res.json();
+              if (!res.ok) throw new Error(data.error || "Failed to update employee");
+              if (data.queuedForHrApproval) {
+                toastSuccess(
+                  "Queued for HR Manager",
+                  "Profile update submitted to the HR Manager Approval Queue."
+                );
+              } else {
+                toastSuccess("Staff Record Updated", "Changes saved to employee directory.");
+              }
+              setEditEmpOpen(false);
+              setSelectedEmployee(null);
+              fetchData();
+            } catch (err: any) {
+              toastError("Update Failed", err.message);
+            } finally {
+              setSavingEmpEdit(false);
+            }
+          }}
+          className="space-y-3 text-xs"
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="block space-y-1">
+              <span className="font-bold">Full Name</span>
+              <input
+                type="text"
+                required
+                value={editEmpForm.fullName}
+                onChange={(e) => setEditEmpForm((p) => ({ ...p, fullName: e.target.value }))}
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="font-bold">Job Title</span>
+              <input
+                type="text"
+                required
+                value={editEmpForm.jobTitle}
+                onChange={(e) => setEditEmpForm((p) => ({ ...p, jobTitle: e.target.value }))}
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="font-bold">Department</span>
+              <input
+                type="text"
+                required
+                value={editEmpForm.department}
+                onChange={(e) => setEditEmpForm((p) => ({ ...p, department: e.target.value }))}
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="font-bold">Category</span>
+              <select
+                value={editEmpForm.employmentCategory}
+                onChange={(e) =>
+                  setEditEmpForm((p) => ({ ...p, employmentCategory: e.target.value }))
+                }
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
+              >
+                <option value="STAFF">Regular Staff (PAYE / Pension)</option>
+                <option value="CONTRACT">Contract Staff (WHT)</option>
+              </select>
+            </label>
+            <label className="block space-y-1">
+              <span className="font-bold">Date of Birth (Auto Birthday Email)</span>
+              <input
+                type="date"
+                value={editEmpForm.dateOfBirth}
+                onChange={(e) => setEditEmpForm((p) => ({ ...p, dateOfBirth: e.target.value }))}
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="font-bold">Start Date (Work Anniversary)</span>
+              <input
+                type="date"
+                value={editEmpForm.startDate}
+                onChange={(e) => setEditEmpForm((p) => ({ ...p, startDate: e.target.value }))}
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="font-bold">Monthly Gross Salary (₦)</span>
+              <input
+                type="number"
+                min={0}
+                value={editEmpForm.monthlyGross}
+                onChange={(e) => setEditEmpForm((p) => ({ ...p, monthlyGross: e.target.value }))}
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2 font-mono"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="font-bold">Annual Rent Paid (₦ — 20% Relief)</span>
+              <input
+                type="number"
+                min={0}
+                value={editEmpForm.annualRentPaid}
+                onChange={(e) => setEditEmpForm((p) => ({ ...p, annualRentPaid: e.target.value }))}
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2 font-mono"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="font-bold">Bank Name</span>
+              <input
+                type="text"
+                value={editEmpForm.bankName}
+                onChange={(e) => setEditEmpForm((p) => ({ ...p, bankName: e.target.value }))}
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="font-bold">Account Number</span>
+              <input
+                type="text"
+                value={editEmpForm.bankAccountNumber}
+                onChange={(e) =>
+                  setEditEmpForm((p) => ({ ...p, bankAccountNumber: e.target.value }))
+                }
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2 font-mono"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="font-bold">PFA Name</span>
+              <input
+                type="text"
+                value={editEmpForm.pfaName}
+                onChange={(e) => setEditEmpForm((p) => ({ ...p, pfaName: e.target.value }))}
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="font-bold">RSA PIN / TIN</span>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  placeholder="RSA PIN"
+                  value={editEmpForm.pensionPin}
+                  onChange={(e) => setEditEmpForm((p) => ({ ...p, pensionPin: e.target.value }))}
+                  className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-2.5 py-2 font-mono"
+                />
+                <input
+                  type="text"
+                  placeholder="TIN"
+                  value={editEmpForm.taxId}
+                  onChange={(e) => setEditEmpForm((p) => ({ ...p, taxId: e.target.value }))}
+                  className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-2.5 py-2 font-mono"
+                />
+              </div>
+            </label>
+          </div>
+          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-white/10">
+            <button
+              type="button"
+              onClick={() => setEditEmpOpen(false)}
+              className="px-4 py-2 rounded-xl border border-slate-200 font-bold"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingEmpEdit}
+              className="px-4 py-2 rounded-xl bg-[#ED2618] text-white font-bold hover:bg-red-700 disabled:opacity-60"
+            >
+              {savingEmpEdit ? "Saving..." : "Save Staff Record"}
+            </button>
+          </div>
+        </form>
       </Modal>
 
       {/* MODAL: SMART DOCUMENT EXTRACTION & BULK ONBOARDING */}
@@ -1761,6 +2115,116 @@ export default function HrDashboardPage() {
             </div>
           )}
         </div>
+      </Modal>
+
+      {/* Confirm Delete HR Document Modal */}
+      <Modal
+        isOpen={Boolean(confirmDeleteDoc)}
+        onClose={() => !isDeletingHrItem && setConfirmDeleteDoc(null)}
+        title="Delete Staff Document?"
+        description="This permanently removes the document from the employee's vault."
+        maxWidth="sm"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={isDeletingHrItem}
+              onClick={() => setConfirmDeleteDoc(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="danger"
+              isLoading={isDeletingHrItem}
+              onClick={async () => {
+                if (!confirmDeleteDoc) return;
+                setIsDeletingHrItem(true);
+                try {
+                  const res = await fetch(`/api/hr/documents?id=${encodeURIComponent(confirmDeleteDoc.id)}`, {
+                    method: "DELETE",
+                  });
+                  if (!res.ok) {
+                    toastError("Delete Failed", "Could not delete document.");
+                    return;
+                  }
+                  toastSuccess("Document Deleted", `"${confirmDeleteDoc.title}" removed from vault.`);
+                  setSelectedEmployee((prev) =>
+                    prev
+                      ? { ...prev, documents: prev.documents.filter((d) => d.id !== confirmDeleteDoc.id) }
+                      : null
+                  );
+                  setConfirmDeleteDoc(null);
+                  fetchData();
+                } finally {
+                  setIsDeletingHrItem(false);
+                }
+              }}
+            >
+              Delete Document
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-xs text-slate-600 dark:text-slate-300">
+          Document: <strong className="text-slate-900 dark:text-white">{confirmDeleteDoc?.title}</strong>
+        </p>
+      </Modal>
+
+      {/* Confirm Delete Staff Record Modal */}
+      <Modal
+        isOpen={Boolean(confirmDeleteStaff)}
+        onClose={() => !isDeletingHrItem && setConfirmDeleteStaff(null)}
+        title="Delete Staff Record?"
+        description="Permanently removes this staff profile and associated HR records."
+        maxWidth="sm"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={isDeletingHrItem}
+              onClick={() => setConfirmDeleteStaff(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="danger"
+              isLoading={isDeletingHrItem}
+              onClick={async () => {
+                if (!confirmDeleteStaff) return;
+                setIsDeletingHrItem(true);
+                try {
+                  const res = await fetch(`/api/hr/employees?id=${encodeURIComponent(confirmDeleteStaff.id)}`, {
+                    method: "DELETE",
+                  });
+                  if (!res.ok) {
+                    const d = await res.json().catch(() => ({}));
+                    toastError("Delete Failed", d.error || "Could not delete staff record.");
+                    return;
+                  }
+                  toastSuccess("Staff Record Deleted", `${confirmDeleteStaff.fullName} has been removed.`);
+                  setConfirmDeleteStaff(null);
+                  setSelectedEmployee(null);
+                  fetchData();
+                } finally {
+                  setIsDeletingHrItem(false);
+                }
+              }}
+            >
+              Delete Staff Record
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-xs text-slate-600 dark:text-slate-300">
+          Staff Member:{" "}
+          <strong className="text-slate-900 dark:text-white">
+            {confirmDeleteStaff?.fullName} ({confirmDeleteStaff?.employeeNumber})
+          </strong>
+        </p>
       </Modal>
     </div>
   );

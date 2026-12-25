@@ -97,15 +97,15 @@ up:
 	@echo ""
 
 down:
-	docker-compose down
+	docker compose down
 
 restart: down up
 
 logs:
-	docker-compose logs -f app
+	docker compose logs -f app
 
 prod-up:
-	docker-compose -f docker-compose.prod.yml up -d --build
+	docker compose -f docker-compose.prod.yml up -d --build
 
 # ------------------------------------------------------------------------------
 # Cleanup

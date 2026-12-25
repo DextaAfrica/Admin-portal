@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
+import { PageHero } from "@/components/ui/PageHero";
 import { useToast } from "@/components/ui/Toast";
 import { formatDate } from "@/lib/utils";
 import type { ContentPage } from "@/lib/backend-api";
@@ -172,43 +173,35 @@ export default function ContentCmsPage() {
   return (
     <div className="space-y-6 pb-12 animate-fade-in">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/80 dark:border-white/10 pb-5">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Editorial CMS &amp; Page Builder
-            </h1>
-            <Badge variant="outline" className="font-mono text-xs">
-              Go Core API
-            </Badge>
-          </div>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Author and orchestrate the dynamic JSON schemas powering the public luxury website across Africa.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2.5">
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => fetchPages()}
-            leftIcon={<RefreshCw className={isLoading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />}
-          >
-            Sync Pages
-          </Button>
-          {activePage && (
+      <PageHero
+        badge="Website & Editorial"
+        badgeIcon={<FileCode2 className="h-3.5 w-3.5" />}
+        title="Website Content & Page Builder"
+        description="Edit and publish page copy, highlights, and sections for the public Dexta Africa website."
+        actions={
+          <>
             <Button
               size="sm"
-              variant="primary"
-              onClick={handleSavePage}
-              isLoading={isSaving}
-              leftIcon={<Save className="h-4 w-4" />}
+              variant="secondary"
+              onClick={() => fetchPages()}
+              leftIcon={<RefreshCw className={isLoading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />}
             >
-              Publish Changes
+              Sync Pages
             </Button>
-          )}
-        </div>
-      </div>
+            {activePage && (
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={handleSavePage}
+                isLoading={isSaving}
+                leftIcon={<Save className="h-4 w-4" />}
+              >
+                Publish Changes
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {/* Main CMS Layout: Left Page Selector, Right Visual Editor */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

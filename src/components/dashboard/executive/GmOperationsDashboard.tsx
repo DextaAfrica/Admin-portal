@@ -208,14 +208,14 @@ export function GmOperationsDashboard({
   return (
     <div className="space-y-8 animate-fadeIn pb-16 selection:bg-red-500/30 selection:text-white">
       {/* GM Top Navigation Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 rounded-2xl bg-gradient-to-r from-[#0c101c] via-[#0f1424] to-[#12192e] border border-neutral-800/80 shadow-2xl relative overflow-hidden">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 sm:p-6 rounded-2xl bg-gradient-to-r from-[#0c101c] via-[#0f1424] to-[#12192e] border border-neutral-800/80 shadow-2xl relative overflow-hidden">
         <div className="absolute top-0 right-0 w-80 h-full bg-blue-600/5 blur-3xl pointer-events-none" />
-        <div className="flex items-center gap-4 relative z-10">
-          <div className="w-14 h-14 rounded-2xl bg-blue-500/10 border border-blue-500/30 text-blue-400 flex items-center justify-center shadow-inner">
-            <Compass className="w-7 h-7" />
+        <div className="flex items-start sm:items-center gap-3.5 sm:gap-4 relative z-10 min-w-0">
+          <div className="w-12 h-12 sm:w-14 sm:h-14 shrink-0 rounded-2xl bg-blue-500/10 border border-blue-500/30 text-blue-400 flex items-center justify-center shadow-inner">
+            <Compass className="w-6 h-6 sm:w-7 sm:h-7" />
           </div>
-          <div>
-            <div className="flex items-center gap-2 mb-1">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 mb-1">
               <span className="text-[10px] font-mono uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20 font-bold">
                 OPERATIONAL COMMAND SUITE
               </span>
@@ -223,10 +223,10 @@ export function GmOperationsDashboard({
                 Directorate of Operations
               </span>
             </div>
-            <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2.5">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white flex flex-wrap items-center gap-x-2.5 gap-y-1">
               <span>General Manager Cockpit</span>
-              <span className="text-neutral-500 text-lg font-normal">|</span>
-              <span className="text-neutral-300 text-lg font-medium">{currentUser.fullName}</span>
+              <span className="hidden sm:inline text-neutral-500 text-lg font-normal">|</span>
+              <span className="text-neutral-300 text-base sm:text-lg font-medium">{currentUser.fullName}</span>
             </h1>
             <p className="text-xs text-neutral-400 mt-1 max-w-xl">
               Cross-departmental execution telemetry, operational SLA clearance queues, bottleneck resolution, and live workforce allocation.
@@ -234,7 +234,7 @@ export function GmOperationsDashboard({
           </div>
         </div>
 
-        <div className="flex items-center gap-3 relative z-10 self-start md:self-auto">
+        <div className="flex flex-wrap items-center gap-3 relative z-10 self-start md:self-auto w-full md:w-auto">
           <div className="px-3.5 py-2 rounded-xl bg-[#141a2c] border border-neutral-800 text-right">
             <div className="text-[10px] text-neutral-400 uppercase font-mono tracking-wider">Operational SLA</div>
             <div className="text-base font-bold text-emerald-400 font-mono">

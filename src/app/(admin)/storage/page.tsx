@@ -31,6 +31,7 @@ import { FileUploadZone } from "@/components/ui/FileUploadZone";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
+import { PageHero } from "@/components/ui/PageHero";
 import { useToast } from "@/components/ui/Toast";
 import { formatBytes, formatDate, formatFileCategory } from "@/lib/utils";
 
@@ -75,6 +76,7 @@ export default function StoragePage() {
   const [selectedAsset, setSelectedAsset] = React.useState<StorageAsset | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = React.useState<string | null>(null);
   const [selectedAssetIds, setSelectedAssetIds] = React.useState<string[]>([]);
+  const [failedImages, setFailedImages] = React.useState<Record<string, boolean>>({});
   const [isBulkDeleteOpen, setIsBulkDeleteOpen] = React.useState(false);
   const [isDeleting, setIsDeleting] = React.useState(false);
 
@@ -239,128 +241,125 @@ export default function StoragePage() {
   };
 
   return (
-    <div className="space-y-8 animate-fade-in">
+    <div className="space-y-6 animate-fade-in">
       {/* 1. Header Bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200/80 dark:border-white/10 pb-5">
-        <div>
-          <div className="flex items-center gap-2.5 mb-1">
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Enterprise Document Storage & Media Vault
-            </h1>
-            <Badge variant="crimson">Production Grade</Badge>
-          </div>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-            Dedicated user documents, executive reports, engineering blueprints, and cloud assets.
-          </p>
-        </div>
+      <PageHero
+        badge="Document Vault"
+        badgeIcon={<HardDrive className="h-3.5 w-3.5" />}
+        title="Document Storage & Media"
+        description="Store, organize, and share company documents, reports, blueprints, and media assets."
+        actions={
+          <>
+            <div className="inline-flex rounded-xl bg-slate-100 dark:bg-white/[0.05] p-1 border border-slate-200/80 dark:border-white/10 text-xs">
+              <button
+                type="button"
+                onClick={() => setActiveScope("all")}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                  activeScope === "all"
+                    ? "bg-white dark:bg-[#1c1d25] text-[#ED2618] dark:text-white shadow-xs"
+                    : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                }`}
+              >
+                <HardDrive className="h-3.5 w-3.5 shrink-0" />
+                <span>Company Vault</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveScope("mine")}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                  activeScope === "mine"
+                    ? "bg-white dark:bg-[#1c1d25] text-[#ED2618] dark:text-white shadow-xs"
+                    : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                }`}
+              >
+                <User className="h-3.5 w-3.5 shrink-0" />
+                <span>My Files</span>
+                {stats.myFilesCount > 0 && (
+                  <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-red-600/10 text-red-600 font-mono text-[10px]">
+                    {stats.myFilesCount}
+                  </span>
+                )}
+              </button>
+            </div>
 
-        <div className="flex items-center gap-2.5">
-          {/* Scope Selector: All vs My Dedicated Files */}
-          <div className="inline-flex rounded-xl bg-slate-100 dark:bg-white/[0.05] p-1 border border-slate-200 dark:border-white/10 text-xs">
-            <button
-              onClick={() => setActiveScope("all")}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
-                activeScope === "all"
-                  ? "bg-white dark:bg-[#1c1d25] text-red-600 dark:text-white shadow-xs"
-                  : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
-              }`}
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => fetchAssets()}
+              leftIcon={<RefreshCw className={isLoading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />}
             >
-              <HardDrive className="h-3.5 w-3.5" />
-              <span>Company Vault</span>
-            </button>
-            <button
-              onClick={() => setActiveScope("mine")}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
-                activeScope === "mine"
-                  ? "bg-white dark:bg-[#1c1d25] text-red-600 dark:text-white shadow-xs"
-                  : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              <User className="h-3.5 w-3.5" />
-              <span>My Dedicated Files</span>
-              {stats.myFilesCount > 0 && (
-                <span className="ml-1 px-1.5 py-0.2 rounded-full bg-red-600/10 text-red-600 font-mono text-[10px]">
-                  {stats.myFilesCount}
-                </span>
-              )}
-            </button>
-          </div>
+              Refresh
+            </Button>
 
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => fetchAssets()}
-            leftIcon={<RefreshCw className={isLoading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />}
-          >
-            Refresh
-          </Button>
+            <div className="flex items-center rounded-xl border border-slate-200 dark:border-white/10 p-1 bg-slate-50 dark:bg-white/[0.03]">
+              <button
+                type="button"
+                onClick={() => setViewMode("grid")}
+                className={`p-1.5 rounded-lg cursor-pointer ${
+                  viewMode === "grid"
+                    ? "bg-white dark:bg-[#1a1b22] text-[#ED2618] shadow-xs"
+                    : "text-slate-400"
+                }`}
+                title="Grid View"
+              >
+                <LayoutGrid className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("list")}
+                className={`p-1.5 rounded-lg cursor-pointer ${
+                  viewMode === "list"
+                    ? "bg-white dark:bg-[#1a1b22] text-[#ED2618] shadow-xs"
+                    : "text-slate-400"
+                }`}
+                title="List View"
+              >
+                <List className="h-4 w-4" />
+              </button>
+            </div>
+          </>
+        }
+      />
 
-          <div className="flex items-center rounded-xl border border-slate-200 dark:border-white/10 p-1 bg-slate-50 dark:bg-white/[0.03]">
-            <button
-              onClick={() => setViewMode("grid")}
-              className={`p-1.5 rounded-lg cursor-pointer ${
-                viewMode === "grid"
-                  ? "bg-white dark:bg-[#1a1b22] text-red-600 shadow-xs"
-                  : "text-slate-400"
-              }`}
-              title="Grid View"
-            >
-              <LayoutGrid className="h-4 w-4" />
-            </button>
-            <button
-              onClick={() => setViewMode("list")}
-              className={`p-1.5 rounded-lg cursor-pointer ${
-                viewMode === "list"
-                  ? "bg-white dark:bg-[#1a1b22] text-red-600 shadow-xs"
-                  : "text-slate-400"
-              }`}
-              title="List View"
-            >
-              <List className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* 2. Enterprise Metrics Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-5 shadow-xs">
+      {/* 2. Metrics Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] p-5 shadow-xs">
           <p className="text-xs font-semibold text-slate-500">Repository Files</p>
-          <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
+          <p className="mt-1.5 text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
             {stats.totalFiles}
           </p>
-          <p className="text-[11px] text-slate-400 mt-0.5">Across all departments</p>
+          <p className="text-[11px] text-slate-400 mt-1">Across all collections</p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-5 shadow-xs">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] p-5 shadow-xs">
           <p className="text-xs font-semibold text-slate-500">Total Volume</p>
-          <p className="mt-1 text-2xl font-bold text-red-600 dark:text-red-400 tabular-nums">
+          <p className="mt-1.5 text-2xl font-bold text-[#ED2618] tabular-nums">
             {formatBytes(stats.totalBytes)}
           </p>
-          <p className="text-[11px] text-slate-400 mt-0.5">Encrypted cloud storage</p>
+          <p className="text-[11px] text-slate-400 mt-1">Encrypted cloud storage</p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-5 shadow-xs">
-          <p className="text-xs font-semibold text-slate-500">Your Personal Allocation</p>
-          <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] p-5 shadow-xs">
+          <p className="text-xs font-semibold text-slate-500">My Uploads</p>
+          <p className="mt-1.5 text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
             {stats.myFilesCount} files
           </p>
-          <p className="text-[11px] text-emerald-500 font-semibold mt-0.5">
-            {formatBytes(stats.myFilesBytes)} dedicated
+          <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold mt-1">
+            {formatBytes(stats.myFilesBytes)} used
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-5 shadow-xs flex items-center justify-between">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] p-5 shadow-xs flex items-center justify-between gap-2">
           <div>
-            <p className="text-xs font-semibold text-slate-500">Security & Integrity</p>
-            <p className="mt-1 text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-              <ShieldCheck className="h-4 w-4 text-emerald-500" />
-              Zero-Trust Protected
+            <p className="text-xs font-semibold text-slate-500">Vault Status</p>
+            <p className="mt-1.5 text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+              <ShieldCheck className="h-4 w-4 text-emerald-500 shrink-0" />
+              <span>Verified &amp; Encrypted</span>
             </p>
-            <p className="text-[10px] text-slate-400 mt-0.5">Script injection defense active</p>
+            <p className="text-[11px] text-slate-400 mt-1">Automatic file scanning</p>
           </div>
           <Badge variant="success" pulse>
-            Live
+            Active
           </Badge>
         </div>
       </div>
@@ -391,16 +390,17 @@ export default function StoragePage() {
       {/* 4. Controls: Folder Filter Tabs & Live Search */}
       <div className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          {/* Collection Filter Tabs */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 max-w-full">
+          {/* Collection Filter Tabs (Wrap-Safe, Zero Horizontal Scrollbar) */}
+          <div className="flex flex-wrap items-center gap-1.5">
             {folders.map((f) => (
               <button
                 key={f}
+                type="button"
                 onClick={() => setActiveFolder(f)}
-                className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all shrink-0 cursor-pointer ${
+                className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
                   activeFolder === f
-                    ? "bg-red-600 text-white shadow-xs"
-                    : "border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121318] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/[0.04]"
+                    ? "bg-[#ED2618] text-white shadow-xs"
+                    : "border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#0D1017] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/[0.04]"
                 }`}
               >
                 <Folder className="h-3.5 w-3.5" />
@@ -489,22 +489,25 @@ export default function StoragePage() {
                     : "border-slate-200/80 dark:border-white/10"
                 }`}
               >
-                <input
-                  type="checkbox"
-                  checked={selectedAssetIds.includes(asset.id)}
-                  onChange={() => toggleAssetSelect(asset.id)}
-                  title="Select file for bulk cleanup"
-                  className="absolute top-2.5 left-2.5 z-10 h-4 w-4 rounded border-slate-300 accent-red-600 cursor-pointer"
-                />
+                <label className="absolute top-2.5 left-2.5 z-10 flex items-center justify-center rounded-lg bg-white/90 dark:bg-black/70 backdrop-blur-xs p-1 shadow-xs border border-slate-200/70 dark:border-white/10 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={selectedAssetIds.includes(asset.id)}
+                    onChange={() => toggleAssetSelect(asset.id)}
+                    title="Select file for bulk cleanup"
+                    className="h-3.5 w-3.5 rounded border-slate-300 accent-[#ED2618] cursor-pointer"
+                  />
+                </label>
                 {/* Thumbnail Preview Area */}
                 <div
                   onClick={() => setSelectedAsset(asset)}
                   className="flex h-36 w-full items-center justify-center bg-slate-50 dark:bg-white/[0.02] border-b border-slate-100 dark:border-white/[0.06] overflow-hidden cursor-pointer"
                 >
-                  {isImage ? (
+                  {isImage && !failedImages[asset.id] ? (
                     <img
                       src={asset.url}
                       alt={asset.fileName}
+                      onError={() => setFailedImages((prev) => ({ ...prev, [asset.id]: true }))}
                       className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
                   ) : (
@@ -578,8 +581,8 @@ export default function StoragePage() {
           })}
         </div>
       ) : (
-        <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] overflow-hidden shadow-xs">
-          <table className="w-full text-left text-xs">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#0D1017] overflow-x-auto shadow-xs">
+          <table className="w-full min-w-[680px] text-left text-xs">
             <thead className="border-b border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.02] text-slate-500 font-bold">
               <tr>
                 <th className="px-5 py-3.5">Document Name</th>
@@ -766,7 +769,7 @@ export default function StoragePage() {
             <div className="flex items-center gap-2 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-[11px]">
               <ShieldCheck className="h-4 w-4 shrink-0" />
               <span>
-                <strong>Zero-Trust Scanned:</strong> Validated against MIME mismatches, path traversal, and malicious script payload signatures.
+                <strong>Verified &amp; Encrypted:</strong> Scanned on upload and stored securely in your encrypted vault.
               </span>
             </div>
           </div>

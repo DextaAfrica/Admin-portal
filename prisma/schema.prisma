@@ -265,6 +265,7 @@ model EmployeeProfile {
   status             String             @default("ACTIVE") // "ACTIVE", "ONBOARDING", "ON_LEAVE", "PROBATION", "OFFBOARDING", "EXITED"
   startDate          DateTime
   endDate            DateTime?
+  dateOfBirth        DateTime?
   probationEndDate   DateTime?
   confirmationStatus String             @default("PENDING") // "PENDING", "CONFIRMED", "EXTENDED", "DECLINED"
   managerName        String?
@@ -281,6 +282,13 @@ model EmployeeProfile {
   guarantorPhone     String?
   baseSalary         Float              @default(0)
   allowances         Float              @default(0)
+  monthlyGross       Float              @default(0)
+  employmentCategory String             @default("STAFF") // "STAFF", "CONTRACT"
+  pfaName            String?
+  annualRentPaid     Float              @default(0)
+  nhfEnabled         Boolean            @default(false)
+  whtEnabled         Boolean            @default(false)
+  pensionExempt      Boolean            @default(false)
   annualLeaveBalance Int                @default(20)
   usedLeaveDays      Int                @default(0)
   compensation       String?            // Optional encrypted or formatted salary tier / grade
@@ -321,27 +329,47 @@ model EmployeeDocument {
 
 model LeaveRequest {
   id                  String    @id @default(uuid())
-  userId              String
-  user                User      @relation("StaffLeaveRequests", fields: [userId], references: [id], onDelete: Cascade)
-  employeeName        String
-  department          String
-  leaveType           String    // "ANNUAL", "SICK", "EXAMINATION", "MATERNITY", "PATERNITY", "COMPASSIONATE", "UNPAID", "OTHER"
-  startDate           DateTime
-  endDate             DateTime
-  daysCount           Int
-  reason              String
-  handoverNotes       String?
-  status              String    @default("PENDING_MANAGER") // "PENDING_MANAGER", "MANAGER_RECOMMENDED", "PENDING", "APPROVED", "REJECTED", "CANCELLED"
-  managerStatus       String    @default("PENDING") // "PENDING", "RECOMMENDED", "REJECTED"
-  managerReviewedById String?
-  managerNotes        String?
-  managerReviewedAt   DateTime?
-  reviewedById        String?
-  reviewedBy          User?     @relation("ApprovedLeaves", fields: [reviewedById], references: [id], onDelete: SetNull)
-  reviewerNotes       String?
-  reviewedAt          DateTime?
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
+  userId                  String
+  user                    User      @relation("StaffLeaveRequests", fields: [userId], references: [id], onDelete: Cascade)
+  employeeName            String
+  employeeNumber          String?
+  department              String
+  jobTitle                String?
+  employmentDate          DateTime?
+  leaveType               String    // "ANNUAL", "SICK", "CASUAL", "EXAMINATION", "MATERNITY", "PATERNITY", "STUDY", "COMPASSIONATE", "UNPAID", "OTHER"
+  startDate               DateTime
+  endDate                 DateTime
+  daysCount               Int
+  availableBalanceAtRequest Int     @default(0)
+  reason                  String
+  contactWhileAway        String?
+  handoverNotes           String?
+  reliefOfficerName       String?
+  reliefOfficerEmail      String?
+  reliefAccepted          Boolean   @default(false)
+  reliefAcceptedAt        DateTime?
+  status                  String    @default("PENDING_MANAGER") // "PENDING_MANAGER", "MANAGER_RECOMMENDED", "PENDING", "APPROVED", "REJECTED", "CANCELLED"
+  managerStatus           String    @default("PENDING") // "PENDING", "RECOMMENDED", "REJECTED"
+  managerReviewedById     String?
+  managerNotes            String?
+  managerReviewedAt       DateTime?
+  reviewedById            String?
+  reviewedBy              User?     @relation("ApprovedLeaves", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewerNotes           String?
+  reviewedAt              DateTime?
+  executiveStatus         String    @default("NOT_REQUIRED") // "NOT_REQUIRED", "PENDING", "APPROVED", "REJECTED"
+  executiveReviewedById   String?
+  executiveNotes          String?
+  executiveReviewedAt     DateTime?
+  actualResumptionDate    DateTime?
+  additionalDaysTaken     Int       @default(0)
+  unpaidDays              Int       @default(0)
+  payrollDeductionAmount  Float     @default(0)
+  payrollPeriodSynced     String?
+  resumptionConfirmedById String?
+  resumptionConfirmedAt   DateTime?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
 
   @@index([status])
   @@index([userId])
@@ -437,53 +465,141 @@ model AttendanceRecord {
 
 // ── 6. Payroll & Compensation Management ───────────────────────────────────
 model PayrollRun {
-  id               String        @id @default(uuid())
-  period           String        @unique // e.g. "2026-12"
-  title            String        // e.g. "December 2026 Monthly Payroll"
-  status           String        @default("DRAFT") // "DRAFT", "PENDING_MANAGEMENT_APPROVAL", "APPROVED_FOR_PAYMENT", "PAID", "REJECTED"
-  totalGross       Float         @default(0)
-  totalDeductions  Float         @default(0)
-  totalNet         Float         @default(0)
-  totalPension     Float         @default(0)
-  totalPaye        Float         @default(0)
-  totalNsitf       Float         @default(0)
-  preparedBy       String
-  approvedBy       String?
-  approvedAt       DateTime?
-  paidBy           String?
-  paidAt           DateTime?
-  notes            String?
-  items            PayrollItem[]
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
+  id                   String        @id @default(uuid())
+  period               String        @unique // e.g. "2026-12"
+  title                String        // e.g. "December 2026 Monthly Payroll"
+  status               String        @default("DRAFT") // "DRAFT", "PENDING_FINANCE_REVIEW", "PENDING_MANAGEMENT_APPROVAL", "APPROVED_FOR_PAYMENT", "PAID", "REJECTED"
+  splitConfigJson      String?
+  totalGross           Float         @default(0)
+  totalDeductions      Float         @default(0)
+  totalNet             Float         @default(0)
+  totalPension         Float         @default(0)
+  totalEmployerPension Float         @default(0)
+  totalPaye            Float         @default(0)
+  totalNsitf           Float         @default(0)
+  totalNhf             Float         @default(0)
+  totalWht             Float         @default(0)
+  preparedBy           String
+  financeReviewedBy    String?
+  financeReviewedAt    DateTime?
+  approvedBy           String?
+  approvedAt           DateTime?
+  paidBy               String?
+  paidAt               DateTime?
+  notes                String?
+  items                PayrollItem[]
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
 
   @@index([status])
 }
 
 model PayrollItem {
-  id              String          @id @default(uuid())
-  payrollRunId    String
-  payrollRun      PayrollRun      @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
-  employeeId      String
-  employee        EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  employeeName    String
-  department      String
-  baseSalary      Float
-  allowances      Float           @default(0)
-  bonuses         Float           @default(0)
-  prorationFactor Float           @default(1)
-  grossPay        Float
-  employeePension Float           @default(0)
-  employerPension Float           @default(0)
-  payeTax         Float           @default(0)
-  nsitf           Float           @default(0)
-  otherDeductions Float           @default(0)
-  totalDeductions Float           @default(0)
-  netPay          Float
-  createdAt       DateTime        @default(now())
+  id                 String          @id @default(uuid())
+  payrollRunId       String
+  payrollRun         PayrollRun      @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
+  employeeId         String
+  employee           EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  employeeName       String
+  department         String
+  employmentCategory String          @default("STAFF")
+  baseSalary         Float
+  allowances         Float           @default(0)
+  basicSalary        Float           @default(0)
+  housingAllowance   Float           @default(0)
+  transportAllowance Float           @default(0)
+  feedingAllowance   Float           @default(0)
+  clothingAllowance  Float           @default(0)
+  otherAllowance     Float           @default(0)
+  bonuses            Float           @default(0)
+  salaryAdjustment   Float           @default(0)
+  prorationFactor    Float           @default(1)
+  grossPay           Float
+  employeePension    Float           @default(0)
+  employerPension    Float           @default(0)
+  payeTax            Float           @default(0)
+  nsitf              Float           @default(0)
+  nhfDeduction       Float           @default(0)
+  whtDeduction       Float           @default(0)
+  rentReliefAnnual   Float           @default(0)
+  leaveDeduction     Float           @default(0)
+  loanDeduction      Float           @default(0)
+  unpaidDays         Int             @default(0)
+  otherDeductions    Float           @default(0)
+  totalDeductions    Float           @default(0)
+  netPay             Float
+  pfaName            String?
+  pensionPin         String?
+  taxId              String?
+  bankName           String?
+  bankAccountNumber  String?
+  payslipEmailStatus String          @default("PENDING") // "PENDING", "SENT", "FAILED"
+  payslipEmailSentAt DateTime?
+  payslipEmailError  String?
+  createdAt          DateTime        @default(now())
 
   @@index([payrollRunId])
   @@index([employeeId])
+}
+
+model HrFormSubmission {
+  id              String    @id @default(uuid())
+  formType        String    // "LEAVE_FORM", "GUARANTOR_FORM", "POST_TRAINING_FORM"
+  token           String    @unique
+  employeeId      String?
+  employeeName    String    @default("")
+  employeeEmail   String    @default("")
+  status          String    @default("DRAFT") // "DRAFT", "SUBMITTED", "UNDER_REVIEW", "APPROVED", "DECLINED"
+  payloadJson     String    @default("{}")
+  attachmentsJson String    @default("[]")
+  reviewedBy      String?
+  reviewedAt      DateTime?
+  notes           String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([formType])
+  @@index([status])
+  @@index([employeeId])
+}
+
+model HrApprovalRequest {
+  id               String    @id @default(uuid())
+  requestType      String    // "EMPLOYEE_ONBOARD", "EMPLOYEE_UPDATE", "LEAVE_FINAL_APPROVAL", "LEAVE_RESUMPTION", "PAYROLL_SUBMIT", "FORM_REVIEW"
+  entityId         String?
+  entityTable      String    @default("")
+  title            String
+  summary          String
+  payloadJson      String    @default("{}")
+  requestedById    String
+  requestedByName  String
+  requestedByEmail String
+  status           String    @default("PENDING_HR_MANAGER") // "PENDING_HR_MANAGER", "APPROVED", "REJECTED"
+  reviewedById     String?
+  reviewedByName   String?
+  reviewNotes      String?
+  reviewedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([status])
+  @@index([requestedById])
+}
+
+model HrCelebrationLog {
+  id           String   @id @default(uuid())
+  employeeId   String
+  employeeName String
+  email        String
+  type         String   // "BIRTHDAY", "WORK_ANNIVERSARY"
+  year         Int
+  yearsCount   Int      @default(0)
+  status       String   @default("SENT") // "SENT", "FAILED"
+  error        String?
+  sentAt       DateTime @default(now())
+
+  @@unique([employeeId, type, year])
+  @@index([year])
 }
 
 // ── 7. Performance Management ──────────────────────────────────────────────
@@ -974,6 +1090,11 @@ model CareerOpening {
   requirements        String          // JSON stringified string[]
   benefits            String          @default("[]") // JSON stringified string[]
   description         String?         // JSON stringified details
+  flierUrl            String?
+  maxApplicants       Int             @default(0) // 0 = unlimited
+  autoAckSubject      String?
+  autoAckBody         String?
+  screeningQuestions  String          @default("[]")
   status              String          @default("PENDING_IT_APPROVAL") // PENDING_IT_APPROVAL, OPEN, FILLED_PENDING_TAKEDOWN, CLOSED
   published           Boolean         @default(false)
   initiatedById       String?
@@ -1007,6 +1128,17 @@ model CareerInquiry {
   applicantPhone  String?
   resumeUrl       String?
   coverLetter     String?
+  portfolioUrl    String?
+  yearsExperience Int           @default(0)
+  screeningAnswers String       @default("{}")
+  matchScore      Int           @default(0)
+  stage           String        @default("APPLIED") // APPLIED, SHORTLISTED, INTERVIEW_INVITED, INTERVIEWED, OFFER, REJECTED
+  autoAckStatus   String        @default("PENDING")
+  autoAckSentAt   DateTime?
+  interviewDate   DateTime?
+  interviewMode   String?
+  interviewVenue  String?
+  interviewInvitedAt DateTime?
   source          String        @default("WEBSITE_CLICK") // WEBSITE_CLICK, APPLICATION_FORM, LINKEDIN
   createdAt       DateTime      @default(now())
 

@@ -11,6 +11,8 @@ import {
   SaveCareerListingSchema,
   formatZodError,
 } from "@/lib/validation/schemas";
+import { ensureCareersSchema } from "@/lib/careers/schema";
+import { sendInterviewInviteEmail } from "@/lib/careers/ats-engine";
 
 export const dynamic = "force-dynamic";
 
@@ -56,7 +58,7 @@ export async function GET(
   } catch (error: any) {
     console.error("GET /api/careers/[id] error:", error);
     return NextResponse.json(
-      { error: "Failed to fetch opening", details: error?.message },
+      { error: "Failed to fetch opening" },
       { status: 500 }
     );
   }
@@ -92,6 +94,69 @@ export async function PATCH(
     const isSuperAdmin = userRole === "SUPER_ADMIN" || userRole === "ADMIN";
     const isIt = isSuperAdmin || userRole === "IT_ADMIN" || userDept === "IT";
     const isHr = isSuperAdmin || userRole === "HR_MANAGER" || userDept === "HR";
+
+    await ensureCareersSchema();
+
+    // -------------------------------------------------------------------------
+    // ATS Action A: Send Interview Invitation Email to Applicant
+    // -------------------------------------------------------------------------
+    if (body.action === "SEND_INTERVIEW_INVITE") {
+      if (!isHr) return NextResponse.json({ error: "Only HR can send interview invitations." }, { status: 403 });
+      const { inquiryId, interviewDate, interviewMode, interviewVenue, notes } = body;
+      if (!inquiryId || !interviewDate || !interviewVenue) {
+        return NextResponse.json(
+          { error: "Applicant, interview date/time, and venue/link are required." },
+          { status: 400 }
+        );
+      }
+      const inquiry = await db.careerInquiry.findUnique({ where: { id: inquiryId } });
+      if (!inquiry || inquiry.careerOpeningId !== existing.id) {
+        return NextResponse.json({ error: "Applicant not found for this role." }, { status: 404 });
+      }
+      const res = await sendInterviewInviteEmail({
+        opening: { title: existing.title, department: existing.department },
+        inquiry,
+        interviewDate,
+        interviewMode: interviewMode || "Google Meet (Virtual)",
+        interviewVenue,
+        notes,
+      });
+      if (!res.success) {
+        return NextResponse.json({ error: res.error || "Failed to send interview invite" }, { status: 500 });
+      }
+      return NextResponse.json({ success: true, message: `Interview invitation sent to ${inquiry.applicantEmail}.` });
+    }
+
+    // -------------------------------------------------------------------------
+    // ATS Action B: Update Applicant Stage
+    // -------------------------------------------------------------------------
+    if (body.action === "UPDATE_INQUIRY_STAGE") {
+      if (!isHr) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      const { inquiryId, stage } = body;
+      const VALID_STAGES = new Set([
+        "APPLIED",
+        "SHORTLISTED",
+        "INTERVIEW_SCHEDULED",
+        "INTERVIEWED",
+        "OFFERED",
+        "HIRED",
+        "REJECTED",
+        "WITHDRAWN",
+      ]);
+      const normalizedStage = String(stage || "").trim().toUpperCase();
+      if (!inquiryId || !VALID_STAGES.has(normalizedStage)) {
+        return NextResponse.json({ error: "Valid inquiryId and stage required." }, { status: 400 });
+      }
+      const existingInq = await db.careerInquiry.findUnique({ where: { id: inquiryId } });
+      if (!existingInq || existingInq.careerOpeningId !== existing.id) {
+        return NextResponse.json({ error: "Applicant not found for this role." }, { status: 404 });
+      }
+      const updatedInq = await db.careerInquiry.update({
+        where: { id: inquiryId },
+        data: { stage: normalizedStage },
+      });
+      return NextResponse.json({ success: true, inquiry: updatedInq });
+    }
 
     // -------------------------------------------------------------------------
     // Workflow Action 1: IT Department Approves & Publishes to Website
@@ -280,8 +345,12 @@ export async function PATCH(
     }
 
     // -------------------------------------------------------------------------
-    // Standard Update: Edit Position Details
+    // Standard Update: Edit Position Details (HR or IT clearance required)
     // -------------------------------------------------------------------------
+    if (!isHr && !isIt) {
+      return NextResponse.json({ error: "Forbidden: HR or IT clearance required." }, { status: 403 });
+    }
+
     const parsed = SaveCareerListingSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(formatZodError(parsed.error), { status: 400 });
@@ -331,8 +400,14 @@ export async function PATCH(
         requirements: JSON.stringify(requirements),
         benefits: JSON.stringify(benefits || []),
         description: JSON.stringify(description || {}),
+        ...(body.flierUrl !== undefined && { flierUrl: body.flierUrl || null }),
+        ...(body.maxApplicants !== undefined && { maxApplicants: Math.max(0, Math.round(Number(body.maxApplicants) || 0)) }),
+        ...(body.autoAckSubject !== undefined && { autoAckSubject: body.autoAckSubject || null }),
+        ...(body.autoAckBody !== undefined && { autoAckBody: body.autoAckBody || null }),
+        ...(Array.isArray(body.screeningQuestions) && { screeningQuestions: JSON.stringify(body.screeningQuestions) }),
         status: normalizedStatus,
-        published: typeof published === "boolean" ? published : existing.published,
+        // Only IT clearance can publish a listing live
+        published: typeof published === "boolean" && isIt ? published : existing.published,
       },
     });
 
@@ -349,7 +424,7 @@ export async function PATCH(
   } catch (error: any) {
     console.error("PATCH /api/careers/[id] error:", error);
     return NextResponse.json(
-      { error: "Failed to update opening", details: error?.message },
+      { error: "Failed to update opening" },
       { status: 500 }
     );
   }
@@ -363,6 +438,19 @@ export async function DELETE(
     const { user } = await getCurrentSession();
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const userRole = (user.role || "").toUpperCase();
+    const userDept = (user.department || "").toUpperCase();
+    const canDelete =
+      userRole === "SUPER_ADMIN" ||
+      userRole === "ADMIN" ||
+      userRole === "IT_ADMIN" ||
+      userRole === "HR_MANAGER" ||
+      userDept === "IT" ||
+      userDept === "HR";
+    if (!canDelete) {
+      return NextResponse.json({ error: "Forbidden: HR or IT clearance required." }, { status: 403 });
     }
 
     const { id } = params;
@@ -401,7 +489,7 @@ export async function DELETE(
   } catch (error: any) {
     console.error("DELETE /api/careers/[id] error:", error);
     return NextResponse.json(
-      { error: "Failed to delete opening", details: error?.message },
+      { error: "Failed to delete opening" },
       { status: 500 }
     );
   }

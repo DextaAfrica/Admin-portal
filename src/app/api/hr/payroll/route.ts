@@ -3,8 +3,16 @@ import { getCurrentSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { logAuditEvent } from "@/lib/auth/audit";
 import { ensureHrSchema } from "@/lib/hr/schema";
-import { calculateStatutoryPayroll, resolveHrScope } from "@/lib/hr/access";
+import { resolveHrScope } from "@/lib/hr/access";
+import {
+  calculateNta2025PayrollItem,
+  normalizeGrossSplit,
+  round2,
+  type GrossSplitConfig,
+} from "@/lib/hr/payroll-engine";
+import { getPeriodLeaveDeductionsByUser } from "@/lib/hr/leave-engine";
 import { dispatchHrNotification, dispatchHrDepartmentNotifications } from "@/lib/hr/notifications";
+import { dispatchPayslipEmailForItem } from "@/lib/hr/payslip-email";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +25,7 @@ export async function GET() {
     const scope = resolveHrScope(user);
 
     // Strict separation of duties: only HR Manager, Management, and Finance see full payroll runs
-    if (scope.canRunPayroll || scope.isManagement || scope.isFinance) {
+    if (scope.canRunPayroll || scope.isHr || scope.isManagement || scope.isFinance) {
       const runs = await prisma.payrollRun.findMany({
         orderBy: { period: "desc" },
         include: {
@@ -89,49 +97,110 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "No active employees found to generate payroll." }, { status: 400 });
     }
 
-    const overrides: Record<string, { bonuses?: number; otherDeductions?: number; prorationFactor?: number }> =
-      body.overrides || {};
+    const splitConfig = normalizeGrossSplit(body.splitConfig);
+    const leaveDeductionsByUser = await getPeriodLeaveDeductionsByUser(period);
+
+    const overrides: Record<
+      string,
+      {
+        bonuses?: number;
+        salaryAdjustment?: number;
+        unpaidDays?: number;
+        leaveDeduction?: number;
+        loanDeduction?: number;
+        otherDeductions?: number;
+        prorationFactor?: number;
+      }
+    > = body.overrides || {};
 
     let totalGross = 0;
     let totalDeductions = 0;
     let totalNet = 0;
     let totalPension = 0;
+    let totalEmployerPension = 0;
     let totalPaye = 0;
     let totalNsitf = 0;
+    let totalNhf = 0;
+    let totalWht = 0;
 
     const computedItems = employees.map((emp) => {
       const ov = overrides[emp.id] || {};
-      const calc = calculateStatutoryPayroll({
-        baseSalary: emp.baseSalary || 0,
-        allowances: emp.allowances || 0,
+      const syncedLeave = emp.userId ? leaveDeductionsByUser[emp.userId] : undefined;
+      const monthlyGross =
+        (emp.monthlyGross ?? 0) > 0
+          ? emp.monthlyGross
+          : (emp.baseSalary || 0) + (emp.allowances || 0);
+      const unpaidDays =
+        ov.unpaidDays !== undefined ? Number(ov.unpaidDays) : syncedLeave?.unpaidDays || 0;
+      const explicitLeaveDeduction =
+        ov.leaveDeduction !== undefined
+          ? Number(ov.leaveDeduction)
+          : ov.unpaidDays === undefined && syncedLeave
+            ? syncedLeave.leaveDeduction
+            : undefined;
+
+      const calc = calculateNta2025PayrollItem({
+        monthlyGross,
+        employmentCategory: emp.employmentCategory || (emp.employmentType === "CONTRACT" ? "CONTRACT" : "STAFF"),
         bonuses: Number(ov.bonuses) || 0,
+        salaryAdjustment: Number(ov.salaryAdjustment) || 0,
         prorationFactor: ov.prorationFactor !== undefined ? Number(ov.prorationFactor) : 1,
+        unpaidDays,
+        leaveDeduction: explicitLeaveDeduction,
+        loanDeduction: Number(ov.loanDeduction) || 0,
         otherDeductions: Number(ov.otherDeductions) || 0,
+        annualRentPaid: emp.annualRentPaid || 0,
+        nhfEnabled: Boolean(emp.nhfEnabled),
+        whtEnabled: Boolean(emp.whtEnabled),
+        pensionExempt: Boolean(emp.pensionExempt),
+        splitConfig,
       });
 
       totalGross += calc.grossPay;
       totalDeductions += calc.totalDeductions;
       totalNet += calc.netPay;
       totalPension += calc.employeePension + calc.employerPension;
+      totalEmployerPension += calc.employerPension;
       totalPaye += calc.payeTax;
       totalNsitf += calc.nsitf;
+      totalNhf += calc.nhfDeduction;
+      totalWht += calc.whtDeduction;
 
       return {
         employeeId: emp.id,
         employeeName: emp.fullName,
         department: emp.department,
-        baseSalary: emp.baseSalary || 0,
-        allowances: calc.proratedAllowances,
-        bonuses: Number(ov.bonuses) || 0,
-        prorationFactor: ov.prorationFactor !== undefined ? Number(ov.prorationFactor) : 1,
+        employmentCategory: calc.employmentCategory,
+        baseSalary: calc.basicSalary,
+        allowances: calc.allowancesTotal,
+        basicSalary: calc.basicSalary,
+        housingAllowance: calc.housingAllowance,
+        transportAllowance: calc.transportAllowance,
+        feedingAllowance: calc.feedingAllowance,
+        clothingAllowance: calc.clothingAllowance,
+        otherAllowance: calc.otherAllowance,
+        bonuses: calc.bonuses,
+        salaryAdjustment: calc.salaryAdjustment,
+        prorationFactor: calc.prorationFactor,
         grossPay: calc.grossPay,
         employeePension: calc.employeePension,
         employerPension: calc.employerPension,
         payeTax: calc.payeTax,
         nsitf: calc.nsitf,
+        nhfDeduction: calc.nhfDeduction,
+        whtDeduction: calc.whtDeduction,
+        rentReliefAnnual: calc.rentReliefAnnual,
+        leaveDeduction: calc.leaveDeduction,
+        loanDeduction: calc.loanDeduction,
+        unpaidDays: calc.unpaidDays,
         otherDeductions: calc.otherDeductions,
         totalDeductions: calc.totalDeductions,
         netPay: calc.netPay,
+        pfaName: emp.pfaName || null,
+        pensionPin: emp.pensionPin || null,
+        taxId: emp.taxId || null,
+        bankName: emp.bankName || null,
+        bankAccountNumber: emp.bankAccountNumber || null,
       };
     });
 
@@ -140,12 +209,16 @@ export async function POST(req: NextRequest) {
         period,
         title,
         status: "DRAFT",
-        totalGross: Math.round(totalGross * 100) / 100,
-        totalDeductions: Math.round(totalDeductions * 100) / 100,
-        totalNet: Math.round(totalNet * 100) / 100,
-        totalPension: Math.round(totalPension * 100) / 100,
-        totalPaye: Math.round(totalPaye * 100) / 100,
-        totalNsitf: Math.round(totalNsitf * 100) / 100,
+        splitConfigJson: JSON.stringify(splitConfig),
+        totalGross: round2(totalGross),
+        totalDeductions: round2(totalDeductions),
+        totalNet: round2(totalNet),
+        totalPension: round2(totalPension),
+        totalEmployerPension: round2(totalEmployerPension),
+        totalPaye: round2(totalPaye),
+        totalNsitf: round2(totalNsitf),
+        totalNhf: round2(totalNhf),
+        totalWht: round2(totalWht),
         preparedBy: user.email,
         notes: body.notes || "",
         items: { create: computedItems },
@@ -183,14 +256,197 @@ export async function PATCH(req: NextRequest) {
     }
 
     await ensureHrSchema();
-    const { id, action, notes } = await req.json();
+    const { id, action, notes, itemId, itemPatch, splitConfig: rawSplit } = await req.json();
     if (!id || !action) return NextResponse.json({ error: "Payroll id and action required." }, { status: 400 });
 
-    const run = await prisma.payrollRun.findUnique({ where: { id } });
+    const run = await prisma.payrollRun.findUnique({ where: { id }, include: { items: true } });
     if (!run) return NextResponse.json({ error: "Payroll run not found." }, { status: 404 });
 
+    if (action === "update_item" || action === "update_split") {
+      if (!scope.isHr && !scope.isManagement) {
+        return NextResponse.json({ error: "Only HR or Management can edit draft payroll items." }, { status: 403 });
+      }
+      if (run.status !== "DRAFT" && run.status !== "REJECTED") {
+        return NextResponse.json({ error: "Only DRAFT or REJECTED payroll runs can be edited." }, { status: 400 });
+      }
+
+      let currentSplit: GrossSplitConfig = normalizeGrossSplit(
+        run.splitConfigJson ? JSON.parse(run.splitConfigJson) : undefined
+      );
+      if (action === "update_split" && rawSplit) {
+        currentSplit = normalizeGrossSplit(rawSplit);
+      }
+
+      const itemsToRecalc =
+        action === "update_item" && itemId
+          ? run.items.filter((i) => i.id === itemId)
+          : run.items;
+
+      for (const item of itemsToRecalc) {
+        const emp = await prisma.employeeProfile.findUnique({ where: { id: item.employeeId } });
+        const baseMonthlyGross =
+          (emp?.monthlyGross ?? 0) > 0
+            ? emp!.monthlyGross
+            : (emp?.baseSalary || 0) + (emp?.allowances || 0) || item.baseSalary + item.allowances;
+        const patch = action === "update_item" ? itemPatch || {} : {};
+        const unpaidDays =
+          patch.unpaidDays !== undefined ? Number(patch.unpaidDays) : item.unpaidDays;
+        const calc = calculateNta2025PayrollItem({
+          monthlyGross:
+            patch.monthlyGross !== undefined ? Number(patch.monthlyGross) : baseMonthlyGross,
+          employmentCategory:
+            patch.employmentCategory ?? emp?.employmentCategory ?? item.employmentCategory,
+          bonuses: patch.bonuses !== undefined ? Number(patch.bonuses) : item.bonuses,
+          salaryAdjustment:
+            patch.salaryAdjustment !== undefined ? Number(patch.salaryAdjustment) : item.salaryAdjustment,
+          prorationFactor:
+            patch.prorationFactor !== undefined ? Number(patch.prorationFactor) : item.prorationFactor,
+          unpaidDays,
+          leaveDeduction:
+            patch.leaveDeduction !== undefined ? Number(patch.leaveDeduction) : undefined,
+          loanDeduction:
+            patch.loanDeduction !== undefined ? Number(patch.loanDeduction) : item.loanDeduction,
+          otherDeductions:
+            patch.otherDeductions !== undefined ? Number(patch.otherDeductions) : item.otherDeductions,
+          annualRentPaid: emp?.annualRentPaid || 0,
+          nhfEnabled: Boolean(emp?.nhfEnabled),
+          whtEnabled: Boolean(emp?.whtEnabled),
+          pensionExempt: Boolean(emp?.pensionExempt),
+          splitConfig: currentSplit,
+        });
+
+        await prisma.payrollItem.update({
+          where: { id: item.id },
+          data: {
+            employmentCategory: calc.employmentCategory,
+            baseSalary: calc.basicSalary,
+            allowances: calc.allowancesTotal,
+            basicSalary: calc.basicSalary,
+            housingAllowance: calc.housingAllowance,
+            transportAllowance: calc.transportAllowance,
+            feedingAllowance: calc.feedingAllowance,
+            clothingAllowance: calc.clothingAllowance,
+            otherAllowance: calc.otherAllowance,
+            bonuses: calc.bonuses,
+            salaryAdjustment: calc.salaryAdjustment,
+            prorationFactor: calc.prorationFactor,
+            grossPay: calc.grossPay,
+            employeePension: calc.employeePension,
+            employerPension: calc.employerPension,
+            payeTax: calc.payeTax,
+            nsitf: calc.nsitf,
+            nhfDeduction: calc.nhfDeduction,
+            whtDeduction: calc.whtDeduction,
+            rentReliefAnnual: calc.rentReliefAnnual,
+            leaveDeduction: calc.leaveDeduction,
+            loanDeduction: calc.loanDeduction,
+            unpaidDays: calc.unpaidDays,
+            otherDeductions: calc.otherDeductions,
+            totalDeductions: calc.totalDeductions,
+            netPay: calc.netPay,
+          },
+        });
+      }
+
+      const refreshedItems = await prisma.payrollItem.findMany({ where: { payrollRunId: run.id } });
+      const totals = refreshedItems.reduce(
+        (acc, it) => {
+          acc.totalGross += it.grossPay;
+          acc.totalDeductions += it.totalDeductions;
+          acc.totalNet += it.netPay;
+          acc.totalPension += it.employeePension + it.employerPension;
+          acc.totalEmployerPension += it.employerPension;
+          acc.totalPaye += it.payeTax;
+          acc.totalNsitf += it.nsitf;
+          acc.totalNhf += it.nhfDeduction;
+          acc.totalWht += it.whtDeduction;
+          return acc;
+        },
+        {
+          totalGross: 0,
+          totalDeductions: 0,
+          totalNet: 0,
+          totalPension: 0,
+          totalEmployerPension: 0,
+          totalPaye: 0,
+          totalNsitf: 0,
+          totalNhf: 0,
+          totalWht: 0,
+        }
+      );
+
+      const updated = await prisma.payrollRun.update({
+        where: { id: run.id },
+        data: {
+          splitConfigJson: JSON.stringify(currentSplit),
+          totalGross: round2(totals.totalGross),
+          totalDeductions: round2(totals.totalDeductions),
+          totalNet: round2(totals.totalNet),
+          totalPension: round2(totals.totalPension),
+          totalEmployerPension: round2(totals.totalEmployerPension),
+          totalPaye: round2(totals.totalPaye),
+          totalNsitf: round2(totals.totalNsitf),
+          totalNhf: round2(totals.totalNhf),
+          totalWht: round2(totals.totalWht),
+        },
+        include: { items: true },
+      });
+
+      return NextResponse.json({ run: updated });
+    }
+
     let data: any = {};
-    if (action === "submit_for_approval") {
+    if (action === "resend_payslip") {
+      if (!scope.canRunPayroll && !scope.isFinance && !scope.isManagement && !scope.isHr) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+      const targetItem = run.items.find((i) => i.id === itemId);
+      if (!targetItem) {
+        return NextResponse.json({ error: "Payroll item not found." }, { status: 404 });
+      }
+      const res = await dispatchPayslipEmailForItem(
+        { id: run.id, period: run.period, title: run.title },
+        targetItem
+      );
+      const refreshed = await prisma.payrollRun.findUnique({ where: { id }, include: { items: true } });
+      return NextResponse.json({ run: refreshed, emailResult: res });
+    } else if (action === "submit_for_finance") {
+      if (!scope.isHr) return NextResponse.json({ error: "Only HR can submit payroll." }, { status: 403 });
+      if (scope.isHrAssistant) {
+        const approvalRequest = await prisma.hrApprovalRequest.create({
+          data: {
+            requestType: "PAYROLL_SUBMIT",
+            entityId: run.id,
+            entityTable: "PayrollRun",
+            title: `Submit Payroll ${run.period} to Finance`,
+            summary: `${user.fullName} (HR Assistant) prepared ${run.title} (Net: ₦${Number(run.totalNet).toLocaleString()}) and requests HR Manager approval to submit to Finance.`,
+            payloadJson: JSON.stringify({ notes: notes || run.notes }),
+            requestedById: user.id,
+            requestedByName: user.fullName,
+            requestedByEmail: user.email,
+          },
+        });
+        await dispatchHrNotification({
+          department: "HR",
+          title: `HR Manager Approval Needed: Payroll ${run.period}`,
+          message: `${user.fullName} prepared ${run.title} and queued it for your sign-off before Finance review.`,
+          type: "APPROVAL_REQUEST",
+          link: "/hr?tab=approvals",
+        });
+        return NextResponse.json({ queuedForHrApproval: true, approvalRequest, run });
+      }
+      data = { status: "PENDING_FINANCE_REVIEW", notes: notes || run.notes };
+    } else if (action === "finance_approve") {
+      if (!scope.isFinance && !scope.isManagement) {
+        return NextResponse.json({ error: "Only Finance can endorse payroll for MD approval." }, { status: 403 });
+      }
+      data = {
+        status: "PENDING_MANAGEMENT_APPROVAL",
+        financeReviewedBy: user.email,
+        financeReviewedAt: new Date(),
+        notes: notes || run.notes,
+      };
+    } else if (action === "submit_for_approval") {
       if (!scope.isHr) return NextResponse.json({ error: "Only HR can submit payroll." }, { status: 403 });
       data = { status: "PENDING_MANAGEMENT_APPROVAL", notes: notes || run.notes };
     } else if (action === "management_approve") {
@@ -199,7 +455,7 @@ export async function PATCH(req: NextRequest) {
       }
       data = { status: "APPROVED_FOR_PAYMENT", approvedBy: user.email, approvedAt: new Date(), notes: notes || run.notes };
     } else if (action === "finance_mark_paid") {
-      if (!scope.isFinance) {
+      if (!scope.isFinance && !scope.isManagement) {
         return NextResponse.json({ error: "Only Finance/Accounts can mark payroll paid." }, { status: 403 });
       }
       if (run.status !== "APPROVED_FOR_PAYMENT") {
@@ -207,7 +463,9 @@ export async function PATCH(req: NextRequest) {
       }
       data = { status: "PAID", paidBy: user.email, paidAt: new Date() };
     } else if (action === "reject") {
-      if (!scope.isManagement) return NextResponse.json({ error: "Only Management can reject payroll." }, { status: 403 });
+      if (!scope.isManagement && !scope.isFinance) {
+        return NextResponse.json({ error: "Only Finance or Management can reject payroll." }, { status: 403 });
+      }
       data = { status: "REJECTED", notes: notes || run.notes };
     } else {
       return NextResponse.json({ error: "Invalid payroll action." }, { status: 400 });
@@ -244,14 +502,32 @@ export async function PATCH(req: NextRequest) {
         type: "APPROVAL_GRANTED",
         link: "/hr?tab=payroll",
       });
-    } else if (action === "finance_mark_paid") {
+    }
+    let emailSummary: { sentCount: number; failedCount: number; total: number } | undefined;
+    if (action === "finance_mark_paid") {
+      let sentCount = 0;
+      let failedCount = 0;
+      for (const item of updated.items) {
+        const r = await dispatchPayslipEmailForItem(
+          { id: updated.id, period: updated.period, title: updated.title },
+          item
+        );
+        if (r.success) sentCount += 1;
+        else failedCount += 1;
+      }
+      emailSummary = { sentCount, failedCount, total: updated.items.length };
+      const refreshedWithEmail = await prisma.payrollRun.findUnique({
+        where: { id },
+        include: { items: true },
+      });
       await dispatchHrNotification({
         department: "HR",
         title: `Payroll Paid (${updated.period})`,
-        message: `${updated.title} has been marked Paid by Finance. Employee payslips are now available.`,
+        message: `${updated.title} has been marked Paid by Finance. ${sentCount}/${updated.items.length} payslip emails dispatched.`,
         type: "TRANSACTION",
-        link: "/hr?tab=payroll",
+        link: "/hr?tab=payroll_compliance",
       });
+      return NextResponse.json({ run: refreshedWithEmail || updated, emailSummary });
     }
 
     return NextResponse.json({ run: updated });

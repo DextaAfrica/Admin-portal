@@ -7,6 +7,7 @@ import {
   formatZodError,
 } from "@/lib/validation/schemas";
 import { triggerCareerOpeningSubmittedWorkflow } from "@/lib/automation/engine";
+import { ensureCareersSchema } from "@/lib/careers/schema";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    await ensureCareersSchema();
     const { searchParams } = new URL(req.url);
     const department = searchParams.get("department");
     const status = searchParams.get("status");
@@ -46,9 +48,10 @@ export async function GET(req: NextRequest) {
     const openings = await db.careerOpening.findMany({
       where,
       include: {
+        _count: { select: { inquiries: true } },
         inquiries: {
-          orderBy: { createdAt: "desc" },
-          take: 10,
+          orderBy: [{ matchScore: "desc" }, { createdAt: "desc" }],
+          take: 50,
         },
       },
       orderBy: { createdAt: "desc" },
@@ -59,6 +62,7 @@ export async function GET(req: NextRequest) {
       requirements: safeJsonParse(item.requirements, []),
       benefits: safeJsonParse(item.benefits, []),
       description: safeJsonParse(item.description, {}),
+      screeningQuestions: safeJsonParse(item.screeningQuestions, []),
     }));
 
     const [
@@ -158,6 +162,7 @@ export async function POST(req: NextRequest) {
     }
 
     // By enterprise rule: HR initiates with status "PENDING_IT_APPROVAL" and published: false
+    await ensureCareersSchema();
     const newOpening = await db.careerOpening.create({
       data: {
         title,
@@ -169,8 +174,13 @@ export async function POST(req: NextRequest) {
         requirements: JSON.stringify(requirements),
         benefits: JSON.stringify(benefits || []),
         description: JSON.stringify(description || {}),
-        status: "PENDING_IT_APPROVAL",
-        published: false,
+        flierUrl: typeof body.flierUrl === "string" && body.flierUrl.trim() ? body.flierUrl.trim() : null,
+        maxApplicants: Math.max(0, Math.round(Number(body.maxApplicants) || 0)),
+        autoAckSubject: typeof body.autoAckSubject === "string" && body.autoAckSubject.trim() ? body.autoAckSubject.trim() : null,
+        autoAckBody: typeof body.autoAckBody === "string" && body.autoAckBody.trim() ? body.autoAckBody.trim() : null,
+        screeningQuestions: JSON.stringify(Array.isArray(body.screeningQuestions) ? body.screeningQuestions : []),
+        status: body.status === "OPEN" ? "OPEN" : "PENDING_IT_APPROVAL",
+        published: body.status === "OPEN",
         initiatedById: user.id,
         initiatedByName: user.fullName,
         initiatedByEmail: user.email,

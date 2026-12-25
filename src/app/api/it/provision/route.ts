@@ -15,7 +15,10 @@ const db = prisma as any;
 
 export async function GET(req: NextRequest) {
   try {
-    const isOpsMode = (process.env.PORTAL_MODE || req.headers.get("host") || "").toLowerCase().startsWith("ops");
+    const portalModeEnv = (process.env.PORTAL_MODE || "").toLowerCase();
+    const reqHost = (req.headers.get("host") || "").toLowerCase();
+    const isOpsMode =
+      portalModeEnv === "ops" || (portalModeEnv !== "admin" && reqHost.startsWith("ops."));
     if (isOpsMode !== req.nextUrl.pathname.startsWith("/api/ops/")) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
@@ -70,7 +73,10 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const isOpsMode = (process.env.PORTAL_MODE || req.headers.get("host") || "").toLowerCase().startsWith("ops");
+    const portalModeEnv = (process.env.PORTAL_MODE || "").toLowerCase();
+    const reqHost = (req.headers.get("host") || "").toLowerCase();
+    const isOpsMode =
+      portalModeEnv === "ops" || (portalModeEnv !== "admin" && reqHost.startsWith("ops."));
     if (isOpsMode !== req.nextUrl.pathname.startsWith("/api/ops/")) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
@@ -276,11 +282,47 @@ export async function POST(req: NextRequest) {
     const activationUrl = getSubdomainUrl(targetSub, activationPath, host);
 
     // 10. Dispatch Welcome Email with Activation Credentials via Mailpit / SMTP
+    const isExternalClient =
+      ["CLIENT", "INVESTOR"].includes(role.toUpperCase()) ||
+      ["CLIENT", "INVESTOR"].includes(department.toUpperCase()) ||
+      primaryWorkspace === "client_portal";
+
     if (sendWelcomeEmail) {
       await sendEmail({
         to: normalizedEmail,
-        subject: `Welcome to Dexta Africa - ${isOpsMode ? "Operations" : "Systems IT"} Profile Activation Key`,
-        html: `
+        subject: isExternalClient
+          ? "Welcome to Dexta Africa — Access Your Client & Property Portal"
+          : `Welcome to Dexta Africa - ${isOpsMode ? "Operations" : "Systems IT"} Profile Activation Key`,
+        html: isExternalClient
+          ? `
+          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 36px 32px; border: 1px solid #e4e4e7; border-radius: 16px; background: #ffffff; color: #09090b;">
+            <div style="border-bottom: 2px solid #f4f4f5; padding-bottom: 20px; margin-bottom: 24px;">
+              <span style="font-size: 24px; font-weight: 900; letter-spacing: -0.5px; color: #09090b;">De<span style="color: #ED2618;">x</span>ta</span>
+              <span style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; color: #71717a; margin-left: 10px;">Client &amp; Investor Portal</span>
+            </div>
+
+            <h2 style="font-size: 20px; font-weight: 800; color: #09090b; margin: 0 0 10px 0;">Welcome to Your Dexta Africa Portal</h2>
+            <p style="font-size: 14px; line-height: 1.6; color: #52525b; margin: 0 0 20px 0;">
+              Hello <strong>${fullName}</strong>,<br/>
+              Your private Dexta Africa portal is ready. From your portal you can track property milestones, view official documents, and connect with our team.
+            </p>
+
+            <div style="text-align: center; margin: 28px 0;">
+              <a href="${activationUrl}" style="display: inline-block; background: #ED2618; color: #ffffff; text-decoration: none; padding: 14px 32px; font-size: 14px; font-weight: 700; border-radius: 10px; box-shadow: 0 4px 12px rgba(237, 38, 24, 0.25);">
+                Set Password &amp; Open Portal &rarr;
+              </a>
+            </div>
+
+            <p style="font-size: 12px; color: #71717a; line-height: 1.5; text-align: center;">
+              Click the button above to create your personal password and access your portfolio.
+            </p>
+
+            <div style="border-top: 1px solid #f4f4f5; padding-top: 16px; margin-top: 24px; font-size: 11px; color: #a1a1aa; text-align: center;">
+              &copy; 2026 Dexta Africa Limited &bull; Client &amp; Investor Relations
+            </div>
+          </div>
+        `
+          : `
           <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 36px 32px; border: 1px solid #e4e4e7; border-radius: 16px; background: #ffffff; color: #09090b;">
             <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #f4f4f5; padding-bottom: 20px; margin-bottom: 24px;">
               <div>

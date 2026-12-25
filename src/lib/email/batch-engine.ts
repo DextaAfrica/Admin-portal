@@ -85,6 +85,16 @@ export function partitionRecipients<T>(
   return chunks;
 }
 
+function inferFirstNameFromEmail(email: string): string {
+  const local = email.split("@")[0] || "";
+  const cleaned = local.replace(/\d+$/g, "");
+  const parts = cleaned.split(/[._-]+/).filter((p) => p.length >= 2);
+  if (parts.length >= 2) {
+    return parts[0].charAt(0).toUpperCase() + parts[0].slice(1).toLowerCase();
+  }
+  return "Partner";
+}
+
 export async function resolveCampaignRecipients(
   targetCategory?: string,
   customRecipients?: Array<{
@@ -127,14 +137,15 @@ export async function resolveCampaignRecipients(
       for (const sub of subscribers) {
         if (sub.email) {
           const cleanEmail = sub.email.trim().toLowerCase();
+          const fallbackFirst = inferFirstNameFromEmail(cleanEmail);
           recipientMap.set(cleanEmail, {
             email: cleanEmail,
-            firstName: sub.firstName || sub.company || "Valued Partner",
+            firstName: sub.firstName || sub.company || fallbackFirst,
             lastName: sub.lastName || "",
             fullName:
               [sub.firstName, sub.lastName].filter(Boolean).join(" ") ||
               sub.company ||
-              "Valued Partner",
+              fallbackFirst,
             company: sub.company || "Partner",
             category: sub.category || "General",
           });
@@ -153,11 +164,12 @@ export async function resolveCampaignRecipients(
           if (sub.email && !recipientMap.has(sub.email.trim().toLowerCase())) {
             const cleanEmail = sub.email.trim().toLowerCase();
             const parts = (sub.fullName || "").trim().split(/\s+/);
+            const fallbackFirst = inferFirstNameFromEmail(cleanEmail);
             recipientMap.set(cleanEmail, {
               email: cleanEmail,
-              firstName: parts[0] || sub.fullName || "Valued Partner",
+              firstName: parts[0] || sub.fullName || fallbackFirst,
               lastName: parts.slice(1).join(" ") || "",
-              fullName: sub.fullName || "Valued Partner",
+              fullName: sub.fullName || fallbackFirst,
               company: sub.company || "Partner",
               category: sub.category || "Attendee",
             });
@@ -175,11 +187,12 @@ export async function resolveCampaignRecipients(
         if (sub.email && !recipientMap.has(sub.email.trim().toLowerCase())) {
           const cleanEmail = sub.email.trim().toLowerCase();
           const parts = (sub.fullName || "").trim().split(/\s+/);
+          const fallbackFirst = inferFirstNameFromEmail(cleanEmail);
           recipientMap.set(cleanEmail, {
             email: cleanEmail,
-            firstName: parts[0] || sub.fullName || "Valued Partner",
+            firstName: parts[0] || sub.fullName || fallbackFirst,
             lastName: parts.slice(1).join(" ") || "",
-            fullName: sub.fullName || "Valued Partner",
+            fullName: sub.fullName || fallbackFirst,
             company: sub.company || "Partner",
             category: sub.category || "Attendee",
           });
@@ -188,22 +201,74 @@ export async function resolveCampaignRecipients(
     }
   }
 
-  // 4. Additively merge any uploaded/pasted/external custom recipients (deduplicated by email)
+  // 4. Additively merge any uploaded/pasted/external custom recipients (enriching missing names from DB)
   if (customRecipients && Array.isArray(customRecipients) && customRecipients.length > 0) {
+    const missingNameEmails = customRecipients
+      .filter((item) => item.email && item.email.includes("@") && !item.firstName && !item.fullName)
+      .map((item) => item.email.trim().toLowerCase());
+
+    const dbNameLookup = new Map<string, { firstName?: string; lastName?: string; fullName?: string; company?: string }>();
+    if (missingNameEmails.length > 0) {
+      const [subs, forms, users] = await Promise.all([
+        prisma.audienceSubscriber.findMany({
+          where: { email: { in: missingNameEmails } },
+          select: { email: true, firstName: true, lastName: true, company: true },
+        }),
+        prisma.formSubmission.findMany({
+          where: { email: { in: missingNameEmails } },
+          select: { email: true, fullName: true, company: true },
+        }),
+        prisma.user.findMany({
+          where: { email: { in: missingNameEmails } },
+          select: { email: true, fullName: true },
+        }),
+      ]);
+      for (const u of users) {
+        if (u.email && u.fullName) dbNameLookup.set(u.email.toLowerCase(), { fullName: u.fullName });
+      }
+      for (const f of forms) {
+        if (f.email && f.fullName) dbNameLookup.set(f.email.toLowerCase(), { fullName: f.fullName, company: f.company || undefined });
+      }
+      for (const s of subs) {
+        if (s.email && (s.firstName || s.lastName || s.company)) {
+          dbNameLookup.set(s.email.toLowerCase(), {
+            firstName: s.firstName || undefined,
+            lastName: s.lastName || undefined,
+            company: s.company || undefined,
+          });
+        }
+      }
+    }
+
     for (const item of customRecipients) {
       if (item.email && item.email.includes("@")) {
         const cleanEmail = item.email.trim().toLowerCase();
-        const parts = (item.fullName || "").trim().split(/\s+/);
+        const existing = recipientMap.get(cleanEmail);
+        const dbMatch = dbNameLookup.get(cleanEmail);
+        const resolvedFullName =
+          item.fullName ||
+          [item.firstName, item.lastName].filter(Boolean).join(" ") ||
+          dbMatch?.fullName ||
+          [dbMatch?.firstName, dbMatch?.lastName].filter(Boolean).join(" ") ||
+          dbMatch?.company ||
+          existing?.fullName;
+
+        const parts = (resolvedFullName || "").trim().split(/\s+/).filter(Boolean);
+        const fallbackFirst = inferFirstNameFromEmail(cleanEmail);
+        const resolvedFirst =
+          item.firstName ||
+          dbMatch?.firstName ||
+          parts[0] ||
+          existing?.firstName ||
+          fallbackFirst;
+
         recipientMap.set(cleanEmail, {
           email: cleanEmail,
-          firstName: item.firstName || parts[0] || item.fullName || "Valued Partner",
-          lastName: item.lastName || parts.slice(1).join(" ") || "",
-          fullName:
-            item.fullName ||
-            [item.firstName, item.lastName].filter(Boolean).join(" ") ||
-            "Valued Partner",
-          company: item.company || "Partner",
-          category: item.category || "Custom List",
+          firstName: resolvedFirst,
+          lastName: item.lastName || dbMatch?.lastName || parts.slice(1).join(" ") || existing?.lastName || "",
+          fullName: resolvedFullName || resolvedFirst,
+          company: item.company || dbMatch?.company || existing?.company || "Partner",
+          category: item.category || existing?.category || "Custom List",
         });
       }
     }
@@ -381,9 +446,9 @@ export async function executeBatch(batchId: string) {
     const rec = batch.recipients[i];
     const unsubscribeLink = `${portalUrl}/unsubscribe?email=${encodeURIComponent(rec.email)}`;
     const personalizedHtml = compileTemplate(batch.campaign.contentHtml, {
-      firstName: escapeVar(rec.firstName || "Valued Partner"),
+      firstName: escapeVar(rec.firstName || "Partner"),
       lastName: escapeVar(rec.lastName || ""),
-      fullName: escapeVar(rec.fullName || "Valued Partner"),
+      fullName: escapeVar(rec.fullName || rec.firstName || "Partner"),
       company: escapeVar(rec.company || "Partner"),
       category: escapeVar(rec.category || "General"),
       portalUrl,
@@ -589,6 +654,7 @@ export function kickCampaignWorker(campaignId: string, forceImmediate = true): v
  * restart or crash) back to PENDING so remaining PENDING recipients resume safely.
  */
 export async function recoverStaleBatches(staleMinutes = 5): Promise<number> {
+  if (!(prisma as any)?.emailCampaignBatch) return 0;
   const cutoff = new Date(Date.now() - staleMinutes * 60 * 1000);
   const res = await prisma.emailCampaignBatch.updateMany({
     where: {
@@ -604,6 +670,7 @@ export async function recoverStaleBatches(staleMinutes = 5): Promise<number> {
 }
 
 export async function processAllDueCampaignBatches() {
+  if (!(prisma as any)?.emailCampaignBatch) return [];
   await ensureEmailCampaignsSchema();
   await recoverStaleBatches(5);
 

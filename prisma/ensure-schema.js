@@ -101,6 +101,15 @@ async function ensureSchema() {
     if (!colNames.includes("signatureUrl")) {
       await prisma.$executeRawUnsafe('ALTER TABLE "User" ADD COLUMN "signatureUrl" TEXT;');
     }
+    if (!colNames.includes("primaryWorkspace")) {
+      await prisma.$executeRawUnsafe('ALTER TABLE "User" ADD COLUMN "primaryWorkspace" TEXT NOT NULL DEFAULT \'operations\';');
+    }
+    if (!colNames.includes("roleBlueprint")) {
+      await prisma.$executeRawUnsafe('ALTER TABLE "User" ADD COLUMN "roleBlueprint" TEXT;');
+    }
+    if (!colNames.includes("permissionsJSON")) {
+      await prisma.$executeRawUnsafe('ALTER TABLE "User" ADD COLUMN "permissionsJSON" TEXT NOT NULL DEFAULT \'[]\';');
+    }
 
     // 3. Session Table
     await prisma.$executeRawUnsafe(`

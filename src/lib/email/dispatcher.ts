@@ -185,16 +185,56 @@ export async function dispatchCampaign(
 
   // 1. If explicit custom list was attached or fetched from external link
   if (customRecipients && Array.isArray(customRecipients) && customRecipients.length > 0) {
+    const missingEmails = customRecipients
+      .filter((item) => item.email && item.email.includes("@") && !item.firstName && !item.fullName)
+      .map((item) => item.email.trim().toLowerCase());
+
+    const dbNameLookup = new Map<string, { firstName?: string; lastName?: string; fullName?: string; company?: string }>();
+    if (missingEmails.length > 0) {
+      const [subs, forms] = await Promise.all([
+        prisma.audienceSubscriber.findMany({
+          where: { email: { in: missingEmails } },
+          select: { email: true, firstName: true, lastName: true, company: true },
+        }),
+        prisma.formSubmission.findMany({
+          where: { email: { in: missingEmails } },
+          select: { email: true, fullName: true, company: true },
+        }),
+      ]);
+      for (const f of forms) {
+        if (f.email && f.fullName) dbNameLookup.set(f.email.toLowerCase(), { fullName: f.fullName, company: f.company || undefined });
+      }
+      for (const s of subs) {
+        if (s.email && (s.firstName || s.lastName || s.company)) {
+          dbNameLookup.set(s.email.toLowerCase(), {
+            firstName: s.firstName || undefined,
+            lastName: s.lastName || undefined,
+            company: s.company || undefined,
+          });
+        }
+      }
+    }
+
     for (const item of customRecipients) {
       if (item.email && item.email.includes("@")) {
         const cleanEmail = item.email.trim().toLowerCase();
-        const parts = (item.fullName || "").trim().split(/\s+/);
+        const dbMatch = dbNameLookup.get(cleanEmail);
+        const resolvedFull =
+          item.fullName ||
+          [item.firstName, item.lastName].filter(Boolean).join(" ") ||
+          dbMatch?.fullName ||
+          [dbMatch?.firstName, dbMatch?.lastName].filter(Boolean).join(" ") ||
+          dbMatch?.company;
+        const parts = (resolvedFull || "").trim().split(/\s+/).filter(Boolean);
+        const localParts = cleanEmail.split("@")[0].replace(/\d+$/g, "").split(/[._-]+/).filter((p) => p.length >= 2);
+        const inferredFirst = localParts.length >= 2 ? localParts[0].charAt(0).toUpperCase() + localParts[0].slice(1).toLowerCase() : "Partner";
+        const first = item.firstName || dbMatch?.firstName || parts[0] || inferredFirst;
         recipientMap.set(cleanEmail, {
           email: cleanEmail,
-          firstName: item.firstName || parts[0] || item.fullName || "Valued Partner",
-          lastName: item.lastName || parts.slice(1).join(" ") || "",
-          fullName: item.fullName || [item.firstName, item.lastName].filter(Boolean).join(" ") || "Valued Partner",
-          company: item.company || "Partner",
+          firstName: first,
+          lastName: item.lastName || dbMatch?.lastName || parts.slice(1).join(" ") || "",
+          fullName: resolvedFull || first,
+          company: item.company || dbMatch?.company || "Partner",
           category: item.category || "Custom List",
         });
       }

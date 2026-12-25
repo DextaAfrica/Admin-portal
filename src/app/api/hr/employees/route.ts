@@ -5,6 +5,7 @@ import { logAuditEvent } from "@/lib/auth/audit";
 import { CreateHrEmployeeSchema, formatZodError } from "@/lib/validation/schemas";
 import { backendApi } from "@/lib/backend-api";
 import { dispatchHrDepartmentNotifications } from "@/lib/hr/notifications";
+import { resolveHrScope } from "@/lib/hr/access";
 
 export const dynamic = "force-dynamic";
 
@@ -143,21 +144,48 @@ export async function POST(req: NextRequest) {
     const empCount = await db.employeeProfile.count();
     const empNumber = `DXT-${department.slice(0, 3).toUpperCase()}-${String(empCount + 101).padStart(3, "0")}`;
 
+    const employeeData = {
+      employeeNumber: empNumber,
+      fullName,
+      workEmail,
+      phone: phone || "+234 800 000 0000",
+      department,
+      jobTitle,
+      employmentType,
+      status,
+      startDate: new Date(startDate),
+      ...(body.dateOfBirth ? { dateOfBirth: new Date(body.dateOfBirth) } : {}),
+      ...(body.personalEmail ? { personalEmail: String(body.personalEmail).trim() } : {}),
+      location,
+      emergencyContact,
+      notes,
+    };
+
+    const scope = resolveHrScope(user);
+    if (scope.isHrAssistant) {
+      const approvalRequest = await db.hrApprovalRequest.create({
+        data: {
+          requestType: "EMPLOYEE_ONBOARD",
+          entityTable: "EmployeeProfile",
+          title: `Onboard Staff: ${fullName}`,
+          summary: `${user.fullName} (HR Assistant) submitted onboarding for ${fullName} (${jobTitle}, ${department}).`,
+          payloadJson: JSON.stringify({ employeeData }),
+          requestedById: user.id,
+          requestedByName: user.fullName,
+          requestedByEmail: user.email,
+        },
+      });
+      await dispatchHrDepartmentNotifications(["HR"], {
+        title: `HR Manager Approval Needed: Onboard ${fullName}`,
+        message: `${user.fullName} submitted ${fullName} (${jobTitle}) for HR Manager onboarding approval.`,
+        type: "APPROVAL_REQUEST",
+        link: "/hr?tab=approvals",
+      });
+      return NextResponse.json({ queuedForHrApproval: true, approvalRequest }, { status: 202 });
+    }
+
     const employee = await db.employeeProfile.create({
-      data: {
-        employeeNumber: empNumber,
-        fullName,
-        workEmail,
-        phone: phone || "+234 800 000 0000",
-        department,
-        jobTitle,
-        employmentType,
-        status,
-        startDate: new Date(startDate),
-        location,
-        emergencyContact,
-        notes,
-      },
+      data: employeeData,
     });
 
     await logAuditEvent({
@@ -215,21 +243,92 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { id, status, department, jobTitle, phone, location, notes } = await req.json();
+    const {
+      id,
+      fullName,
+      personalEmail,
+      dateOfBirth,
+      startDate,
+      status,
+      department,
+      jobTitle,
+      phone,
+      location,
+      notes,
+      monthlyGross,
+      employmentCategory,
+      bankName,
+      bankAccountNumber,
+      pfaName,
+      pensionPin,
+      taxId,
+      annualRentPaid,
+      nhfEnabled,
+      whtEnabled,
+      pensionExempt,
+      guarantorName,
+      guarantorPhone,
+      annualLeaveBalance,
+    } = await req.json();
     if (!id) {
       return NextResponse.json({ error: "Employee ID is required" }, { status: 400 });
     }
 
+    const grossNum = monthlyGross !== undefined ? Math.max(0, Number(monthlyGross) || 0) : undefined;
+
+    const updateData = {
+      ...(fullName && { fullName }),
+      ...(personalEmail !== undefined && { personalEmail: personalEmail || null }),
+      ...(dateOfBirth !== undefined && { dateOfBirth: dateOfBirth ? new Date(dateOfBirth) : null }),
+      ...(startDate && { startDate: new Date(startDate) }),
+      ...(status && { status }),
+      ...(department && { department }),
+      ...(jobTitle && { jobTitle }),
+      ...(phone && { phone }),
+      ...(location && { location }),
+      ...(notes !== undefined && { notes }),
+      ...(grossNum !== undefined && {
+        monthlyGross: grossNum,
+        baseSalary: Math.round(grossNum * 0.4 * 100) / 100,
+        allowances: Math.round(grossNum * 0.6 * 100) / 100,
+      }),
+      ...(employmentCategory && { employmentCategory }),
+      ...(bankName !== undefined && { bankName: bankName || null }),
+      ...(bankAccountNumber !== undefined && { bankAccountNumber: bankAccountNumber || null }),
+      ...(pfaName !== undefined && { pfaName: pfaName || null }),
+      ...(pensionPin !== undefined && { pensionPin: pensionPin || null }),
+      ...(taxId !== undefined && { taxId: taxId || null }),
+      ...(annualRentPaid !== undefined && { annualRentPaid: Math.max(0, Number(annualRentPaid) || 0) }),
+      ...(nhfEnabled !== undefined && { nhfEnabled: Boolean(nhfEnabled) }),
+      ...(whtEnabled !== undefined && { whtEnabled: Boolean(whtEnabled) }),
+      ...(pensionExempt !== undefined && { pensionExempt: Boolean(pensionExempt) }),
+      ...(guarantorName !== undefined && { guarantorName: guarantorName || null }),
+      ...(guarantorPhone !== undefined && { guarantorPhone: guarantorPhone || null }),
+      ...(annualLeaveBalance !== undefined && { annualLeaveBalance: Math.max(0, Math.round(Number(annualLeaveBalance) || 0)) }),
+    };
+
+    const scope = resolveHrScope(user);
+    if (scope.isHrAssistant) {
+      const targetEmp = await db.employeeProfile.findUnique({ where: { id }, select: { fullName: true } });
+      const approvalRequest = await db.hrApprovalRequest.create({
+        data: {
+          requestType: "EMPLOYEE_UPDATE",
+          entityId: id,
+          entityTable: "EmployeeProfile",
+          title: `Update Staff Profile: ${targetEmp?.fullName || id}`,
+          summary: `${user.fullName} (HR Assistant) requested profile/compensation updates for ${targetEmp?.fullName || id}.`,
+          payloadJson: JSON.stringify({ updateData }),
+          requestedById: user.id,
+          requestedByName: user.fullName,
+          requestedByEmail: user.email,
+        },
+      });
+      return NextResponse.json({ queuedForHrApproval: true, approvalRequest }, { status: 202 });
+    }
+
     const updated = await db.employeeProfile.update({
       where: { id },
-      data: {
-        ...(status && { status }),
-        ...(department && { department }),
-        ...(jobTitle && { jobTitle }),
-        ...(phone && { phone }),
-        ...(location && { location }),
-        ...(notes !== undefined && { notes }),
-      },
+      data: updateData,
     });
 
     await logAuditEvent({

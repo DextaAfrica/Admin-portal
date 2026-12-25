@@ -3,6 +3,12 @@ import { prisma } from "@/lib/prisma";
 import {
   verifyTotpToken,
   verifyAndBurnRecoveryCode,
+  verifyMfaChallengeToken,
+  hashCode,
+  constantTimeEqual,
+  isMfaLockedOut,
+  recordMfaFailure,
+  clearMfaFailures,
 } from "@/lib/auth/mfa";
 import {
   createSession,
@@ -36,6 +42,51 @@ export async function POST(req: NextRequest) {
     }
 
     const cleanCode = String(code).trim();
+
+    // 0. Enforce per-user MFA brute-force lockout (max 5 failed attempts / 15 min)
+    const lockout = isMfaLockedOut(user.id);
+    if (lockout.locked) {
+      return NextResponse.json(
+        {
+          error: `Too many failed verification attempts. Try again in ${Math.ceil(lockout.retryAfterSec / 60)} minute(s).`,
+        },
+        { status: 429, headers: { "Retry-After": String(lockout.retryAfterSec) } }
+      );
+    }
+
+    // 1. Verify the caller actually completed primary password authentication
+    // via either the HMAC-signed dexta_mfa_challenge cookie OR an active
+    // server-side MFA_OTP_<userId> record created during /api/auth/login.
+    const challengeCookie = req.cookies.get("dexta_mfa_challenge")?.value;
+    const verifiedTicket = challengeCookie ? verifyMfaChallengeToken(challengeCookie) : null;
+    const hasValidCookieTicket = Boolean(verifiedTicket && verifiedTicket.userId === user.id);
+
+    let dbOtpRecord: { value: string } | null = null;
+    try {
+      dbOtpRecord = await prisma.systemSetting.findUnique({
+        where: { key: `MFA_OTP_${user.id}` },
+      });
+    } catch {
+      dbOtpRecord = null;
+    }
+
+    let hasActiveServerChallenge = false;
+    let storedServerOtp = "";
+    if (dbOtpRecord && dbOtpRecord.value) {
+      const [otp, expStr] = dbOtpRecord.value.split(":");
+      if (otp && Date.now() < Number(expStr)) {
+        hasActiveServerChallenge = true;
+        storedServerOtp = otp;
+      }
+    }
+
+    if (!hasValidCookieTicket && !hasActiveServerChallenge) {
+      return NextResponse.json(
+        { error: "MFA challenge expired or invalid. Please sign in again." },
+        { status: 401 }
+      );
+    }
+
     let isValid = false;
 
     if (isRecoveryCode) {
@@ -44,63 +95,62 @@ export async function POST(req: NextRequest) {
         code: cleanCode,
       });
     } else {
-      // 1. Check session challenge OTP cookie
-      const challengeCookie = req.cookies.get("dexta_mfa_challenge")?.value;
-      if (challengeCookie) {
-        const [cookieUserId, cookieOtp] = challengeCookie.split(":");
-        if (cookieUserId === user.id && cookieOtp === cleanCode) {
+      // 2a. Check HMAC-signed challenge cookie OTP hash (constant-time)
+      if (hasValidCookieTicket && verifiedTicket) {
+        if (constantTimeEqual(verifiedTicket.otpHash, hashCode(cleanCode))) {
           isValid = true;
         }
       }
 
-      // 1b. Server-backed OTP verification fallback (bypasses browser cookie-blocking)
-      if (!isValid) {
-        try {
-          const dbOtpRecord = await prisma.systemSetting.findUnique({
-            where: { key: `MFA_OTP_${user.id}` },
-          });
-          if (dbOtpRecord && dbOtpRecord.value) {
-            const [storedOtp, expStr] = dbOtpRecord.value.split(":");
-            if (storedOtp === cleanCode && Date.now() < Number(expStr)) {
-              isValid = true;
-              await prisma.systemSetting.delete({ where: { key: `MFA_OTP_${user.id}` } }).catch(() => {});
-            }
-          }
-        } catch {
-          // ignore
+      // 2b. Check server-backed OTP (constant-time)
+      if (!isValid && hasActiveServerChallenge && storedServerOtp) {
+        if (constantTimeEqual(storedServerOtp, cleanCode)) {
+          isValid = true;
         }
       }
 
-      // 2. Also check Authenticator TOTP secret if configured on the account
+      // 2c. Check Authenticator TOTP secret with replay protection
       if (!isValid && user.twoFactorSecret) {
         isValid = verifyTotpToken({
           token: cleanCode,
           secret: user.twoFactorSecret,
+          userId: user.id,
         });
       }
     }
 
     if (!isValid) {
+      const failure = recordMfaFailure(user.id);
+      if (failure.locked) {
+        await prisma.systemSetting.delete({ where: { key: `MFA_OTP_${user.id}` } }).catch(() => {});
+      }
+
       await logAuditEvent({
         actorId: user.id,
         actorEmail: user.email,
-        action: "MFA_CHALLENGE_FAILED",
+        action: failure.locked ? "MFA_CHALLENGE_LOCKED" : "MFA_CHALLENGE_FAILED",
         entity: "User",
         entityId: user.id,
         ipAddress: req.headers.get("x-forwarded-for") || "127.0.0.1",
         userAgent: req.headers.get("user-agent"),
-        metadata: { isRecoveryCode },
+        metadata: { isRecoveryCode, remainingAttempts: failure.remainingAttempts },
       });
 
       return NextResponse.json(
         {
-          error: isRecoveryCode
+          error: failure.locked
+            ? "Too many failed attempts. Your MFA challenge has been locked for 15 minutes."
+            : isRecoveryCode
             ? "Invalid or previously used backup access code."
             : "Incorrect 6-digit verification code. Please check the code and try again.",
         },
-        { status: 400 }
+        { status: failure.locked ? 429 : 400 }
       );
     }
+
+    // Clear brute-force counter & burn one-time server OTP on success
+    clearMfaFailures(user.id);
+    await prisma.systemSetting.delete({ where: { key: `MFA_OTP_${user.id}` } }).catch(() => {});
 
     // Strict Subdomain & Directorate Platform Gate Enforcement
     const host = (req.headers.get("host") || "").toLowerCase();

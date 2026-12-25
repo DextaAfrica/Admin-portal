@@ -9,6 +9,7 @@ export async function ensureHrSchema(): Promise<void> {
     // Expand EmployeeProfile columns
     await Promise.all([
       ensureColumn("EmployeeProfile", "probationEndDate", "DATETIME"),
+      ensureColumn("EmployeeProfile", "dateOfBirth", "DATETIME"),
       ensureColumn("EmployeeProfile", "confirmationStatus", "TEXT DEFAULT 'PENDING'"),
       ensureColumn("EmployeeProfile", "managerId", "TEXT"),
       ensureColumn("EmployeeProfile", "nextOfKinName", "TEXT"),
@@ -21,10 +22,65 @@ export async function ensureHrSchema(): Promise<void> {
       ensureColumn("EmployeeProfile", "guarantorPhone", "TEXT"),
       ensureColumn("EmployeeProfile", "baseSalary", "REAL DEFAULT 0"),
       ensureColumn("EmployeeProfile", "allowances", "REAL DEFAULT 0"),
+      ensureColumn("EmployeeProfile", "monthlyGross", "REAL DEFAULT 0"),
+      ensureColumn("EmployeeProfile", "employmentCategory", "TEXT DEFAULT 'STAFF'"),
+      ensureColumn("EmployeeProfile", "pfaName", "TEXT"),
+      ensureColumn("EmployeeProfile", "annualRentPaid", "REAL DEFAULT 0"),
+      ensureColumn("EmployeeProfile", "nhfEnabled", "BOOLEAN DEFAULT false"),
+      ensureColumn("EmployeeProfile", "whtEnabled", "BOOLEAN DEFAULT false"),
+      ensureColumn("EmployeeProfile", "pensionExempt", "BOOLEAN DEFAULT false"),
+      ensureColumn("LeaveRequest", "employeeNumber", "TEXT"),
+      ensureColumn("LeaveRequest", "jobTitle", "TEXT"),
+      ensureColumn("LeaveRequest", "employmentDate", "DATETIME"),
+      ensureColumn("LeaveRequest", "availableBalanceAtRequest", "INTEGER DEFAULT 0"),
+      ensureColumn("LeaveRequest", "contactWhileAway", "TEXT"),
+      ensureColumn("LeaveRequest", "reliefOfficerName", "TEXT"),
+      ensureColumn("LeaveRequest", "reliefOfficerEmail", "TEXT"),
+      ensureColumn("LeaveRequest", "reliefAccepted", "BOOLEAN DEFAULT false"),
+      ensureColumn("LeaveRequest", "reliefAcceptedAt", "DATETIME"),
       ensureColumn("LeaveRequest", "managerStatus", "TEXT DEFAULT 'PENDING'"),
       ensureColumn("LeaveRequest", "managerReviewedById", "TEXT"),
       ensureColumn("LeaveRequest", "managerNotes", "TEXT"),
       ensureColumn("LeaveRequest", "managerReviewedAt", "DATETIME"),
+      ensureColumn("LeaveRequest", "executiveStatus", "TEXT DEFAULT 'NOT_REQUIRED'"),
+      ensureColumn("LeaveRequest", "executiveReviewedById", "TEXT"),
+      ensureColumn("LeaveRequest", "executiveNotes", "TEXT"),
+      ensureColumn("LeaveRequest", "executiveReviewedAt", "DATETIME"),
+      ensureColumn("LeaveRequest", "actualResumptionDate", "DATETIME"),
+      ensureColumn("LeaveRequest", "additionalDaysTaken", "INTEGER DEFAULT 0"),
+      ensureColumn("LeaveRequest", "unpaidDays", "INTEGER DEFAULT 0"),
+      ensureColumn("LeaveRequest", "payrollDeductionAmount", "REAL DEFAULT 0"),
+      ensureColumn("LeaveRequest", "payrollPeriodSynced", "TEXT"),
+      ensureColumn("LeaveRequest", "resumptionConfirmedById", "TEXT"),
+      ensureColumn("LeaveRequest", "resumptionConfirmedAt", "DATETIME"),
+      ensureColumn("PayrollRun", "splitConfigJson", "TEXT"),
+      ensureColumn("PayrollRun", "totalEmployerPension", "REAL DEFAULT 0"),
+      ensureColumn("PayrollRun", "totalNhf", "REAL DEFAULT 0"),
+      ensureColumn("PayrollRun", "totalWht", "REAL DEFAULT 0"),
+      ensureColumn("PayrollRun", "financeReviewedBy", "TEXT"),
+      ensureColumn("PayrollRun", "financeReviewedAt", "DATETIME"),
+      ensureColumn("PayrollItem", "employmentCategory", "TEXT DEFAULT 'STAFF'"),
+      ensureColumn("PayrollItem", "basicSalary", "REAL DEFAULT 0"),
+      ensureColumn("PayrollItem", "housingAllowance", "REAL DEFAULT 0"),
+      ensureColumn("PayrollItem", "transportAllowance", "REAL DEFAULT 0"),
+      ensureColumn("PayrollItem", "feedingAllowance", "REAL DEFAULT 0"),
+      ensureColumn("PayrollItem", "clothingAllowance", "REAL DEFAULT 0"),
+      ensureColumn("PayrollItem", "otherAllowance", "REAL DEFAULT 0"),
+      ensureColumn("PayrollItem", "salaryAdjustment", "REAL DEFAULT 0"),
+      ensureColumn("PayrollItem", "nhfDeduction", "REAL DEFAULT 0"),
+      ensureColumn("PayrollItem", "whtDeduction", "REAL DEFAULT 0"),
+      ensureColumn("PayrollItem", "rentReliefAnnual", "REAL DEFAULT 0"),
+      ensureColumn("PayrollItem", "leaveDeduction", "REAL DEFAULT 0"),
+      ensureColumn("PayrollItem", "loanDeduction", "REAL DEFAULT 0"),
+      ensureColumn("PayrollItem", "unpaidDays", "INTEGER DEFAULT 0"),
+      ensureColumn("PayrollItem", "pfaName", "TEXT"),
+      ensureColumn("PayrollItem", "pensionPin", "TEXT"),
+      ensureColumn("PayrollItem", "taxId", "TEXT"),
+      ensureColumn("PayrollItem", "bankName", "TEXT"),
+      ensureColumn("PayrollItem", "bankAccountNumber", "TEXT"),
+      ensureColumn("PayrollItem", "payslipEmailStatus", "TEXT DEFAULT 'PENDING'"),
+      ensureColumn("PayrollItem", "payslipEmailSentAt", "DATETIME"),
+      ensureColumn("PayrollItem", "payslipEmailError", "TEXT"),
     ]);
 
     await prisma.$executeRawUnsafe(`
@@ -282,6 +338,74 @@ export async function ensureHrSchema(): Promise<void> {
         "completedAt" DATETIME,
         "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "HrFormSubmission" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "formType" TEXT NOT NULL,
+        "token" TEXT NOT NULL UNIQUE,
+        "employeeId" TEXT,
+        "employeeName" TEXT NOT NULL DEFAULT '',
+        "employeeEmail" TEXT NOT NULL DEFAULT '',
+        "status" TEXT NOT NULL DEFAULT 'DRAFT',
+        "payloadJson" TEXT NOT NULL DEFAULT '{}',
+        "attachmentsJson" TEXT NOT NULL DEFAULT '[]',
+        "reviewedBy" TEXT,
+        "reviewedAt" DATETIME,
+        "notes" TEXT,
+        "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "HrApprovalRequest" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "requestType" TEXT NOT NULL,
+        "entityId" TEXT,
+        "entityTable" TEXT NOT NULL DEFAULT '',
+        "title" TEXT NOT NULL,
+        "summary" TEXT NOT NULL,
+        "payloadJson" TEXT NOT NULL DEFAULT '{}',
+        "requestedById" TEXT NOT NULL,
+        "requestedByName" TEXT NOT NULL,
+        "requestedByEmail" TEXT NOT NULL,
+        "status" TEXT NOT NULL DEFAULT 'PENDING_HR_MANAGER',
+        "reviewedById" TEXT,
+        "reviewedByName" TEXT,
+        "reviewNotes" TEXT,
+        "reviewedAt" DATETIME,
+        "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "HrCelebrationLog" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "employeeId" TEXT NOT NULL,
+        "employeeName" TEXT NOT NULL,
+        "email" TEXT NOT NULL,
+        "type" TEXT NOT NULL,
+        "year" INTEGER NOT NULL,
+        "yearsCount" INTEGER NOT NULL DEFAULT 0,
+        "status" TEXT NOT NULL DEFAULT 'SENT',
+        "error" TEXT,
+        "sentAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+    await prisma.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS "HrCelebrationLog_employeeId_type_year_key" ON "HrCelebrationLog"("employeeId", "type", "year");`);
+
+    await prisma.$executeRawUnsafe(`
+      DELETE FROM "EmployeeProfile"
+      WHERE "workEmail" IN (
+        'amina.arch@dextaafrica.com',
+        'chidi.eng@dextaafrica.com',
+        'olufemi@dextaafrica.com',
+        'tariq.it@dextaafrica.com',
+        'sadia@dextaafrica.com'
       );
     `);
 

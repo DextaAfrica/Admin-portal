@@ -18,7 +18,7 @@ services:
       - 1.1.1.1
     environment:
       - NODE_ENV=development
-      - PORTAL_MODE=admin
+      - PORTAL_MODE=${PORTAL_MODE:-admin}
       - PORT=3000
       - HOSTNAME=0.0.0.0
       - WATCHPACK_POLLING=true
@@ -37,10 +37,10 @@ services:
       - SMTP_PORT=1025
       - SMTP_USER=
       - SMTP_PASS=
-      # Core Go Backend Proxy target
-      - BACKEND_API_URL=${BACKEND_API_URL:-http://host.docker.internal:8080}
+      # Core Go Backend Proxy target (host.docker.internal reaches Backend-Devops on host port 8090)
+      - BACKEND_API_URL=${DOCKER_BACKEND_API_URL:-http://host.docker.internal:8090}
       - BACKEND_JWT_SECRET=${BACKEND_JWT_SECRET:?BACKEND_JWT_SECRET must be set}
-      - BACKEND_SERVICE_MODULES=${BACKEND_SERVICE_MODULES:?BACKEND_SERVICE_MODULES must be set}
+      - BACKEND_SERVICE_MODULES=${BACKEND_SERVICE_MODULES:-operations,projects,approvals,hr,visitors,certificates,content,users,audit,it,storage,systems}
       - BACKEND_ADMIN_EMAIL=${BACKEND_ADMIN_EMAIL:-}
     volumes:
       # Bind mount project root for instant hot code reloading
@@ -78,8 +78,8 @@ services:
     container_name: dexta-mailpit-dev
     restart: unless-stopped
     ports:
-      - "1025:1025"   # SMTP Port
-      - "8025:8025"   # Mailpit Web UI Inbox
+      - "${MAILPIT_SMTP_PORT:-1125}:1025"   # SMTP Port
+      - "${MAILPIT_UI_PORT:-8125}:8025"     # Mailpit Web UI Inbox
     environment:
       - MP_MAX_MESSAGES=500
       - MP_DATABASE=/data/mailpit.db

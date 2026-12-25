@@ -16,8 +16,11 @@ export function middleware(req: NextRequest) {
 
   // Production Ops and Admin deployments use separate app processes and
   // databases. Reject a host routed to the wrong deployment at the edge.
-  const localHealthProbe = pathname === "/api/health" && (hostname === "localhost" || hostname === "127.0.0.1");
-  if (!localHealthProbe && ((portalMode === "ops" && !isOpsHost) || (portalMode === "admin" && !isAdminHost))) {
+  const isLocalLoopback =
+    hostname === "localhost" || hostname === "127.0.0.1" || hostname.endsWith(".localhost");
+  const localHealthProbe = pathname === "/api/health" && isLocalLoopback;
+  const allowDevLoopback = process.env.NODE_ENV !== "production" && isLocalLoopback;
+  if (!localHealthProbe && !allowDevLoopback && ((portalMode === "ops" && !isOpsHost) || (portalMode === "admin" && !isAdminHost))) {
     return new NextResponse("Misdirected portal host", { status: 421 });
   }
 

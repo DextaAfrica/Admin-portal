@@ -168,6 +168,8 @@ export default function CorporateReportsPage() {
 
   // Image Attachments Gallery
   const [images, setImages] = React.useState<AttachedImage[]>([]);
+  const [deleteReportConfirm, setDeleteReportConfirm] = React.useState<{ id: string; ref: string } | null>(null);
+  const [isDeletingReport, setIsDeletingReport] = React.useState(false);
 
   // 1. Fetch Reports List
   const fetchReports = React.useCallback(async () => {
@@ -498,21 +500,28 @@ export default function CorporateReportsPage() {
   };
 
   // Delete Report
-  const handleDeleteReport = async (id: string, ref: string) => {
-    if (!confirm(`Delete report ${ref}? This action cannot be undone.`)) return;
+  const handleDeleteReport = (id: string, ref: string) => {
+    setDeleteReportConfirm({ id, ref });
+  };
 
+  const confirmDeleteReportAction = async () => {
+    if (!deleteReportConfirm) return;
+    setIsDeletingReport(true);
     try {
-      const res = await fetch(`/api/reports/documents/${id}`, { method: "DELETE" });
+      const res = await fetch(`/api/reports/documents/${deleteReportConfirm.id}`, { method: "DELETE" });
       const resJson = await res.json();
       if (!res.ok) throw new Error(resJson.error || "Delete failed");
 
-      toastSuccess("Report Deleted", `Document ${ref} removed.`);
+      toastSuccess("Report Deleted", `Document ${deleteReportConfirm.ref} removed.`);
       fetchReports();
-      if (activeReportId === id) {
+      if (activeReportId === deleteReportConfirm.id) {
         setViewMode("list");
       }
+      setDeleteReportConfirm(null);
     } catch (err: unknown) {
       toastError(err instanceof Error ? err.message : "Could not delete report");
+    } finally {
+      setIsDeletingReport(false);
     }
   };
 
@@ -1756,6 +1765,42 @@ export default function CorporateReportsPage() {
             </p>
           </button>
         </div>
+      </Modal>
+
+      {/* Confirm Delete Report Modal */}
+      <Modal
+        isOpen={Boolean(deleteReportConfirm)}
+        onClose={() => !isDeletingReport && setDeleteReportConfirm(null)}
+        title="Delete Report Document?"
+        description="This action permanently deletes the report and cannot be undone."
+        maxWidth="sm"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={isDeletingReport}
+              onClick={() => setDeleteReportConfirm(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="danger"
+              isLoading={isDeletingReport}
+              onClick={confirmDeleteReportAction}
+            >
+              Delete Report
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-xs text-slate-600 dark:text-slate-300">
+          Report Reference:{" "}
+          <strong className="font-mono text-slate-900 dark:text-white">
+            {deleteReportConfirm?.ref}
+          </strong>
+        </p>
       </Modal>
     </div>
   );
