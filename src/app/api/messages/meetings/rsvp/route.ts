@@ -71,7 +71,15 @@ export async function GET(req: NextRequest) {
     }).catch(() => {});
   }
 
-  const joinHref = `/meetings/${parsed.roomId}`;
+  const escapeHtml = (s: unknown) =>
+    String(s ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+
+  const joinHref = `/meetings/${encodeURIComponent(parsed.roomId)}`;
   const html = `<!doctype html>
   <html lang="en">
     <head>
@@ -83,9 +91,9 @@ export async function GET(req: NextRequest) {
       <div style="max-width:460px;width:100%;background:#18181b;border:1px solid #27272a;border-radius:18px;padding:32px;text-align:center;">
         <img src="/images/dexta-logo-light.png" alt="Dexta Africa" style="height:34px;margin:0 auto 18px;display:block;" />
         <p style="margin:0;font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#34d399;font-weight:800;">MEETING RSVP RECORDED</p>
-        <h1 style="margin:10px 0 8px;font-size:20px;">Response: ${validStatus}</h1>
+        <h1 style="margin:10px 0 8px;font-size:20px;">Response: ${escapeHtml(validStatus)}</h1>
         <p style="margin:0 0 22px;font-size:13px;color:#a1a1aa;line-height:1.6;">
-          Thank you, <strong>${user.fullName}</strong>. Your response for <strong>${room.title}</strong> has been sent to the host (${room.hostName}).
+          Thank you, <strong>${escapeHtml(user.fullName)}</strong>. Your response for <strong>${escapeHtml(room.title)}</strong> has been sent to the host (${escapeHtml(room.hostName)}).
         </p>
         <a href="${joinHref}" style="display:inline-block;background:#ed2618;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:10px;font-size:13px;font-weight:700;">
           Open Meeting Room (Sign In if Needed)
@@ -96,6 +104,10 @@ export async function GET(req: NextRequest) {
 
   return new NextResponse(html, {
     status: 200,
-    headers: { "Content-Type": "text/html; charset=utf-8" },
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "no-store, no-cache, must-revalidate, private",
+    },
   });
 }

@@ -30,6 +30,9 @@ import {
   Star,
   Forward,
   ArrowLeft,
+  ChevronDown,
+  Paperclip,
+  FileText,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Modal } from "@/components/ui/Modal";
@@ -153,6 +156,11 @@ export default function InternalMessagesPage() {
   const [forwardTarget, setForwardTarget] = React.useState<Message | null>(null);
   const [showStarredOnly, setShowStarredOnly] = React.useState(false);
   const [mobileView, setMobileView] = React.useState<"list" | "chat">("list");
+  const [openMenuMsgId, setOpenMenuMsgId] = React.useState<string | null>(null);
+  const [highlightedMsgId, setHighlightedMsgId] = React.useState<string | null>(null);
+  const [uploadingFile, setUploadingFile] = React.useState(false);
+
+  const fileAttachInputRef = React.useRef<HTMLInputElement | null>(null);
 
   // Schedule / Start Video Meeting Modal State
   const [meetingModalOpen, setMeetingModalOpen] = React.useState(false);
@@ -204,6 +212,54 @@ export default function InternalMessagesPage() {
   React.useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length, activeChannelId]);
+
+  React.useEffect(() => {
+    const closeMenu = () => setOpenMenuMsgId(null);
+    window.addEventListener("click", closeMenu);
+    return () => window.removeEventListener("click", closeMenu);
+  }, []);
+
+  const scrollToMessage = (msgId: string) => {
+    const el = document.getElementById(`chat-msg-${msgId}`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    setHighlightedMsgId(msgId);
+    setTimeout(() => setHighlightedMsgId(null), 1800);
+  };
+
+  const handleFileAttachment = async (file: File | undefined) => {
+    if (!file || !activeChannelId) return;
+    setUploadingFile(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("channelId", activeChannelId);
+      const upRes = await fetch("/api/messages/media", { method: "POST", body: fd });
+      const upData = await upRes.json();
+      if (!upRes.ok) throw new Error(upData.error || "Upload failed");
+
+      const isImage = (file.type || "").startsWith("image/");
+      const sendRes = await fetch("/api/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          channelId: activeChannelId,
+          messageBody: file.name,
+          attachment: {
+            type: isImage ? "VIDEO" : "FILE",
+            url: upData.url,
+            fileName: file.name,
+          },
+        }),
+      });
+      if (!sendRes.ok) throw new Error("Could not send attachment");
+      await loadMessages(activeChannelId);
+    } catch (err: any) {
+      toastError("Attachment Failed", err.message);
+    } finally {
+      setUploadingFile(false);
+    }
+  };
 
   const handleSelectChannel = async (id: string) => {
     setSelectedRecipientId("");
@@ -891,12 +947,16 @@ export default function InternalMessagesPage() {
         {/* Pinned Message Banner */}
         {pinnedMessage && (
           <div className="px-5 py-2 bg-amber-50 dark:bg-amber-950/50 border-b border-amber-200/70 dark:border-amber-500/20 flex items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => scrollToMessage(pinnedMessage.id)}
+              className="flex items-center gap-2 min-w-0 text-left cursor-pointer hover:underline"
+            >
               <Pin className="h-3.5 w-3.5 text-amber-600 shrink-0" />
               <span className="font-bold text-amber-900 dark:text-amber-200 truncate">
                 Pinned ({pinnedMessage.senderName}): {pinnedMessage.body}
               </span>
-            </div>
+            </button>
             <button
               type="button"
               onClick={() => handlePin(pinnedMessage.id)}
@@ -960,9 +1020,23 @@ export default function InternalMessagesPage() {
                     </div>
                   )}
 
-                  <div className={`group flex flex-col ${isMine ? "items-end" : "items-start"}`}>
+                  <div
+                    id={`chat-msg-${m.id}`}
+                    className={`group flex flex-col transition-colors ${isMine ? "items-end" : "items-start"} ${
+                      highlightedMsgId === m.id ? "bg-amber-400/20 rounded-xl p-1" : ""
+                    }`}
+                  >
                     <div
-                      className={`relative max-w-[82%] sm:max-w-[68%] rounded-2xl px-3.5 py-2.5 shadow-xs text-[13px] leading-relaxed ${
+                      onDoubleClick={() => {
+                        setEditTarget(null);
+                        setReplyTarget(m);
+                      }}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setOpenMenuMsgId((prev) => (prev === m.id ? null : m.id));
+                      }}
+                      className={`relative max-w-[85%] sm:max-w-[68%] rounded-2xl px-3.5 py-2.5 pr-8 shadow-xs text-[13px] leading-relaxed ${
                         isMine
                           ? "bg-[#d9fdd3] dark:bg-[#005c4b] text-slate-900 dark:text-white rounded-tr-xs"
                           : isBotMsg
@@ -970,6 +1044,123 @@ export default function InternalMessagesPage() {
                             : "bg-white dark:bg-[#202c33] text-slate-900 dark:text-white rounded-tl-xs"
                       }`}
                     >
+                      {/* WhatsApp-style Chevron Menu Trigger */}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setOpenMenuMsgId((prev) => (prev === m.id ? null : m.id));
+                        }}
+                        className="absolute top-1.5 right-1.5 p-1 rounded-full opacity-70 sm:opacity-0 sm:group-hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 transition cursor-pointer"
+                        title="Message options"
+                      >
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      </button>
+
+                      {/* WhatsApp-style Popover Context Menu */}
+                      {openMenuMsgId === m.id && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className={`absolute top-8 ${
+                            isMine ? "right-0" : "left-0"
+                          } w-52 rounded-2xl bg-white dark:bg-[#233138] border border-slate-200 dark:border-white/10 shadow-2xl p-2 z-30 space-y-1 text-xs`}
+                        >
+                          <div className="flex items-center justify-between px-1.5 py-1 border-b border-slate-100 dark:border-white/10">
+                            {QUICK_REACTIONS.map((em) => (
+                              <button
+                                key={em}
+                                type="button"
+                                onClick={() => {
+                                  void handleReact(m.id, em);
+                                  setOpenMenuMsgId(null);
+                                }}
+                                className="hover:scale-125 transition text-base cursor-pointer"
+                              >
+                                {em}
+                              </button>
+                            ))}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditTarget(null);
+                              setReplyTarget(m);
+                              setOpenMenuMsgId(null);
+                            }}
+                            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 text-left font-medium cursor-pointer"
+                          >
+                            <Reply className="h-3.5 w-3.5" /> Reply
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              handleCopyMessage(m.body);
+                              setOpenMenuMsgId(null);
+                            }}
+                            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 text-left font-medium cursor-pointer"
+                          >
+                            <Copy className="h-3.5 w-3.5" /> Copy
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setForwardTarget(m);
+                              setOpenMenuMsgId(null);
+                            }}
+                            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 text-left font-medium cursor-pointer"
+                          >
+                            <Forward className="h-3.5 w-3.5" /> Forward
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void handleStarMessage(m.id);
+                              setOpenMenuMsgId(null);
+                            }}
+                            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 text-left font-medium cursor-pointer"
+                          >
+                            <Star className={`h-3.5 w-3.5 ${starredIds.has(m.id) ? "text-amber-500 fill-amber-500" : ""}`} />
+                            {starredIds.has(m.id) ? "Unstar" : "Star"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void handlePin(m.id);
+                              setOpenMenuMsgId(null);
+                            }}
+                            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 text-left font-medium cursor-pointer"
+                          >
+                            <Pin className="h-3.5 w-3.5" />
+                            {channelMeta?.pinnedMessageId === m.id ? "Unpin" : "Pin"}
+                          </button>
+                          {isMine && !attachment && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setReplyTarget(null);
+                                setEditTarget(m);
+                                setMessageText(m.body);
+                                setOpenMenuMsgId(null);
+                              }}
+                              className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 text-left font-medium cursor-pointer"
+                            >
+                              <Pencil className="h-3.5 w-3.5" /> Edit
+                            </button>
+                          )}
+                          {isMine && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void handleDeleteMessage(m.id);
+                                setOpenMenuMsgId(null);
+                              }}
+                              className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-500/10 text-red-600 text-left font-medium cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" /> Delete
+                            </button>
+                          )}
+                        </div>
+                      )}
                       {/* Sender Name for incoming messages */}
                       {!isMine && (
                         <div className="flex items-center gap-1.5 mb-1">
@@ -994,10 +1185,14 @@ export default function InternalMessagesPage() {
 
                       {/* Quoted Reply */}
                       {quote && (
-                        <div className="mb-1.5 rounded-lg border-l-4 border-[#ED2618] bg-black/5 dark:bg-white/5 px-2.5 py-1.5 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => scrollToMessage(quote.id)}
+                          className="w-full text-left mb-1.5 rounded-lg border-l-4 border-[#ED2618] bg-black/5 dark:bg-white/5 px-2.5 py-1.5 text-[11px] cursor-pointer hover:bg-black/10"
+                        >
                           <p className="font-bold text-[#ED2618]">{quote.senderName}</p>
                           <p className="text-slate-600 dark:text-slate-300 line-clamp-2">{quote.body}</p>
-                        </div>
+                        </button>
                       )}
 
                       {attachment?.type === "VOICE" ? (
@@ -1008,6 +1203,30 @@ export default function InternalMessagesPage() {
                           </div>
                           <audio controls src={attachment.url} className="w-full h-9" />
                         </div>
+                      ) : attachment?.type === "VIDEO" ? (
+                        <div className="space-y-1.5">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={attachment.url}
+                            alt={attachment.fileName || "Image"}
+                            className="max-h-64 rounded-xl object-cover border border-black/10"
+                          />
+                          {attachment.fileName && (
+                            <p className="text-[11px] opacity-80">{attachment.fileName}</p>
+                          )}
+                        </div>
+                      ) : attachment?.type === "FILE" ? (
+                        <a
+                          href={attachment.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center gap-2.5 rounded-xl bg-black/5 dark:bg-white/10 px-3 py-2 hover:bg-black/10"
+                        >
+                          <FileText className="h-5 w-5 text-[#ED2618] shrink-0" />
+                          <span className="text-xs font-bold underline truncate max-w-[200px]">
+                            {attachment.fileName || m.body}
+                          </span>
+                        </a>
                       ) : attachment?.type === "MEETING" ? (
                         <div className="space-y-2 rounded-xl bg-slate-900 text-white p-3 min-w-[230px]">
                           <div className="flex items-center gap-2 text-emerald-400 text-[11px] font-extrabold uppercase">
@@ -1039,94 +1258,6 @@ export default function InternalMessagesPage() {
                               isReadByOthers ? "text-sky-500" : "text-slate-400"
                             }`}
                           />
-                        )}
-                      </div>
-
-                      {/* Hover Action Bar */}
-                      <div
-                        className={`hidden group-hover:flex items-center gap-1 absolute -top-7 ${
-                          isMine ? "right-0" : "left-0"
-                        } rounded-full bg-white dark:bg-[#233138] border border-slate-200 dark:border-white/10 px-2 py-0.5 shadow-md z-10`}
-                      >
-                        {QUICK_REACTIONS.map((em) => (
-                          <button
-                            key={em}
-                            type="button"
-                            onClick={() => handleReact(m.id, em)}
-                            className="hover:scale-125 transition text-xs cursor-pointer"
-                          >
-                            {em}
-                          </button>
-                        ))}
-                        <span className="h-3 w-px bg-slate-200 dark:bg-white/10 mx-0.5" />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditTarget(null);
-                            setReplyTarget(m);
-                          }}
-                          className="p-0.5 text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
-                          title="Reply"
-                        >
-                          <Reply className="h-3 w-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleCopyMessage(m.body)}
-                          className="p-0.5 text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
-                          title="Copy"
-                        >
-                          <Copy className="h-3 w-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setForwardTarget(m)}
-                          className="p-0.5 text-slate-500 hover:text-emerald-600 cursor-pointer"
-                          title="Forward"
-                        >
-                          <Forward className="h-3 w-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleStarMessage(m.id)}
-                          className={`p-0.5 cursor-pointer ${
-                            starredIds.has(m.id) ? "text-amber-500" : "text-slate-500 hover:text-amber-500"
-                          }`}
-                          title="Star"
-                        >
-                          <Star className="h-3 w-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handlePin(m.id)}
-                          className="p-0.5 text-slate-500 hover:text-amber-600 cursor-pointer"
-                          title="Pin"
-                        >
-                          <Pin className="h-3 w-3" />
-                        </button>
-                        {isMine && !attachment && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setReplyTarget(null);
-                              setEditTarget(m);
-                              setMessageText(m.body);
-                            }}
-                            className="p-0.5 text-slate-500 hover:text-sky-600 cursor-pointer"
-                            title="Edit"
-                          >
-                            <Pencil className="h-3 w-3" />
-                          </button>
-                        )}
-                        {isMine && (
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteMessage(m.id)}
-                            className="p-0.5 text-slate-500 hover:text-red-600 cursor-pointer"
-                            title="Delete"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
                         )}
                       </div>
                     </div>
@@ -1272,6 +1403,31 @@ export default function InternalMessagesPage() {
             >
               <Smile className="h-5 w-5" />
             </button>
+
+            {activeChannelId && !isBotActive && (
+              <>
+                <input
+                  ref={fileAttachInputRef}
+                  type="file"
+                  accept="image/*,.pdf,.doc,.docx,.xlsx,.txt"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    void handleFileAttachment(f);
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={uploadingFile}
+                  onClick={() => fileAttachInputRef.current?.click()}
+                  className="h-10 w-10 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-center text-slate-500 shrink-0 cursor-pointer disabled:opacity-50"
+                  title="Attach Image or Document"
+                >
+                  <Paperclip className="h-4 w-4" />
+                </button>
+              </>
+            )}
 
             <button
               type="button"

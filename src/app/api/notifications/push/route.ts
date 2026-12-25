@@ -8,6 +8,33 @@ import {
 
 export const dynamic = "force-dynamic";
 
+function isSafePushEndpoint(raw: unknown): string | null {
+  if (typeof raw !== "string" || raw.length === 0 || raw.length > 2048) return null;
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "https:") return null;
+    const host = u.hostname.toLowerCase();
+    if (
+      host === "localhost" ||
+      host.endsWith(".localhost") ||
+      host.endsWith(".local") ||
+      host.endsWith(".internal") ||
+      /^127\./.test(host) ||
+      /^10\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^169\.254\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+      host === "::1" ||
+      host === "0.0.0.0"
+    ) {
+      return null;
+    }
+    return u.toString();
+  } catch {
+    return null;
+  }
+}
+
 export async function GET() {
   try {
     const { user } = await getCurrentSession();
@@ -23,8 +50,9 @@ export async function GET() {
       subscribedCount: subs.length,
     });
   } catch (err: unknown) {
+    console.error("GET /api/notifications/push error:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to load push config" },
+      { error: "Failed to load push config" },
       { status: 500 }
     );
   }
@@ -37,17 +65,18 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const sub = body.subscription;
-    if (!sub?.endpoint || !sub?.keys?.p256dh || !sub?.keys?.auth) {
-      return NextResponse.json({ error: "Invalid Web Push subscription" }, { status: 400 });
+    const safeEndpoint = isSafePushEndpoint(sub?.endpoint);
+    if (!safeEndpoint || !sub?.keys?.p256dh || !sub?.keys?.auth) {
+      return NextResponse.json({ error: "Invalid or disallowed Web Push subscription endpoint" }, { status: 400 });
     }
 
     const existing = await getUserPushSubscriptions(user.id);
-    const filtered = existing.filter((s) => s.endpoint !== sub.endpoint);
+    const filtered = existing.filter((s) => s.endpoint !== safeEndpoint);
     filtered.push({
-      endpoint: String(sub.endpoint),
+      endpoint: safeEndpoint,
       keys: {
-        p256dh: String(sub.keys.p256dh),
-        auth: String(sub.keys.auth),
+        p256dh: String(sub.keys.p256dh).slice(0, 256),
+        auth: String(sub.keys.auth).slice(0, 256),
       },
       userAgent: req.headers.get("user-agent") || undefined,
       createdAt: new Date().toISOString(),
@@ -56,8 +85,9 @@ export async function POST(req: NextRequest) {
     await saveUserPushSubscriptions(user.id, filtered.slice(-5));
     return NextResponse.json({ success: true, subscribedCount: filtered.length });
   } catch (err: unknown) {
+    console.error("POST /api/notifications/push error:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to save push subscription" },
+      { error: "Failed to save push subscription" },
       { status: 500 }
     );
   }

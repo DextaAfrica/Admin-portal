@@ -19,6 +19,14 @@ const ALLOWED_EXTENSIONS: Record<string, string> = {
   "audio/wav": "wav",
   "video/webm": "webm",
   "video/mp4": "mp4",
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+  "image/gif": "gif",
+  "application/pdf": "pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+  "text/plain": "txt",
 };
 
 export async function POST(req: NextRequest) {
@@ -43,8 +51,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Media file exceeds 15MB limit" }, { status: 400 });
     }
 
-    const baseMime = (file.type || "audio/webm").split(";")[0].trim().toLowerCase();
-    const ext = ALLOWED_EXTENSIONS[baseMime] || "webm";
+    const baseMime = (file.type || "").split(";")[0].trim().toLowerCase();
+    const ext = ALLOWED_EXTENSIONS[baseMime];
+    if (!ext) {
+      return NextResponse.json(
+        { error: "Unsupported media file type." },
+        { status: 400 }
+      );
+    }
     const fileName = `${crypto.randomUUID()}.${ext}.enc`;
 
     const mediaDir = path.join(process.cwd(), "data", "chat-media", channelId);
@@ -56,8 +70,9 @@ export async function POST(req: NextRequest) {
     const url = `/api/messages/media?channelId=${encodeURIComponent(channelId)}&file=${encodeURIComponent(fileName)}`;
     return NextResponse.json({ success: true, url, mimeType: baseMime, fileName });
   } catch (err: unknown) {
+    console.error("POST /api/messages/media error:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to upload encrypted media" },
+      { error: "Failed to upload encrypted media" },
       { status: 500 }
     );
   }
@@ -99,13 +114,29 @@ export async function GET(req: NextRequest) {
               ? "audio/wav"
               : ext === ".mp4"
                 ? "video/mp4"
-                : "audio/webm";
+                : ext === ".png"
+                  ? "image/png"
+                  : ext === ".jpg"
+                    ? "image/jpeg"
+                    : ext === ".webp"
+                      ? "image/webp"
+                      : ext === ".gif"
+                        ? "image/gif"
+                        : ext === ".pdf"
+                          ? "application/pdf"
+                          : ext === ".txt"
+                            ? "text/plain"
+                            : ext === ".webm"
+                              ? "audio/webm"
+                              : "application/octet-stream";
 
     return new NextResponse(new Uint8Array(plainBuf), {
       status: 200,
       headers: {
         "Content-Type": contentType,
-        "Cache-Control": "private, max-age=3600",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store, no-cache, must-revalidate, private",
+        "Pragma": "no-cache",
       },
     });
   } catch {
