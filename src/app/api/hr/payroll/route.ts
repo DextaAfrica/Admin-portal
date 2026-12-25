@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
@@ -98,11 +99,14 @@ export async function POST(req: NextRequest) {
     }
 
     const splitConfig = normalizeGrossSplit(body.splitConfig);
+    const copyFromRunId = body.copyFromRunId ? String(body.copyFromRunId) : null;
     const leaveDeductionsByUser = await getPeriodLeaveDeductionsByUser(period);
 
     const overrides: Record<
       string,
       {
+        monthlyGross?: number;
+        employmentCategory?: string;
         bonuses?: number;
         salaryAdjustment?: number;
         unpaidDays?: number;
@@ -111,7 +115,23 @@ export async function POST(req: NextRequest) {
         otherDeductions?: number;
         prorationFactor?: number;
       }
-    > = body.overrides || {};
+    > = { ...(body.overrides || {}) };
+
+    if (copyFromRunId) {
+      const sourceRun = await prisma.payrollRun.findUnique({
+        where: { id: copyFromRunId },
+        include: { items: true },
+      });
+      if (sourceRun) {
+        for (const srcItem of sourceRun.items) {
+          overrides[srcItem.employeeId] = {
+            monthlyGross: round2((srcItem.baseSalary || 0) + (srcItem.allowances || 0)),
+            employmentCategory: srcItem.employmentCategory,
+            ...overrides[srcItem.employeeId],
+          };
+        }
+      }
+    }
 
     let totalGross = 0;
     let totalDeductions = 0;
@@ -127,9 +147,11 @@ export async function POST(req: NextRequest) {
       const ov = overrides[emp.id] || {};
       const syncedLeave = emp.userId ? leaveDeductionsByUser[emp.userId] : undefined;
       const monthlyGross =
-        (emp.monthlyGross ?? 0) > 0
-          ? emp.monthlyGross
-          : (emp.baseSalary || 0) + (emp.allowances || 0);
+        ov.monthlyGross !== undefined
+          ? Number(ov.monthlyGross)
+          : (emp.monthlyGross ?? 0) > 0
+            ? emp.monthlyGross
+            : (emp.baseSalary || 0) + (emp.allowances || 0);
       const unpaidDays =
         ov.unpaidDays !== undefined ? Number(ov.unpaidDays) : syncedLeave?.unpaidDays || 0;
       const explicitLeaveDeduction =
@@ -141,7 +163,10 @@ export async function POST(req: NextRequest) {
 
       const calc = calculateNta2025PayrollItem({
         monthlyGross,
-        employmentCategory: emp.employmentCategory || (emp.employmentType === "CONTRACT" ? "CONTRACT" : "STAFF"),
+        employmentCategory:
+          ov.employmentCategory ||
+          emp.employmentCategory ||
+          (emp.employmentType === "CONTRACT" ? "CONTRACT" : "STAFF"),
         bonuses: Number(ov.bonuses) || 0,
         salaryAdjustment: Number(ov.salaryAdjustment) || 0,
         prorationFactor: ov.prorationFactor !== undefined ? Number(ov.prorationFactor) : 1,
@@ -256,11 +281,193 @@ export async function PATCH(req: NextRequest) {
     }
 
     await ensureHrSchema();
-    const { id, action, notes, itemId, itemPatch, splitConfig: rawSplit } = await req.json();
+    const { id, action, notes, itemId, itemPatch, splitConfig: rawSplit, newItem } = await req.json();
     if (!id || !action) return NextResponse.json({ error: "Payroll id and action required." }, { status: 400 });
 
     const run = await prisma.payrollRun.findUnique({ where: { id }, include: { items: true } });
     if (!run) return NextResponse.json({ error: "Payroll run not found." }, { status: 404 });
+
+    const syncRunTotals = async (targetSplitJson?: string | null) => {
+      const refreshedItems = await prisma.payrollItem.findMany({ where: { payrollRunId: id } });
+      const totals = refreshedItems.reduce(
+        (acc, it) => {
+          acc.totalGross += it.grossPay;
+          acc.totalDeductions += it.totalDeductions;
+          acc.totalNet += it.netPay;
+          acc.totalPension += it.employeePension + it.employerPension;
+          acc.totalEmployerPension += it.employerPension;
+          acc.totalPaye += it.payeTax;
+          acc.totalNsitf += it.nsitf;
+          acc.totalNhf += it.nhfDeduction;
+          acc.totalWht += it.whtDeduction;
+          return acc;
+        },
+        {
+          totalGross: 0,
+          totalDeductions: 0,
+          totalNet: 0,
+          totalPension: 0,
+          totalEmployerPension: 0,
+          totalPaye: 0,
+          totalNsitf: 0,
+          totalNhf: 0,
+          totalWht: 0,
+        }
+      );
+
+      return prisma.payrollRun.update({
+        where: { id },
+        data: {
+          ...(targetSplitJson ? { splitConfigJson: targetSplitJson } : {}),
+          totalGross: round2(totals.totalGross),
+          totalDeductions: round2(totals.totalDeductions),
+          totalNet: round2(totals.totalNet),
+          totalPension: round2(totals.totalPension),
+          totalEmployerPension: round2(totals.totalEmployerPension),
+          totalPaye: round2(totals.totalPaye),
+          totalNsitf: round2(totals.totalNsitf),
+          totalNhf: round2(totals.totalNhf),
+          totalWht: round2(totals.totalWht),
+        },
+        include: { items: { orderBy: { employeeName: "asc" } } },
+      });
+    }
+
+    if (action === "add_item") {
+      if (!scope.isHr && !scope.isManagement) {
+        return NextResponse.json({ error: "Only HR or Management can add payroll line items." }, { status: 403 });
+      }
+      if (run.status !== "DRAFT" && run.status !== "REJECTED") {
+        return NextResponse.json({ error: "Only DRAFT or REJECTED payroll runs can be edited." }, { status: 400 });
+      }
+
+      const fullName = String(newItem?.employeeName || "").trim();
+      if (!fullName) {
+        return NextResponse.json({ error: "Employee name is required." }, { status: 400 });
+      }
+      const department = String(newItem?.department || "Operations").trim();
+      const jobTitle = String(newItem?.jobTitle || "Staff").trim();
+      const employmentCategory =
+        String(newItem?.employmentCategory || "STAFF").toUpperCase() === "CONTRACT"
+          ? "CONTRACT"
+          : "STAFF";
+      const monthlyGross = Math.max(0, Number(newItem?.monthlyGross) || 0);
+      const bankName = String(newItem?.bankName || "").trim() || null;
+      const bankAccountNumber = String(newItem?.bankAccountNumber || "").trim() || null;
+      const annualRentPaid = Math.max(0, Number(newItem?.annualRentPaid) || 0);
+      const rawEmail = String(newItem?.workEmail || "").trim().toLowerCase();
+
+      let emp = newItem?.employeeId
+        ? await prisma.employeeProfile.findUnique({ where: { id: String(newItem.employeeId) } })
+        : rawEmail
+          ? await prisma.employeeProfile.findUnique({ where: { workEmail: rawEmail } })
+          : null;
+
+      if (!emp) {
+        const slug = fullName.toLowerCase().replace(/[^a-z0-9]+/g, ".").replace(/^\.+|\.+$/g, "") || "staff";
+        const workEmail =
+          rawEmail || `${slug}.${crypto.randomBytes(2).toString("hex")}@dextaafrica.com`;
+        const empNumber = `DXT-${department.slice(0, 3).toUpperCase()}-${crypto
+          .randomInt(100, 999)}`;
+        emp = await prisma.employeeProfile.create({
+          data: {
+            employeeNumber: empNumber,
+            fullName,
+            workEmail,
+            phone: String(newItem?.phone || "+234 800 000 0000"),
+            department,
+            jobTitle,
+            employmentType: employmentCategory === "CONTRACT" ? "CONTRACT" : "FULL_TIME",
+            employmentCategory,
+            status: "ACTIVE",
+            startDate: new Date(),
+            monthlyGross,
+            baseSalary: round2(monthlyGross * 0.4),
+            allowances: round2(monthlyGross * 0.6),
+            bankName,
+            bankAccountNumber,
+            annualRentPaid,
+          },
+        });
+      }
+
+      const currentSplit: GrossSplitConfig = normalizeGrossSplit(
+        run.splitConfigJson ? JSON.parse(run.splitConfigJson) : undefined
+      );
+      const calc = calculateNta2025PayrollItem({
+        monthlyGross,
+        employmentCategory,
+        bonuses: Number(newItem?.bonuses) || 0,
+        salaryAdjustment: Number(newItem?.salaryAdjustment) || 0,
+        prorationFactor: newItem?.prorationFactor !== undefined ? Number(newItem.prorationFactor) : 1,
+        unpaidDays: Number(newItem?.unpaidDays) || 0,
+        loanDeduction: Number(newItem?.loanDeduction) || 0,
+        otherDeductions: Number(newItem?.otherDeductions) || 0,
+        annualRentPaid: emp.annualRentPaid || annualRentPaid,
+        nhfEnabled: Boolean(emp.nhfEnabled),
+        whtEnabled: Boolean(emp.whtEnabled),
+        pensionExempt: Boolean(emp.pensionExempt),
+        splitConfig: currentSplit,
+      });
+
+      await prisma.payrollItem.create({
+        data: {
+          payrollRunId: run.id,
+          employeeId: emp.id,
+          employeeName: emp.fullName,
+          department: emp.department,
+          employmentCategory: calc.employmentCategory,
+          baseSalary: calc.basicSalary,
+          allowances: calc.allowancesTotal,
+          basicSalary: calc.basicSalary,
+          housingAllowance: calc.housingAllowance,
+          transportAllowance: calc.transportAllowance,
+          feedingAllowance: calc.feedingAllowance,
+          clothingAllowance: calc.clothingAllowance,
+          otherAllowance: calc.otherAllowance,
+          bonuses: calc.bonuses,
+          salaryAdjustment: calc.salaryAdjustment,
+          prorationFactor: calc.prorationFactor,
+          grossPay: calc.grossPay,
+          employeePension: calc.employeePension,
+          employerPension: calc.employerPension,
+          payeTax: calc.payeTax,
+          nsitf: calc.nsitf,
+          nhfDeduction: calc.nhfDeduction,
+          whtDeduction: calc.whtDeduction,
+          rentReliefAnnual: calc.rentReliefAnnual,
+          leaveDeduction: calc.leaveDeduction,
+          loanDeduction: calc.loanDeduction,
+          unpaidDays: calc.unpaidDays,
+          otherDeductions: calc.otherDeductions,
+          totalDeductions: calc.totalDeductions,
+          netPay: calc.netPay,
+          pfaName: emp.pfaName || null,
+          pensionPin: emp.pensionPin || null,
+          taxId: emp.taxId || null,
+          bankName: emp.bankName || bankName,
+          bankAccountNumber: emp.bankAccountNumber || bankAccountNumber,
+        },
+      });
+
+      const updated = await syncRunTotals();
+      return NextResponse.json({ run: updated });
+    }
+
+    if (action === "remove_item") {
+      if (!scope.isHr && !scope.isManagement) {
+        return NextResponse.json({ error: "Only HR or Management can remove payroll line items." }, { status: 403 });
+      }
+      if (run.status !== "DRAFT" && run.status !== "REJECTED") {
+        return NextResponse.json({ error: "Only DRAFT or REJECTED payroll runs can be edited." }, { status: 400 });
+      }
+      if (!itemId) {
+        return NextResponse.json({ error: "itemId is required" }, { status: 400 });
+      }
+      await prisma.payrollItem.delete({ where: { id: itemId } }).catch(() => {});
+      const updated = await syncRunTotals();
+      return NextResponse.json({ run: updated });
+    }
 
     if (action === "update_item" || action === "update_split") {
       if (!scope.isHr && !scope.isManagement) {
@@ -315,6 +522,25 @@ export async function PATCH(req: NextRequest) {
           splitConfig: currentSplit,
         });
 
+        if (patch.monthlyGross !== undefined || patch.employmentCategory !== undefined) {
+          await prisma.employeeProfile
+            .update({
+              where: { id: item.employeeId },
+              data: {
+                ...(patch.monthlyGross !== undefined
+                  ? {
+                      monthlyGross: Math.max(0, Number(patch.monthlyGross) || 0),
+                      baseSalary: round2((Number(patch.monthlyGross) || 0) * 0.4),
+                      allowances: round2((Number(patch.monthlyGross) || 0) * 0.6),
+                    }
+                  : {}),
+                ...(patch.employmentCategory !== undefined
+                  ? { employmentCategory: String(patch.employmentCategory) }
+                  : {}),
+              },
+            })
+            .catch(() => {});
+        }
         await prisma.payrollItem.update({
           where: { id: item.id },
           data: {
