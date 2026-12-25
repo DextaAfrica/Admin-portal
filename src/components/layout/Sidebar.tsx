@@ -223,14 +223,16 @@ const FINANCE_NAV: NavSection[] = [
   {
     label: "Disbursements & Clearances",
     items: [
+      { title: "Payroll Approvals & Payouts", href: "/hr?tab=payroll", tabId: "payroll", icon: Banknote, badge: "Payroll" },
       { title: "Disbursement Approvals", href: "/dashboard?tab=approvals", tabId: "approvals", icon: CheckCircle2, badge: "Payouts" },
       { title: "Contractor Payout Ledger", href: "/dashboard?tab=treasury", tabId: "treasury", icon: FileText },
       { title: "Financial Audit Trail", href: "/audit-logs", icon: ShieldCheck },
     ],
   },
   {
-    label: "Corporate Finance Dispatch",
+    label: "Staff Self-Service & Dispatch",
     items: [
+      { title: "My Leave & Payslips", href: "/hr?tab=self_service", tabId: "self_service", icon: UserCheck, badge: "Leave" },
       { title: "Inter-Office Dispatch", href: "/dashboard?tab=dispatch", tabId: "dispatch", icon: Mail },
       { title: "Finance Team Directory", href: "/users", icon: Users },
     ],
@@ -244,6 +246,7 @@ const CRM_NAV: NavSection[] = [
       { title: "My CRM Pipeline", href: "/crm", icon: Briefcase, badge: "Isolated" },
       { title: "Internal Messages", href: "/messages", icon: MessageSquare, badge: "Comms" },
       { title: "Forms & Lead Intake", href: "/forms", icon: Link2 },
+      { title: "My Leave & Payslips", href: "/hr?tab=self_service", tabId: "self_service", icon: UserCheck },
       { title: "My Cloud Storage", href: "/storage", icon: HardDrive },
     ],
   },
@@ -257,6 +260,7 @@ const CLAN_NAV: NavSection[] = [
       { title: "Internal Messages", href: "/messages", icon: MessageSquare, badge: "Comms" },
       { title: "Registration Forms", href: "/forms", icon: Link2 },
       { title: "Email Campaigns", href: "/marketing/campaigns", icon: Send },
+      { title: "My Leave & Payslips", href: "/hr?tab=self_service", tabId: "self_service", icon: UserCheck },
       { title: "My Cloud Storage", href: "/storage", icon: HardDrive },
     ],
   },
