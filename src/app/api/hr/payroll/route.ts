@@ -661,10 +661,22 @@ export async function PATCH(req: NextRequest) {
         });
         return NextResponse.json({ queuedForHrApproval: true, approvalRequest, run });
       }
+      if (run.status !== "DRAFT" && run.status !== "REJECTED") {
+        return NextResponse.json(
+          { error: "Only DRAFT or REJECTED payroll runs can be submitted to Finance." },
+          { status: 400 }
+        );
+      }
       data = { status: "PENDING_FINANCE_REVIEW", notes: notes || run.notes };
     } else if (action === "finance_approve") {
       if (!scope.isFinance && !scope.isManagement) {
         return NextResponse.json({ error: "Only Finance can endorse payroll for MD approval." }, { status: 403 });
+      }
+      if (run.status !== "PENDING_FINANCE_REVIEW") {
+        return NextResponse.json(
+          { error: "Payroll must be in PENDING_FINANCE_REVIEW before Finance endorsement." },
+          { status: 400 }
+        );
       }
       data = {
         status: "PENDING_MANAGEMENT_APPROVAL",
@@ -674,10 +686,28 @@ export async function PATCH(req: NextRequest) {
       };
     } else if (action === "submit_for_approval") {
       if (!scope.isHr) return NextResponse.json({ error: "Only HR can submit payroll." }, { status: 403 });
+      if (run.status !== "DRAFT" && run.status !== "REJECTED") {
+        return NextResponse.json(
+          { error: "Only DRAFT or REJECTED payroll runs can be submitted for approval." },
+          { status: 400 }
+        );
+      }
       data = { status: "PENDING_MANAGEMENT_APPROVAL", notes: notes || run.notes };
     } else if (action === "management_approve") {
       if (!scope.isManagement) {
         return NextResponse.json({ error: "Only Management (GM/MD) can approve payroll." }, { status: 403 });
+      }
+      if (run.status !== "PENDING_MANAGEMENT_APPROVAL") {
+        return NextResponse.json(
+          { error: "Payroll must be endorsed for Management approval before final sign-off." },
+          { status: 400 }
+        );
+      }
+      if (run.preparedBy && run.preparedBy.toLowerCase() === user.email.toLowerCase() && !scope.isSuperAdmin) {
+        return NextResponse.json(
+          { error: "Segregation of duties violation: preparer cannot self-approve payroll." },
+          { status: 403 }
+        );
       }
       data = { status: "APPROVED_FOR_PAYMENT", approvedBy: user.email, approvedAt: new Date(), notes: notes || run.notes };
     } else if (action === "finance_mark_paid") {
@@ -691,6 +721,12 @@ export async function PATCH(req: NextRequest) {
     } else if (action === "reject") {
       if (!scope.isManagement && !scope.isFinance) {
         return NextResponse.json({ error: "Only Finance or Management can reject payroll." }, { status: 403 });
+      }
+      if (run.status === "PAID") {
+        return NextResponse.json(
+          { error: "Paid payroll runs are immutable and cannot be rejected." },
+          { status: 400 }
+        );
       }
       data = { status: "REJECTED", notes: notes || run.notes };
     } else {
@@ -760,7 +796,7 @@ export async function PATCH(req: NextRequest) {
   } catch (err: unknown) {
     console.error("Payroll PATCH error:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Payroll update failed" },
+      { error: "Payroll update failed" },
       { status: 500 }
     );
   }
@@ -803,8 +839,9 @@ export async function DELETE(req: NextRequest) {
 
     return NextResponse.json({ success: true });
   } catch (err: unknown) {
+    console.error("Payroll DELETE error:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to delete payroll run" },
+      { error: "Failed to delete payroll run" },
       { status: 500 }
     );
   }

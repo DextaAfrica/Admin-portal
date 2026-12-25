@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { FinancePayrollDisbursementCard } from "@/components/dashboard/FinancePayrollDisbursementCard";
 import {
   Crown,
   Briefcase,
@@ -2265,6 +2266,7 @@ export function DepartmentDashboardView({
       {/* ===================================================================== */}
       {activeTab === "treasury" && (
         <div className="space-y-6">
+          <FinancePayrollDisbursementCard />
           {/* Treasury Analytics Row */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-7">
