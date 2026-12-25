@@ -1,0 +1,314 @@
+import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+
+function formatMoney(amount: number, currency = "NGN"): string {
+  const symbol = currency === "USD" ? "$" : currency === "GBP" ? "£" : "NGN ";
+  return `${symbol}${Number(amount || 0).toLocaleString("en-NG", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+export async function generateInvoicePdfBuffer(invoice: {
+  invoiceNumber: string;
+  customerName: string;
+  customerEmail?: string | null;
+  issueDate: Date | string;
+  dueDate: Date | string;
+  currency: string;
+  subtotal: number;
+  vatRate: number;
+  vatAmount: number;
+  whtAmount: number;
+  totalAmount: number;
+  amountPaid: number;
+  balanceDue: number;
+  status: string;
+  notes?: string | null;
+  lines: Array<{ description: string; quantity: number; unitPrice: number; lineTotal: number }>;
+}): Promise<Buffer> {
+  const doc = await PDFDocument.create();
+  const page = doc.addPage([595, 842]);
+  const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const fontReg = await doc.embedFont(StandardFonts.Helvetica);
+
+  const crimson = rgb(0.93, 0.15, 0.09);
+  const dark = rgb(0.09, 0.09, 0.11);
+  const muted = rgb(0.45, 0.46, 0.5);
+
+  // Header
+  page.drawRectangle({ x: 0, y: 760, width: 595, height: 82, color: dark });
+  page.drawText("DEXTA AFRICA LIMITED", { x: 40, y: 805, size: 16, font: fontBold, color: rgb(1, 1, 1) });
+  page.drawText("Flat 6a, Block 28, Road 14, Lekki Peninsula Scheme II, Ajah, Lagos State", {
+    x: 40,
+    y: 785,
+    size: 8.5,
+    font: fontReg,
+    color: rgb(0.8, 0.8, 0.84),
+  });
+  page.drawText("TAX INVOICE", { x: 430, y: 802, size: 16, font: fontBold, color: crimson });
+  page.drawText(invoice.invoiceNumber, { x: 430, y: 784, size: 10, font: fontBold, color: rgb(1, 1, 1) });
+
+  // Bill To & Dates
+  let y = 725;
+  page.drawText("BILL TO", { x: 40, y, size: 8.5, font: fontBold, color: muted });
+  page.drawText("INVOICE DETAILS", { x: 350, y, size: 8.5, font: fontBold, color: muted });
+  y -= 16;
+  page.drawText(invoice.customerName, { x: 40, y, size: 12, font: fontBold, color: dark });
+  page.drawText(`Issue Date: ${new Date(invoice.issueDate).toLocaleDateString()}`, {
+    x: 350,
+    y,
+    size: 9.5,
+    font: fontReg,
+    color: dark,
+  });
+  y -= 14;
+  if (invoice.customerEmail) {
+    page.drawText(invoice.customerEmail, { x: 40, y, size: 9.5, font: fontReg, color: muted });
+  }
+  page.drawText(`Due Date: ${new Date(invoice.dueDate).toLocaleDateString()}`, {
+    x: 350,
+    y,
+    size: 9.5,
+    font: fontReg,
+    color: dark,
+  });
+  y -= 14;
+  page.drawText(`Status: ${invoice.status}`, { x: 350, y, size: 9.5, font: fontBold, color: crimson });
+
+  // Table Header
+  y -= 32;
+  page.drawRectangle({ x: 40, y: y - 6, width: 515, height: 22, color: rgb(0.95, 0.95, 0.97) });
+  page.drawText("Description", { x: 48, y, size: 9, font: fontBold, color: dark });
+  page.drawText("Qty", { x: 330, y, size: 9, font: fontBold, color: dark });
+  page.drawText("Unit Price", { x: 385, y, size: 9, font: fontBold, color: dark });
+  page.drawText("Line Total", { x: 475, y, size: 9, font: fontBold, color: dark });
+
+  y -= 24;
+  for (const line of invoice.lines) {
+    page.drawText(String(line.description).slice(0, 48), { x: 48, y, size: 9.5, font: fontReg, color: dark });
+    page.drawText(String(line.quantity), { x: 330, y, size: 9.5, font: fontReg, color: dark });
+    page.drawText(formatMoney(line.unitPrice, invoice.currency), { x: 385, y, size: 9.5, font: fontReg, color: dark });
+    page.drawText(formatMoney(line.lineTotal, invoice.currency), { x: 475, y, size: 9.5, font: fontBold, color: dark });
+    y -= 20;
+    if (y < 160) break;
+  }
+
+  // Totals
+  y -= 16;
+  page.drawLine({ start: { x: 340, y: y + 10 }, end: { x: 555, y: y + 10 }, thickness: 0.75, color: rgb(0.85, 0.85, 0.88) });
+  const rows: Array<[string, string, boolean]> = [
+    ["Subtotal", formatMoney(invoice.subtotal, invoice.currency), false],
+    [`VAT (${invoice.vatRate}%)`, formatMoney(invoice.vatAmount, invoice.currency), false],
+    ...(invoice.whtAmount > 0 ? [["Less WHT", `-${formatMoney(invoice.whtAmount, invoice.currency)}`, false] as [string, string, boolean]] : []),
+    ["Total Amount", formatMoney(invoice.totalAmount, invoice.currency), true],
+    ["Amount Paid", formatMoney(invoice.amountPaid, invoice.currency), false],
+    ["Balance Due", formatMoney(invoice.balanceDue, invoice.currency), true],
+  ];
+
+  for (const [label, val, bold] of rows) {
+    page.drawText(label, { x: 350, y, size: bold ? 10.5 : 9.5, font: bold ? fontBold : fontReg, color: dark });
+    page.drawText(val, { x: 465, y, size: bold ? 10.5 : 9.5, font: bold ? fontBold : fontReg, color: bold ? crimson : dark });
+    y -= 18;
+  }
+
+  if (invoice.notes) {
+    y -= 14;
+    page.drawText("Notes:", { x: 40, y, size: 8.5, font: fontBold, color: muted });
+    page.drawText(invoice.notes.slice(0, 120), { x: 40, y: y - 14, size: 8.5, font: fontReg, color: dark });
+  }
+
+  page.drawText("Generated by Dexta Africa Accounting & ERP Suite", {
+    x: 40,
+    y: 35,
+    size: 8,
+    font: fontReg,
+    color: muted,
+  });
+
+  const bytes = await doc.save();
+  return Buffer.from(bytes);
+}
+
+export async function generateFinancialPackPdfBuffer(statements: {
+  periodMeta?: { label?: string };
+  trialBalance: {
+    rows: Array<{ code: string; name: string; type: string; debitBalance: number; creditBalance: number }>;
+    totalDebits: number;
+    totalCredits: number;
+    isBalanced: boolean;
+  };
+  profitAndLoss: { totalRevenue: number; totalExpenses: number; netIncome: number };
+  balanceSheet: { totalAssets: number; totalLiabilities: number; totalEquity: number; totalLiabilitiesAndEquity: number };
+}): Promise<Buffer> {
+  const doc = await PDFDocument.create();
+  const page = doc.addPage([595, 842]);
+  const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const fontReg = await doc.embedFont(StandardFonts.Helvetica);
+
+  const dark = rgb(0.09, 0.09, 0.11);
+  const crimson = rgb(0.93, 0.15, 0.09);
+  const muted = rgb(0.45, 0.46, 0.5);
+
+  page.drawRectangle({ x: 0, y: 765, width: 595, height: 77, color: dark });
+  page.drawText("DEXTA AFRICA LIMITED — FINANCIAL STATEMENTS PACK", {
+    x: 40,
+    y: 805,
+    size: 13.5,
+    font: fontBold,
+    color: rgb(1, 1, 1),
+  });
+  page.drawText(
+    `${statements.periodMeta?.label || "Current Period"} • Generated ${new Date().toLocaleString()} • Trial Balance: ${statements.trialBalance.isBalanced ? "BALANCED" : "UNBALANCED"}`,
+    {
+      x: 40,
+      y: 785,
+      size: 8.5,
+      font: fontReg,
+      color: rgb(0.82, 0.82, 0.86),
+    }
+  );
+
+  let y = 735;
+  page.drawText("1. EXECUTIVE SUMMARY (P&L & BALANCE SHEET)", { x: 40, y, size: 10.5, font: fontBold, color: crimson });
+  y -= 18;
+  const summaryRows: Array<[string, number]> = [
+    ["Total Revenue", statements.profitAndLoss.totalRevenue],
+    ["Total Expenses", statements.profitAndLoss.totalExpenses],
+    ["Net Income / (Loss)", statements.profitAndLoss.netIncome],
+    ["Total Assets", statements.balanceSheet.totalAssets],
+    ["Total Liabilities", statements.balanceSheet.totalLiabilities],
+    ["Total Equity (incl. Current Earnings)", statements.balanceSheet.totalEquity],
+  ];
+
+  for (const [label, val] of summaryRows) {
+    page.drawText(label, { x: 48, y, size: 9.5, font: fontReg, color: dark });
+    page.drawText(formatMoney(val, "NGN"), { x: 380, y, size: 9.5, font: fontBold, color: dark });
+    y -= 16;
+  }
+
+  y -= 18;
+  page.drawText("2. TRIAL BALANCE", { x: 40, y, size: 10.5, font: fontBold, color: crimson });
+  y -= 18;
+  page.drawRectangle({ x: 40, y: y - 5, width: 515, height: 18, color: rgb(0.95, 0.95, 0.97) });
+  page.drawText("Code", { x: 45, y, size: 8.5, font: fontBold, color: dark });
+  page.drawText("Account Name", { x: 95, y, size: 8.5, font: fontBold, color: dark });
+  page.drawText("Type", { x: 295, y, size: 8.5, font: fontBold, color: dark });
+  page.drawText("Debit", { x: 375, y, size: 8.5, font: fontBold, color: dark });
+  page.drawText("Credit", { x: 470, y, size: 8.5, font: fontBold, color: dark });
+  y -= 18;
+
+  for (const row of statements.trialBalance.rows) {
+    if (y < 70) break;
+    page.drawText(row.code, { x: 45, y, size: 8.5, font: fontReg, color: dark });
+    page.drawText(row.name.slice(0, 34), { x: 95, y, size: 8.5, font: fontReg, color: dark });
+    page.drawText(row.type, { x: 295, y, size: 8, font: fontReg, color: muted });
+    page.drawText(row.debitBalance > 0 ? formatMoney(row.debitBalance) : "-", { x: 375, y, size: 8.5, font: fontReg, color: dark });
+    page.drawText(row.creditBalance > 0 ? formatMoney(row.creditBalance) : "-", { x: 470, y, size: 8.5, font: fontReg, color: dark });
+    y -= 15;
+  }
+
+  y -= 8;
+  page.drawLine({ start: { x: 40, y: y + 10 }, end: { x: 555, y: y + 10 }, thickness: 1, color: dark });
+  page.drawText("TOTAL TRIAL BALANCE", { x: 45, y, size: 9, font: fontBold, color: dark });
+  page.drawText(formatMoney(statements.trialBalance.totalDebits), { x: 375, y, size: 9, font: fontBold, color: crimson });
+  page.drawText(formatMoney(statements.trialBalance.totalCredits), { x: 470, y, size: 9, font: fontBold, color: crimson });
+
+  page.drawText("CONFIDENTIAL — DEXTA AFRICA LIMITED • INTERNAL FINANCIAL CONTROL", {
+    x: 40,
+    y: 28,
+    size: 7.5,
+    font: fontBold,
+    color: muted,
+  });
+
+  const bytes = await doc.save();
+  return Buffer.from(bytes);
+}
+
+export async function generateSpreadsheetPdfBuffer(params: {
+  title: string;
+  sheetName: string;
+  rows: Array<Array<string | number>>;
+  exportedBy: string;
+}): Promise<Buffer> {
+  const doc = await PDFDocument.create();
+  const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const fontReg = await doc.embedFont(StandardFonts.Helvetica);
+
+  const dark = rgb(0.09, 0.09, 0.11);
+  const crimson = rgb(0.93, 0.15, 0.09);
+  const muted = rgb(0.45, 0.46, 0.5);
+
+  const pageWidth = 842; // Landscape A4
+  const pageHeight = 595;
+  let page = doc.addPage([pageWidth, pageHeight]);
+
+  const drawHeader = (p: typeof page) => {
+    p.drawRectangle({ x: 0, y: pageHeight - 58, width: pageWidth, height: 58, color: dark });
+    p.drawText(`DEXTA AFRICA LIMITED — ${params.title.slice(0, 50).toUpperCase()}`, {
+      x: 32,
+      y: pageHeight - 28,
+      size: 12,
+      font: fontBold,
+      color: rgb(1, 1, 1),
+    });
+    p.drawText(
+      `Sheet: ${params.sheetName} • Exported by ${params.exportedBy} on ${new Date().toLocaleString()} • CONFIDENTIAL`,
+      {
+        x: 32,
+        y: pageHeight - 44,
+        size: 8,
+        font: fontReg,
+        color: rgb(0.82, 0.82, 0.86),
+      }
+    );
+  };
+
+  drawHeader(page);
+  let y = pageHeight - 82;
+
+  const maxCols = Math.min(8, Math.max(1, ...params.rows.map((r) => r.length)));
+  const usableWidth = pageWidth - 64;
+  const colWidth = usableWidth / maxCols;
+
+  for (let rIdx = 0; rIdx < params.rows.length; rIdx++) {
+    if (y < 42) {
+      page.drawText("CONFIDENTIAL — DEXTA AFRICA FINANCE VAULT", {
+        x: 32,
+        y: 18,
+        size: 7.5,
+        font: fontBold,
+        color: crimson,
+      });
+      page = doc.addPage([pageWidth, pageHeight]);
+      drawHeader(page);
+      y = pageHeight - 82;
+    }
+
+    const row = params.rows[rIdx] || [];
+    const isHeader = rIdx === 0;
+    if (isHeader) {
+      page.drawRectangle({ x: 32, y: y - 5, width: usableWidth, height: 18, color: rgb(0.95, 0.95, 0.97) });
+    }
+
+    for (let c = 0; c < maxCols; c++) {
+      const cellText = String(row[c] ?? "").slice(0, 22);
+      page.drawText(cellText, {
+        x: 36 + c * colWidth,
+        y,
+        size: isHeader ? 8.5 : 8,
+        font: isHeader ? fontBold : fontReg,
+        color: isHeader ? crimson : dark,
+      });
+    }
+    y -= 17;
+  }
+
+  page.drawText(
+    `CONFIDENTIAL — DEXTA AFRICA LIMITED • Watermarked for ${params.exportedBy}`,
+    { x: 32, y: 18, size: 7.5, font: fontBold, color: muted }
+  );
+
+  const bytes = await doc.save();
+  return Buffer.from(bytes);
+}

@@ -1486,6 +1486,384 @@ model CertificateRecipient {
   @@index([email])
 }
 
+// ============================================================================
+// ENTERPRISE ACCOUNTING, DOUBLE-ENTRY GL, BANKING, AR/AP & SUPPLY CHAIN ERP
+// ============================================================================
+
+model GlAccount {
+  id             String        @id @default(uuid())
+  code           String        @unique
+  name           String
+  type           String        // ASSET | LIABILITY | EQUITY | REVENUE | EXPENSE
+  subType        String        @default("GENERAL")
+  currency       String        @default("NGN")
+  isSystem       Boolean       @default(false)
+  isActive       Boolean       @default(true)
+  openingBalance Float         @default(0)
+  currentBalance Float         @default(0)
+  description    String?
+  journalLines   JournalLine[]
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([type])
+  @@index([code])
+}
+
+model JournalEntry {
+  id           String        @id @default(uuid())
+  entryNumber  String        @unique
+  entryDate    DateTime      @default(now())
+  reference    String?
+  memo         String
+  sourceType   String        @default("MANUAL") // MANUAL | INVOICE | CUSTOMER_PAYMENT | EXPENSE | VENDOR_BILL | VENDOR_PAYMENT | PAYROLL | DEPRECIATION | BANK_TRANSFER | GRN
+  sourceId     String?
+  status       String        @default("POSTED") // DRAFT | POSTED | REVERSED
+  totalDebit   Float         @default(0)
+  totalCredit  Float         @default(0)
+  createdBy    String?
+  approvedBy   String?
+  lines        JournalLine[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([entryDate])
+  @@index([sourceType, sourceId])
+  @@index([status])
+}
+
+model JournalLine {
+  id             String       @id @default(uuid())
+  journalEntryId String
+  journalEntry   JournalEntry @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
+  accountId      String
+  account        GlAccount    @relation(fields: [accountId], references: [id])
+  description    String?
+  debit          Float        @default(0)
+  credit         Float        @default(0)
+  department     String?
+  createdAt      DateTime     @default(now())
+
+  @@index([journalEntryId])
+  @@index([accountId])
+}
+
+model BankAccount {
+  id             String              @id @default(uuid())
+  accountName    String
+  bankName       String
+  accountNumber  String
+  currency       String              @default("NGN")
+  glAccountId    String?
+  openingBalance Float               @default(0)
+  currentBalance Float               @default(0)
+  isPrimary      Boolean             @default(false)
+  isActive       Boolean             @default(true)
+  statementLines BankStatementLine[]
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+}
+
+model BankStatementLine {
+  id               String      @id @default(uuid())
+  bankAccountId    String
+  bankAccount      BankAccount @relation(fields: [bankAccountId], references: [id], onDelete: Cascade)
+  statementDate    DateTime
+  description      String
+  reference        String?
+  amount           Float
+  type             String      @default("CREDIT") // CREDIT | DEBIT
+  status           String      @default("UNMATCHED") // UNMATCHED | MATCHED | EXCLUDED
+  matchedJournalId String?
+  matchedAt        DateTime?
+  createdAt        DateTime    @default(now())
+
+  @@index([bankAccountId, status])
+  @@index([statementDate])
+}
+
+model ErpInvoice {
+  id             String            @id @default(uuid())
+  invoiceNumber  String            @unique
+  crmClientId    String?
+  customerName   String
+  customerEmail  String?
+  issueDate      DateTime          @default(now())
+  dueDate        DateTime
+  currency       String            @default("NGN")
+  subtotal       Float             @default(0)
+  vatRate        Float             @default(7.5)
+  vatAmount      Float             @default(0)
+  whtRate        Float             @default(0)
+  whtAmount      Float             @default(0)
+  totalAmount    Float             @default(0)
+  amountPaid     Float             @default(0)
+  balanceDue     Float             @default(0)
+  status         String            @default("DRAFT") // DRAFT | SENT | PARTIAL | PAID | OVERDUE | VOID
+  notes          String?
+  journalEntryId String?
+  createdBy      String?
+  lines          ErpInvoiceLine[]
+  payments       CustomerPayment[]
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@index([status])
+  @@index([dueDate])
+}
+
+model ErpInvoiceLine {
+  id          String     @id @default(uuid())
+  invoiceId   String
+  invoice     ErpInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  itemId      String?
+  description String
+  quantity    Float      @default(1)
+  unitPrice   Float      @default(0)
+  lineTotal   Float      @default(0)
+
+  @@index([invoiceId])
+}
+
+model CustomerPayment {
+  id             String      @id @default(uuid())
+  receiptNumber  String      @unique
+  invoiceId      String?
+  invoice        ErpInvoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  bankAccountId  String?
+  customerName   String
+  customerEmail  String?
+  paymentDate    DateTime    @default(now())
+  amount         Float
+  method         String      @default("BANK_TRANSFER") // BANK_TRANSFER | CARD | CASH | CHEQUE
+  reference      String?
+  notes          String?
+  journalEntryId String?
+  createdBy      String?
+  createdAt      DateTime    @default(now())
+
+  @@index([invoiceId])
+  @@index([paymentDate])
+}
+
+model ErpExpense {
+  id             String   @id @default(uuid())
+  expenseNumber  String   @unique
+  title          String
+  category       String   @default("OPERATIONS")
+  glAccountId    String?
+  bankAccountId  String?
+  department     String   @default("OPERATIONS")
+  amount         Float
+  vatAmount      Float    @default(0)
+  expenseDate    DateTime @default(now())
+  vendorName     String?
+  receiptUrl     String?
+  notes          String?
+  status         String   @default("PENDING") // PENDING | APPROVED | PAID | REJECTED
+  submittedBy    String?
+  approvedBy     String?
+  journalEntryId String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([status])
+  @@index([department])
+}
+
+model ErpVendor {
+  id                String       @id @default(uuid())
+  vendorCode        String       @unique
+  name              String
+  email             String?
+  phone             String?
+  address           String?
+  tin               String?
+  whtRate           Float        @default(5)
+  bankName          String?
+  bankAccountNumber String?
+  paymentTerms      String       @default("NET_30")
+  status            String       @default("ACTIVE")
+  bills             VendorBill[]
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+}
+
+model VendorBill {
+  id             String          @id @default(uuid())
+  billNumber     String          @unique
+  vendorId       String
+  vendor         ErpVendor       @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  issueDate      DateTime        @default(now())
+  dueDate        DateTime
+  description    String
+  subtotal       Float           @default(0)
+  vatAmount      Float           @default(0)
+  whtDeducted    Float           @default(0)
+  totalAmount    Float           @default(0)
+  amountPaid     Float           @default(0)
+  balanceDue     Float           @default(0)
+  status         String          @default("APPROVED") // DRAFT | APPROVED | PARTIAL | PAID
+  journalEntryId String?
+  payments       VendorPayment[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@index([vendorId])
+  @@index([status])
+}
+
+model VendorPayment {
+  id             String     @id @default(uuid())
+  paymentNumber  String     @unique
+  vendorBillId   String
+  vendorBill     VendorBill @relation(fields: [vendorBillId], references: [id], onDelete: Cascade)
+  bankAccountId  String?
+  paymentDate    DateTime   @default(now())
+  amount         Float
+  method         String     @default("BANK_TRANSFER")
+  reference      String?
+  journalEntryId String?
+  createdBy      String?
+  createdAt      DateTime   @default(now())
+
+  @@index([vendorBillId])
+}
+
+model ErpBudget {
+  id              String   @id @default(uuid())
+  name            String
+  fiscalYear      Int      @default(2026)
+  period          String   @default("ANNUAL") // MONTHLY | QUARTERLY | ANNUAL
+  department      String   @default("GENERAL")
+  glAccountId     String?
+  allocatedAmount Float
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([fiscalYear, department])
+}
+
+model FixedAsset {
+  id                      String   @id @default(uuid())
+  assetCode               String   @unique
+  name                    String
+  category                String   @default("EQUIPMENT")
+  purchaseDate            DateTime @default(now())
+  purchaseCost            Float
+  salvageValue            Float    @default(0)
+  usefulLifeMonths        Int      @default(60)
+  depreciationMethod      String   @default("STRAIGHT_LINE") // STRAIGHT_LINE | REDUCING_BALANCE
+  accumulatedDepreciation Float    @default(0)
+  netBookValue            Float
+  glAssetAccountId        String?
+  glDepExpAccountId       String?
+  lastDepreciatedAt       DateTime?
+  status                  String   @default("ACTIVE") // ACTIVE | DISPOSED
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+}
+
+model InventoryItem {
+  id                   String   @id @default(uuid())
+  sku                  String   @unique
+  name                 String
+  type                 String   @default("PRODUCT") // PRODUCT | SERVICE | RAW_MATERIAL
+  unit                 String   @default("pcs")
+  costPrice            Float    @default(0)
+  sellingPrice         Float    @default(0)
+  stockQty             Float    @default(0)
+  reorderLevel         Float    @default(5)
+  description          String?
+  glInventoryAccountId String?
+  glCogsAccountId      String?
+  glSalesAccountId     String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}
+
+model StoreRequisition {
+  id          String   @id @default(uuid())
+  reqNumber   String   @unique
+  department  String
+  requestedBy String
+  itemId      String
+  itemName    String
+  quantity    Float
+  purpose     String
+  status      String   @default("PENDING") // PENDING | APPROVED | ISSUED | REJECTED
+  approvedBy  String?
+  issuedAt    DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([status])
+  @@index([department])
+}
+
+model ProcurementRequisition {
+  id            String   @id @default(uuid())
+  prNumber      String   @unique
+  department    String
+  requestedBy   String
+  vendorId      String?
+  vendorName    String?
+  itemId        String?
+  itemName      String
+  quantity      Float
+  unitCost      Float    @default(0)
+  estimatedCost Float    @default(0)
+  justification String
+  status        String   @default("PENDING") // PENDING | APPROVED | CONVERTED_TO_PO | REJECTED
+  poNumber      String?
+  approvedBy    String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([status])
+}
+
+model GoodsReceiptNote {
+  id             String   @id @default(uuid())
+  grnNumber      String   @unique
+  prId           String?
+  poNumber       String?
+  vendorId       String?
+  vendorName     String?
+  itemId         String
+  itemName       String
+  receivedQty    Float
+  unitCost       Float
+  totalCost      Float
+  receivedDate   DateTime @default(now())
+  receivedBy     String
+  notes          String?
+  journalEntryId String?
+  createdAt      DateTime @default(now())
+}
+
+model FinanceVaultDocument {
+  id            String   @id @default(uuid())
+  title         String
+  category      String   @default("TEMPLATE") // TEMPLATE | BANK_STATEMENT | RECONCILIATION | TAX_FILING | AUDIT_PACK | SUPPORTING_DOC
+  fileName      String
+  mimeType      String
+  fileSize      Int
+  sha256Hash    String
+  scanStatus    String   @default("VERIFIED") // VERIFIED | QUARANTINED
+  encryptedData String   // AES-256-GCM encrypted payload (base64/json)
+  sheetJson     String?  // Encrypted parsed workbook JSON for in-app spreadsheet studio
+  uploadedBy    String
+  approvedBy    String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([category])
+  @@index([createdAt])
+}
+
+
 
 
 

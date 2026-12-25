@@ -8,10 +8,17 @@ const globalForPrisma = globalThis as unknown as {
   prisma: ExtendedPrismaClient | undefined;
 };
 
-export const prisma: ExtendedPrismaClient =
-  (globalForPrisma.prisma ??
+const createPrismaClient = () =>
   new PrismaClient({
     log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
-  })) as ExtendedPrismaClient;
+  }) as ExtendedPrismaClient;
+
+const existing = globalForPrisma.prisma;
+// In development, replace stale cached PrismaClient if new schema delegates (e.g. glAccount) are missing
+const shouldRecreate =
+  !existing ||
+  (process.env.NODE_ENV !== "production" && typeof existing.glAccount === "undefined");
+
+export const prisma: ExtendedPrismaClient = shouldRecreate ? createPrismaClient() : existing;
 
 if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;

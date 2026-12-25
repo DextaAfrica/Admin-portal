@@ -41,6 +41,7 @@ import {
   Sliders,
   GraduationCap,
   Award,
+  Receipt,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DextaLogo } from "@/components/ui/DextaLogo";
@@ -160,6 +161,7 @@ const EXECUTIVE_NAV: NavSection[] = [
     label: "Enterprise Governance",
     items: [
       { title: "Clearance Authorizations", href: "/dashboard?tab=approvals", tabId: "approvals", icon: CheckCircle2, badge: "Clearance" },
+      { title: "Accounting & ERP Books", href: "/accounting", icon: Landmark, badge: "ERP" },
       { title: "Corporate Dispatch & Broadcast", href: "/dashboard?tab=dispatch", tabId: "dispatch", icon: Mail, badge: "Broadcast" },
       { title: "Email Campaigns & Scheduling", href: "/marketing", icon: Send, badge: "Marketing" },
       { title: "Workforce & Culture", href: "/hr", icon: Users },
@@ -208,32 +210,33 @@ const HR_NAV: NavSection[] = [
   },
 ];
 
-// 5. Finance & Accounts Treasury Navigation
+// 5. Finance & Accounts Treasury Navigation (Zero-Duplication, 4-View ERP)
 const FINANCE_NAV: NavSection[] = [
   {
-    label: "Treasury & Capital",
+    label: "Accounting & Treasury",
     items: [
-      { title: "Treasury Liquidity", href: "/dashboard?tab=treasury", tabId: "treasury", icon: Landmark, badge: "Ledger" },
-      { title: "Internal Messages", href: "/messages", icon: MessageSquare, badge: "Comms" },
-      { title: "Financial Reports & Charts", href: "/reports", icon: BarChart3, badge: "Analytics" },
-      { title: "Capital & Inflow Ledger", href: "/dashboard?tab=treasury", tabId: "treasury", icon: DollarSign, badge: "Inflow" },
-      { title: "Sovereign Deals Pipeline", href: "/crm", icon: Briefcase, badge: "Deals" },
+      { title: "Command Overview", href: "/accounting?view=overview", tabId: "overview", icon: BarChart3, badge: "ERP" },
+      { title: "Books & Journals", href: "/accounting?view=books", tabId: "books", icon: BookOpen },
+      { title: "Payables & Receivables", href: "/accounting?view=operations", tabId: "operations", icon: Receipt },
+      { title: "Management Reports", href: "/accounting?view=reports", tabId: "reports", icon: FileText, badge: "P&L/BS" },
+      { title: "Treasury & Liquidity", href: "/dashboard?tab=treasury", tabId: "treasury", icon: Landmark },
     ],
   },
   {
     label: "Disbursements & Clearances",
     items: [
-      { title: "Payroll Approvals & Payouts", href: "/hr?tab=payroll", tabId: "payroll", icon: Banknote, badge: "Payroll" },
-      { title: "Disbursement Approvals", href: "/dashboard?tab=approvals", tabId: "approvals", icon: CheckCircle2, badge: "Payouts" },
-      { title: "Contractor Payout Ledger", href: "/dashboard?tab=treasury", tabId: "treasury", icon: FileText },
+      { title: "Payroll Approvals", href: "/hr?tab=payroll", tabId: "payroll", icon: Banknote, badge: "Payroll" },
+      { title: "Disbursement Clearances", href: "/dashboard?tab=approvals", tabId: "approvals", icon: CheckCircle2, badge: "Payouts" },
+      { title: "Sovereign Deals Pipeline", href: "/crm", icon: Briefcase, badge: "Deals" },
       { title: "Financial Audit Trail", href: "/audit-logs", icon: ShieldCheck },
     ],
   },
   {
-    label: "Staff Self-Service & Dispatch",
+    label: "Comms & Self-Service",
     items: [
-      { title: "My Leave & Payslips", href: "/hr?tab=self_service", tabId: "self_service", icon: UserCheck, badge: "Leave" },
+      { title: "Internal Messages", href: "/messages", icon: MessageSquare, badge: "Comms" },
       { title: "Inter-Office Dispatch", href: "/dashboard?tab=dispatch", tabId: "dispatch", icon: Mail },
+      { title: "My Leave & Payslips", href: "/hr?tab=self_service", tabId: "self_service", icon: UserCheck, badge: "Leave" },
       { title: "Finance Team Directory", href: "/users", icon: Users },
     ],
   },

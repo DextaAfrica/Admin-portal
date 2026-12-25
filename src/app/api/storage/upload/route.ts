@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentSession } from "@/lib/auth/session";
 import { uploadBufferToStorage, activeBucketName } from "@/lib/storage/s3";
+import {
+  encryptStoragePayload,
+  shouldEncryptStorageFolder,
+} from "@/lib/storage/vault-encryption";
 import { prisma } from "@/lib/prisma";
 import { logAuditEvent } from "@/lib/auth/audit";
 import path from "path";
@@ -50,6 +54,9 @@ async function ensureStorageAssetSchema(): Promise<void> {
 export async function POST(req: NextRequest) {
   try {
     const { user } = await getCurrentSession();
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
 
     const contentType = req.headers.get("content-type") || "";
     if (!contentType.includes("multipart/form-data")) {
@@ -103,14 +110,18 @@ export async function POST(req: NextRequest) {
       ? customKeyInput.replace(/^\/+/, "")
       : `${folder}/${year}/${month}/${timestamp}-${sanitizedBase}${ext}`;
 
-    const buffer = Buffer.from(await file.arrayBuffer());
+    const rawBuffer = Buffer.from(await file.arrayBuffer());
+    const encryptAtRest = shouldEncryptStorageFolder(folder);
+    const buffer = encryptAtRest ? encryptStoragePayload(rawBuffer) : rawBuffer;
 
     const uploadResult = await uploadBufferToStorage({
       buffer,
       key,
-      mimeType,
-      cacheControl: "public, max-age=31536000, immutable",
-      contentDisposition: mimeType.startsWith("image/") ? "inline" : "attachment",
+      mimeType: encryptAtRest ? "application/octet-stream" : mimeType,
+      cacheControl: encryptAtRest
+        ? "private, no-store, no-cache, must-revalidate"
+        : "public, max-age=31536000, immutable",
+      contentDisposition: !encryptAtRest && mimeType.startsWith("image/") ? "inline" : "attachment",
     });
 
     let assetId: string | null = null;

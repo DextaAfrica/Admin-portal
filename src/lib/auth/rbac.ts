@@ -17,7 +17,6 @@ export type RoleBlueprintId =
   | "EXECUTIVE_MD"
   | "EXECUTIVE_GM"
   | "CSO_COO"
-  | "CSO_CFO"
   | "CSO_CHRO"
   | "CSO_CMO"
   | "CSO_CLO"
@@ -181,20 +180,6 @@ export const ROLE_BLUEPRINTS: Record<RoleBlueprintId, RoleBlueprint> = {
     ],
     summary: "C-Suite oversight of Operations and Projects/Developments.",
   },
-  CSO_CFO: {
-    id: "CSO_CFO",
-    label: "Chief Financial Officer (CFO)",
-    division: "TOP_LEADERSHIP",
-    department: "FINANCE",
-    positionTier: "EXECUTIVE",
-    primaryWorkspace: "finance",
-    homeRoute: "/reports",
-    dashboardTitle: "CFO Treasury & Financial Command",
-    dashboardSubtitle: "Executive oversight of Accounts, Payroll, Cashiers, and Tax Compliance.",
-    assignedModules: ["finance", "reports", "hr", "storage"],
-    permissions: ["finance.view_treasury", "finance.approve_disbursements", "finance.enter_records", "finance.tax_compliance", "hr.run_payroll", "hr.view_salaries"],
-    summary: "C-Suite oversight of Finance, Payroll, and Statutory Tax Compliance.",
-  },
   CSO_CHRO: {
     id: "CSO_CHRO",
     label: "Chief HR Officer (CHRO)",
@@ -331,17 +316,17 @@ export const ROLE_BLUEPRINTS: Record<RoleBlueprintId, RoleBlueprint> = {
   // ─── 3. OPERATIONS ────────────────────────────────────────────────────────
   OPS_MANAGER: {
     id: "OPS_MANAGER",
-    label: "Head of Operations / Operations Manager",
+    label: "Operations Manager",
     division: "OPERATIONS",
     department: "OPERATIONS",
     positionTier: "MANAGER",
     primaryWorkspace: "operations",
     homeRoute: "/dashboard?tab=operations",
     dashboardTitle: "Operations Command Center",
-    dashboardSubtitle: "Manage infrastructure projects, procurement, clearances, and site execution.",
+    dashboardSubtitle: "Manage infrastructure projects, procurement, admin office, clearances, and site execution.",
     assignedModules: ["operations", "projects", "reports", "visitors", "storage"],
     permissions: ["ops.create_projects", "ops.approve_clearances", "ops.approve_budgets", "ops.field_logs", "ops.draft_reports", "ops.procurement", "visitors.checkin_checkout"],
-    summary: "Full project, procurement, budget approval, and site clearance authority.",
+    summary: "Head of Operations — Admin Officer, Operations Assistants, and Procurement report to the Operations Manager.",
   },
   OPS_ASSISTANT: {
     id: "OPS_ASSISTANT",
@@ -352,10 +337,10 @@ export const ROLE_BLUEPRINTS: Record<RoleBlueprintId, RoleBlueprint> = {
     primaryWorkspace: "operations",
     homeRoute: "/dashboard?tab=operations",
     dashboardTitle: "Operations Support & Task Desk",
-    dashboardSubtitle: "Daily operations logs, task execution, draft reports, and clearance submissions.",
+    dashboardSubtitle: "Daily operations logs, task execution, and requests routed to the Operations Manager.",
     assignedModules: ["operations", "storage"],
     permissions: ["ops.field_logs", "ops.draft_reports"],
-    summary: "Execution & reporting only — budget approvals and project deletion restricted.",
+    summary: "Reports to Operations Manager — budget approvals and project deletion restricted.",
   },
   ADMIN_OFFICER: {
     id: "ADMIN_OFFICER",
@@ -366,10 +351,10 @@ export const ROLE_BLUEPRINTS: Record<RoleBlueprintId, RoleBlueprint> = {
     primaryWorkspace: "operations",
     homeRoute: "/dashboard?tab=operations",
     dashboardTitle: "Administration & Facilities Desk",
-    dashboardSubtitle: "Office administration, vendor coordination, document vault, and internal requests.",
+    dashboardSubtitle: "Office administration, vendor coordination, and requests routed to the Operations Manager.",
     assignedModules: ["operations", "visitors", "forms", "storage"],
     permissions: ["ops.field_logs", "ops.draft_reports", "visitors.checkin_checkout"],
-    summary: "Administrative coordination and office logistics without executive budget sign-off.",
+    summary: "Reports to Operations Manager — office logistics without executive budget sign-off.",
   },
   PROCUREMENT_OFFICER: {
     id: "PROCUREMENT_OFFICER",
@@ -491,31 +476,31 @@ export const ROLE_BLUEPRINTS: Record<RoleBlueprintId, RoleBlueprint> = {
   // ─── 6. FINANCE ───────────────────────────────────────────────────────────
   FINANCE_MANAGER: {
     id: "FINANCE_MANAGER",
-    label: "Head of Finance / Finance Controller",
+    label: "Account Manager",
     division: "FINANCE",
     department: "FINANCE",
     positionTier: "MANAGER",
     primaryWorkspace: "finance",
-    homeRoute: "/reports",
-    dashboardTitle: "Finance & Treasury Command",
-    dashboardSubtitle: "Treasury oversight, payroll disbursements, and executive financial reporting.",
+    homeRoute: "/accounting",
+    dashboardTitle: "Account Manager Command",
+    dashboardSubtitle: "Accounting approvals, GL posting, treasury disbursements, payroll settlement, and executive reports.",
     assignedModules: ["finance", "reports", "hr", "storage"],
     permissions: ["finance.view_treasury", "finance.approve_disbursements", "finance.enter_records", "finance.tax_compliance", "hr.run_payroll"],
-    summary: "Full financial reporting, disbursement approvals, and payroll settlement.",
+    summary: "Full accounting oversight, Account Officer approvals, disbursements, and payroll settlement.",
   },
   FINANCE_OFFICER: {
     id: "FINANCE_OFFICER",
-    label: "Accountant / Cashier",
+    label: "Account Officer",
     division: "FINANCE",
     department: "FINANCE",
     positionTier: "ASSISTANT",
     primaryWorkspace: "finance",
-    homeRoute: "/reports",
-    dashboardTitle: "Accounts & Cashier Desk",
-    dashboardSubtitle: "Expense intake, invoice logging, cashbook entries, and draft reconciliations.",
+    homeRoute: "/accounting",
+    dashboardTitle: "Account Officer Desk",
+    dashboardSubtitle: "Assist the Account Manager with journals, invoices, cash vouchers, and reconciliations.",
     assignedModules: ["finance", "reports", "storage"],
     permissions: ["finance.enter_records"],
-    summary: "Accounting entry and cashbook reconciliations without treasury approval powers.",
+    summary: "Assists the Account Manager — prepares drafts & vouchers for Account Manager approval.",
   },
   PAYROLL_OFFICER: {
     id: "PAYROLL_OFFICER",
@@ -795,7 +780,7 @@ export function inferRoleBlueprint(user: RbacUserInput): RoleBlueprint {
 
   if (domain === "executive") {
     if (title.includes("COO") || title.includes("CHIEF OPERATING")) return ROLE_BLUEPRINTS.CSO_COO;
-    if (title.includes("CFO") || title.includes("CHIEF FINANCIAL")) return ROLE_BLUEPRINTS.CSO_CFO;
+    if (title.includes("CFO") || title.includes("CHIEF FINANCIAL") || title.includes("CHIEF ACCOUNT")) return ROLE_BLUEPRINTS.FINANCE_MANAGER;
     if (title.includes("CHRO") || title.includes("CHIEF HR")) return ROLE_BLUEPRINTS.CSO_CHRO;
     if (title.includes("CMO") || title.includes("CHIEF MARKETING")) return ROLE_BLUEPRINTS.CSO_CMO;
     if (title.includes("CLO") || title.includes("CHIEF LEGAL")) return ROLE_BLUEPRINTS.CSO_CLO;
