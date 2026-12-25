@@ -15,6 +15,8 @@ export interface ChannelChatMeta {
   reactions: Record<string, Record<string, string[]>>;
   replies: Record<string, { id: string; senderName: string; body: string }>;
   attachments?: Record<string, ChatAttachmentMeta>;
+  edited?: Record<string, string>;
+  starred?: Record<string, string[]>;
   typing: Record<string, { name: string; at: number }>;
 }
 
@@ -23,6 +25,8 @@ const EMPTY_META: ChannelChatMeta = {
   reactions: {},
   replies: {},
   attachments: {},
+  edited: {},
+  starred: {},
   typing: {},
 };
 
@@ -47,10 +51,12 @@ export async function getChannelChatMeta(channelId: string): Promise<ChannelChat
       reactions: parsed.reactions || {},
       replies: parsed.replies || {},
       attachments: parsed.attachments || {},
+      edited: parsed.edited || {},
+      starred: parsed.starred || {},
       typing,
     };
   } catch {
-    return { ...EMPTY_META, reactions: {}, replies: {}, attachments: {}, typing: {} };
+    return { ...EMPTY_META, reactions: {}, replies: {}, attachments: {}, edited: {}, starred: {}, typing: {} };
   }
 }
 

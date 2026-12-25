@@ -25,6 +25,11 @@ import {
   ExternalLink,
   Download,
   ShieldCheck,
+  Pencil,
+  Copy,
+  Star,
+  Forward,
+  ArrowLeft,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Modal } from "@/components/ui/Modal";
@@ -83,6 +88,8 @@ interface ChannelMeta {
       callMode?: "VIDEO" | "AUDIO";
     }
   >;
+  edited?: Record<string, string>;
+  starred?: Record<string, string[]>;
   typing?: Record<string, { name: string; at: number }>;
 }
 
@@ -142,6 +149,10 @@ export default function InternalMessagesPage() {
   const [isNewDmOpen, setIsNewDmOpen] = React.useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = React.useState(false);
   const [replyTarget, setReplyTarget] = React.useState<Message | null>(null);
+  const [editTarget, setEditTarget] = React.useState<Message | null>(null);
+  const [forwardTarget, setForwardTarget] = React.useState<Message | null>(null);
+  const [showStarredOnly, setShowStarredOnly] = React.useState(false);
+  const [mobileView, setMobileView] = React.useState<"list" | "chat">("list");
 
   // Schedule / Start Video Meeting Modal State
   const [meetingModalOpen, setMeetingModalOpen] = React.useState(false);
@@ -197,6 +208,9 @@ export default function InternalMessagesPage() {
   const handleSelectChannel = async (id: string) => {
     setSelectedRecipientId("");
     setReplyTarget(null);
+    setEditTarget(null);
+    setShowStarredOnly(false);
+    setMobileView("chat");
     setActiveChannelId(id);
     await loadMessages(id);
     fetch("/api/messages", {
@@ -227,6 +241,29 @@ export default function InternalMessagesPage() {
     setIsSending(true);
     setShowEmojiPicker(false);
     try {
+      if (editTarget && activeChannelId) {
+        const res = await fetch("/api/messages", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            channelId: activeChannelId,
+            action: "edit",
+            messageId: editTarget.id,
+            messageBody: textToSend,
+          }),
+        });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.error || "Could not edit message");
+        setMessages((prev) =>
+          prev.map((m) => (m.id === editTarget.id ? { ...m, body: textToSend } : m))
+        );
+        if (d.channelMeta) setChannelMeta(d.channelMeta);
+        setMessageText("");
+        setEditTarget(null);
+        toastSuccess("Updated", "Message edited.");
+        return;
+      }
+
       const res = await fetch("/api/messages", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -295,6 +332,43 @@ export default function InternalMessagesPage() {
     });
     if (res.ok) {
       setMessages((prev) => prev.filter((m) => m.id !== messageId));
+    }
+  };
+
+  const handleStarMessage = async (messageId: string) => {
+    if (!activeChannelId) return;
+    const res = await fetch("/api/messages", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ channelId: activeChannelId, action: "star", messageId }),
+    });
+    if (res.ok) {
+      const d = await res.json();
+      if (d.channelMeta) setChannelMeta(d.channelMeta);
+    }
+  };
+
+  const handleCopyMessage = (text: string) => {
+    navigator.clipboard?.writeText(text);
+    toastSuccess("Copied", "Message copied to clipboard.");
+  };
+
+  const handleForwardTo = async (target: { channelId?: string; recipientUserId?: string; label: string }) => {
+    if (!forwardTarget) return;
+    const res = await fetch("/api/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        channelId: target.channelId,
+        recipientUserId: target.recipientUserId,
+        messageBody: `↪ Forwarded from ${forwardTarget.senderName}:\n${forwardTarget.body}`,
+      }),
+    });
+    if (res.ok) {
+      toastSuccess("Forwarded", `Sent to ${target.label}.`);
+      setForwardTarget(null);
+    } else {
+      toastError("Forward Failed", "Could not forward message.");
     }
   };
 
@@ -428,13 +502,24 @@ export default function InternalMessagesPage() {
   const isBotActive = Boolean(activeChannel?.slug?.startsWith("bot-"));
   const selectedColleague = colleagues.find((c) => c.id === selectedRecipientId) || null;
 
+  const starredIds = React.useMemo(
+    () => new Set(channelMeta?.starred?.[currentUserId] || []),
+    [channelMeta?.starred, currentUserId]
+  );
+
   const visibleMessages = React.useMemo(() => {
-    if (!threadSearch.trim()) return messages;
-    const q = threadSearch.toLowerCase();
-    return messages.filter(
-      (m) => m.body.toLowerCase().includes(q) || m.senderName.toLowerCase().includes(q)
-    );
-  }, [messages, threadSearch]);
+    let list = messages;
+    if (showStarredOnly) {
+      list = list.filter((m) => starredIds.has(m.id));
+    }
+    if (threadSearch.trim()) {
+      const q = threadSearch.toLowerCase();
+      list = list.filter(
+        (m) => m.body.toLowerCase().includes(q) || m.senderName.toLowerCase().includes(q)
+      );
+    }
+    return list;
+  }, [messages, threadSearch, showStarredOnly, starredIds]);
 
   const pinnedMessage = React.useMemo(() => {
     if (!channelMeta?.pinnedMessageId) return null;
@@ -451,7 +536,11 @@ export default function InternalMessagesPage() {
   return (
     <div className="h-[calc(100vh-7.5rem)] min-h-[580px] flex rounded-3xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#111b21] shadow-sm overflow-hidden">
       {/* LEFT SIDEBAR: CHATS, DEXTA AI & DIRECT MESSAGES */}
-      <aside className="w-80 shrink-0 border-r border-slate-200/80 dark:border-white/10 flex flex-col bg-white dark:bg-[#111b21]">
+      <aside
+        className={`${
+          mobileView === "chat" ? "hidden md:flex" : "flex"
+        } w-full md:w-80 shrink-0 border-r border-slate-200/80 dark:border-white/10 flex-col bg-white dark:bg-[#111b21]`}
+      >
         <div className="p-4 border-b border-slate-100 dark:border-white/10 space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -506,6 +595,7 @@ export default function InternalMessagesPage() {
                   onClick={() => {
                     setSelectedRecipientId(col.id);
                     setIsNewDmOpen(false);
+                    setMobileView("chat");
                   }}
                   className="w-full flex items-center gap-2.5 rounded-xl p-2 hover:bg-white dark:hover:bg-[#202c33] text-left cursor-pointer"
                 >
@@ -668,10 +758,22 @@ export default function InternalMessagesPage() {
       </aside>
 
       {/* RIGHT PANE: WHATSAPP-STYLE CHAT WINDOW */}
-      <section className="flex-1 flex flex-col min-w-0 bg-[#efeae2] dark:bg-[#0b141a]">
+      <section
+        className={`${
+          mobileView === "list" ? "hidden md:flex" : "flex"
+        } flex-1 flex-col min-w-0 bg-[#efeae2] dark:bg-[#0b141a]`}
+      >
         {/* Chat Header */}
-        <header className="px-5 py-3.5 bg-white dark:bg-[#202c33] border-b border-slate-200/80 dark:border-white/10 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="px-3 sm:px-5 py-3.5 bg-white dark:bg-[#202c33] border-b border-slate-200/80 dark:border-white/10 flex items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileView("list")}
+              className="md:hidden p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 text-slate-600 dark:text-slate-200 cursor-pointer"
+              title="Back to chats"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
             <div
               className={`h-10 w-10 rounded-full flex items-center justify-center shrink-0 text-white ${
                 isBotActive ? "bg-emerald-600" : "bg-[#ED2618]"
@@ -712,13 +814,27 @@ export default function InternalMessagesPage() {
               <ShieldCheck className="h-3 w-3" /> AES-256 E2E
             </span>
             {activeChannelId && (
-              <a
-                href={`/api/messages/backup?channelId=${encodeURIComponent(activeChannelId)}`}
-                className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300"
-                title="Download Encrypted Chat Backup (.dextabak)"
-              >
-                <Download className="h-4 w-4" />
-              </a>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowStarredOnly((v) => !v)}
+                  className={`p-2 rounded-xl cursor-pointer ${
+                    showStarredOnly
+                      ? "bg-amber-500/15 text-amber-600"
+                      : "hover:bg-slate-100 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300"
+                  }`}
+                  title="Filter Starred Messages"
+                >
+                  <Star className="h-4 w-4" />
+                </button>
+                <a
+                  href={`/api/messages/backup?channelId=${encodeURIComponent(activeChannelId)}`}
+                  className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300"
+                  title="Download Encrypted Chat Backup (.dextabak)"
+                >
+                  <Download className="h-4 w-4" />
+                </a>
+              </>
             )}
             {activeChannelId && !isBotActive && !selectedColleague && (
               <>
@@ -912,8 +1028,10 @@ export default function InternalMessagesPage() {
                         <p className="whitespace-pre-wrap break-words">{m.body}</p>
                       )}
 
-                      {/* Timestamp + WhatsApp Blue Read Receipts */}
+                      {/* Timestamp + Edited + Starred + WhatsApp Blue Read Receipts */}
                       <div className="flex items-center justify-end gap-1 mt-1 text-[10px] text-slate-500 dark:text-slate-300/80">
+                        {starredIds.has(m.id) && <Star className="h-3 w-3 text-amber-500 fill-amber-500" />}
+                        {channelMeta?.edited?.[m.id] && <span className="italic">(edited)</span>}
                         <span>{formatShortTime(m.createdAt)}</span>
                         {isMine && (
                           <CheckCheck
@@ -943,11 +1061,40 @@ export default function InternalMessagesPage() {
                         <span className="h-3 w-px bg-slate-200 dark:bg-white/10 mx-0.5" />
                         <button
                           type="button"
-                          onClick={() => setReplyTarget(m)}
+                          onClick={() => {
+                            setEditTarget(null);
+                            setReplyTarget(m);
+                          }}
                           className="p-0.5 text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
                           title="Reply"
                         >
                           <Reply className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyMessage(m.body)}
+                          className="p-0.5 text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                          title="Copy"
+                        >
+                          <Copy className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setForwardTarget(m)}
+                          className="p-0.5 text-slate-500 hover:text-emerald-600 cursor-pointer"
+                          title="Forward"
+                        >
+                          <Forward className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleStarMessage(m.id)}
+                          className={`p-0.5 cursor-pointer ${
+                            starredIds.has(m.id) ? "text-amber-500" : "text-slate-500 hover:text-amber-500"
+                          }`}
+                          title="Star"
+                        >
+                          <Star className="h-3 w-3" />
                         </button>
                         <button
                           type="button"
@@ -957,6 +1104,20 @@ export default function InternalMessagesPage() {
                         >
                           <Pin className="h-3 w-3" />
                         </button>
+                        {isMine && !attachment && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setReplyTarget(null);
+                              setEditTarget(m);
+                              setMessageText(m.body);
+                            }}
+                            className="p-0.5 text-slate-500 hover:text-sky-600 cursor-pointer"
+                            title="Edit"
+                          >
+                            <Pencil className="h-3 w-3" />
+                          </button>
+                        )}
                         {isMine && (
                           <button
                             type="button"
@@ -1023,7 +1184,26 @@ export default function InternalMessagesPage() {
             </div>
           )}
 
-          {/* Reply Preview */}
+          {/* Edit / Reply Preview */}
+          {editTarget && (
+            <div className="flex items-center justify-between rounded-xl border-l-4 border-sky-500 bg-sky-50 dark:bg-sky-950/40 px-3 py-1.5 text-xs">
+              <div className="min-w-0">
+                <p className="font-bold text-sky-600">Editing Message</p>
+                <p className="text-slate-500 truncate">{editTarget.body}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditTarget(null);
+                  setMessageText("");
+                }}
+                className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
           {replyTarget && (
             <div className="flex items-center justify-between rounded-xl border-l-4 border-[#ED2618] bg-slate-100 dark:bg-[#111b21] px-3 py-1.5 text-xs">
               <div className="min-w-0">
@@ -1150,6 +1330,48 @@ export default function InternalMessagesPage() {
           )}
         </footer>
       </section>
+
+      {/* Modal: Forward Message */}
+      <Modal
+        isOpen={Boolean(forwardTarget)}
+        onClose={() => setForwardTarget(null)}
+        title="Forward Message"
+        description="Select a channel or colleague to forward this message to."
+      >
+        <div className="space-y-3 text-xs max-h-80 overflow-y-auto">
+          <div className="space-y-1">
+            <p className="font-bold text-slate-500 uppercase text-[10px]">Team Channels</p>
+            {teamChannels.map((ch) => (
+              <button
+                key={ch.id}
+                type="button"
+                onClick={() => void handleForwardTo({ channelId: ch.id, label: ch.name })}
+                className="w-full text-left rounded-xl border border-slate-200 dark:border-white/10 px-3 py-2 font-bold hover:bg-slate-50 dark:hover:bg-white/[0.04] cursor-pointer"
+              >
+                # {ch.name}
+              </button>
+            ))}
+          </div>
+          {colleagues.length > 0 && (
+            <div className="space-y-1 pt-2">
+              <p className="font-bold text-slate-500 uppercase text-[10px]">Colleagues</p>
+              {colleagues.map((col) => (
+                <button
+                  key={col.id}
+                  type="button"
+                  onClick={() =>
+                    void handleForwardTo({ recipientUserId: col.id, label: col.fullName })
+                  }
+                  className="w-full text-left rounded-xl border border-slate-200 dark:border-white/10 px-3 py-2 font-bold hover:bg-slate-50 dark:hover:bg-white/[0.04] cursor-pointer flex justify-between"
+                >
+                  <span>{col.fullName}</span>
+                  <span className="text-slate-400 font-normal">{col.department}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </Modal>
 
       {/* Modal: Start / Invite Staff to Video or Voice Meeting */}
       <Modal

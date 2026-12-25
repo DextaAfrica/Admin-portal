@@ -363,7 +363,7 @@ export async function PATCH(req: NextRequest) {
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     await ensureEnterpriseSchema();
-    const { channelId, action, messageId, emoji } = await req.json();
+    const { channelId, action, messageId, emoji, messageBody } = await req.json();
     if (!channelId) return NextResponse.json({ error: "channelId required" }, { status: 400 });
 
     const targetChannel = await db.internalChannel.findUnique({ where: { id: channelId } });
@@ -396,6 +396,38 @@ export async function PATCH(req: NextRequest) {
     if (action === "pin" && messageId) {
       const meta = await getChannelChatMeta(channelId);
       meta.pinnedMessageId = meta.pinnedMessageId === messageId ? null : messageId;
+      await saveChannelChatMeta(channelId, meta);
+      return NextResponse.json({ success: true, channelMeta: meta });
+    }
+
+    if (action === "star" && messageId) {
+      const meta = await getChannelChatMeta(channelId);
+      meta.starred = meta.starred || {};
+      const userStars = Array.isArray(meta.starred[user.id]) ? meta.starred[user.id] : [];
+      meta.starred[user.id] = userStars.includes(messageId)
+        ? userStars.filter((id) => id !== messageId)
+        : [...userStars, messageId];
+      await saveChannelChatMeta(channelId, meta);
+      return NextResponse.json({ success: true, channelMeta: meta });
+    }
+
+    if (action === "edit" && messageId) {
+      const trimmed = String(messageBody || "").trim();
+      if (!trimmed) return NextResponse.json({ error: "Message text cannot be empty" }, { status: 400 });
+      const existingMsg = await db.internalMessage.findUnique({ where: { id: messageId } });
+      if (!existingMsg || existingMsg.channelId !== channelId) {
+        return NextResponse.json({ error: "Message not found" }, { status: 404 });
+      }
+      if (existingMsg.senderId !== user.id) {
+        return NextResponse.json({ error: "You can only edit your own messages" }, { status: 403 });
+      }
+      await db.internalMessage.update({
+        where: { id: messageId },
+        data: { body: encryptVaultText(trimmed) },
+      });
+      const meta = await getChannelChatMeta(channelId);
+      meta.edited = meta.edited || {};
+      meta.edited[messageId] = new Date().toISOString();
       await saveChannelChatMeta(channelId, meta);
       return NextResponse.json({ success: true, channelMeta: meta });
     }

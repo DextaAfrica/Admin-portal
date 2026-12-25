@@ -33,7 +33,9 @@ export function NotificationCenter() {
   const [notifications, setNotifications] = React.useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = React.useState(0);
   const [isLoading, setIsLoading] = React.useState(false);
-  const [activeFilter, setActiveFilter] = React.useState<"ALL" | "APPROVALS" | "EMAILS" | "FINANCE">("ALL");
+  const [activeFilter, setActiveFilter] = React.useState<
+    "ALL" | "APPROVALS" | "MESSAGES" | "EMAILS" | "FINANCE"
+  >("ALL");
   const [processingId, setProcessingId] = React.useState<string | null>(null);
   const [pushEnabled, setPushEnabled] = React.useState(false);
   const [enablingPush, setEnablingPush] = React.useState(false);
@@ -174,6 +176,7 @@ export function NotificationCenter() {
 
   const filteredNotifications = notifications.filter((item) => {
     if (activeFilter === "APPROVALS") return item.type.startsWith("APPROVAL");
+    if (activeFilter === "MESSAGES") return item.type === "INTERNAL_MESSAGE";
     if (activeFilter === "EMAILS") return item.type.includes("EMAIL");
     if (activeFilter === "FINANCE") return item.type === "TRANSACTION";
     return true;
@@ -219,7 +222,7 @@ export function NotificationCenter() {
 
       {/* Slide-out / Dropdown Card */}
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-[340px] sm:w-[420px] rounded-2xl border border-slate-200/90 dark:border-white/[0.12] bg-white dark:bg-[#12141C] p-4 shadow-2xl backdrop-blur-xl z-50 animate-fade-in text-slate-900 dark:text-white">
+        <div className="absolute right-0 mt-2 w-[calc(100vw-2rem)] sm:w-[430px] max-w-[430px] rounded-2xl border border-slate-200/90 dark:border-white/[0.12] bg-white dark:bg-[#12141C] p-4 shadow-2xl backdrop-blur-xl z-50 animate-fade-in text-slate-900 dark:text-white">
           {/* Header */}
           <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/[0.08]">
             <div className="flex items-center gap-2">
@@ -264,7 +267,7 @@ export function NotificationCenter() {
 
           {/* Category Filter Tabs */}
           <div className="flex items-center gap-1 py-2 border-b border-slate-100 dark:border-white/[0.06] overflow-x-auto no-scrollbar">
-            {(["ALL", "APPROVALS", "EMAILS", "FINANCE"] as const).map((filter) => (
+            {(["ALL", "MESSAGES", "APPROVALS", "EMAILS", "FINANCE"] as const).map((filter) => (
               <button
                 key={filter}
                 type="button"
