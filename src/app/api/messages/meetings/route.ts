@@ -10,6 +10,8 @@ import {
   renderDextaEmailHeader,
   resolveEmailAssetOrigin,
 } from "@/lib/hr/email-brand";
+import { signMeetingRsvpToken } from "@/lib/messages/access";
+import { sendWebPushToUsers } from "@/lib/notifications/web-push";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +34,7 @@ interface RoomState {
   hostName: string;
   channelId?: string | null;
   invitedUserIds?: string[];
+  rsvps?: Record<string, { userId: string; name: string; status: string; respondedAt: string }>;
   createdAt: string;
   participants: Record<string, { userId: string; name: string; department: string; lastSeen: number }>;
   signals: RoomSignal[];
@@ -126,6 +129,7 @@ export async function GET(req: NextRequest) {
         hostId: room.hostId,
         hostName: room.hostName,
         invitedCount: room.invitedUserIds?.length || 0,
+        rsvps: Object.values(room.rsvps || {}),
         createdAt: room.createdAt,
         participants: Object.values(activeParticipants),
       },
@@ -260,6 +264,11 @@ export async function POST(req: NextRequest) {
       });
 
       for (const inv of invitedUsers) {
+        const rsvpToken = signMeetingRsvpToken(roomId, inv.id);
+        const acceptUrl = `${cleanOrigin}/api/messages/meetings/rsvp?token=${encodeURIComponent(rsvpToken)}&response=ACCEPTED`;
+        const tentativeUrl = `${cleanOrigin}/api/messages/meetings/rsvp?token=${encodeURIComponent(rsvpToken)}&response=TENTATIVE`;
+        const declineUrl = `${cleanOrigin}/api/messages/meetings/rsvp?token=${encodeURIComponent(rsvpToken)}&response=DECLINED`;
+
         await db.dashboardNotification
           .create({
             data: {
@@ -288,11 +297,17 @@ export async function POST(req: NextRequest) {
                 <p style="margin: 0 0 12px;">Hello <strong>${inv.fullName}</strong>,</p>
                 <p style="margin: 0 0 12px;"><strong>${user.fullName || user.email}</strong> has invited you to a live ${callMode.toLowerCase()} meeting on the Dexta Africa Portal.</p>
                 ${agenda ? `<p style="margin: 0 0 16px;"><strong>Agenda:</strong> ${agenda}</p>` : ""}
-                <p style="margin: 20px 0 0;">
+                <p style="margin: 18px 0 14px;">
                   <a href="${fullJoinUrl}" style="display: inline-block; background: #ed2618; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 13px; padding: 12px 22px; border-radius: 10px;">
                     Join Live Meeting Room
                   </a>
                 </p>
+                <p style="margin: 0 0 8px; font-size: 12px; font-weight: 700; color: #18181b;">Respond to this invite (RSVP):</p>
+                <div>
+                  <a href="${acceptUrl}" style="display: inline-block; background: #10b981; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 12px; padding: 8px 14px; border-radius: 8px; margin-right: 6px;">Accept</a>
+                  <a href="${tentativeUrl}" style="display: inline-block; background: #f59e0b; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 12px; padding: 8px 14px; border-radius: 8px; margin-right: 6px;">Tentative</a>
+                  <a href="${declineUrl}" style="display: inline-block; background: #71717a; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 12px; padding: 8px 14px; border-radius: 8px;">Decline</a>
+                </div>
               </div>
               ${renderDextaEmailFooter()}
             </div>
@@ -300,6 +315,16 @@ export async function POST(req: NextRequest) {
           includeBulkHeaders: false,
         }).catch(() => {});
       }
+
+      await sendWebPushToUsers(
+        invitedUsers.map((i) => i.id),
+        {
+          title: `Meeting Invite: ${title}`,
+          body: `${user.fullName || user.email} invited you to a live ${callMode.toLowerCase()} meeting. Tap to sign in & join.`,
+          url: joinUrl,
+          tag: `meeting-${roomId}`,
+        }
+      ).catch(() => {});
     }
 
     return NextResponse.json(

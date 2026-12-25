@@ -12,6 +12,7 @@ import {
 import { syncUsersAndEmployeeProfiles } from "@/lib/hr/profile-sync";
 import { canAccessChannel } from "@/lib/messages/access";
 import { decryptVaultText, encryptVaultText } from "@/lib/hr/vault-crypto";
+import { sendWebPushToUsers } from "@/lib/notifications/web-push";
 
 function decodeMessageBody(raw: string | null | undefined): string {
   if (!raw) return "";
@@ -276,7 +277,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Notify recipients on DM or URGENT channel message
+    // Notify recipients on DM or URGENT channel message (in-app + off-session device push)
     if (targetChannel.type === "DIRECT" && recipientUserId) {
       try {
         await db.dashboardNotification.create({
@@ -284,11 +285,17 @@ export async function POST(req: NextRequest) {
             userId: recipientUserId,
             department: "ALL",
             title: `Direct Message from ${user.fullName}`,
-            message: messageBody.trim().slice(0, 120),
+            message: plainBody.slice(0, 120),
             type: "INTERNAL_MESSAGE",
             link: `/messages?channelId=${targetChannel.id}`,
             isRead: false,
           },
+        });
+        await sendWebPushToUsers([recipientUserId], {
+          title: `Message from ${user.fullName}`,
+          body: plainBody.slice(0, 120),
+          url: `/messages?channelId=${targetChannel.id}`,
+          tag: `dm-${targetChannel.id}`,
         });
       } catch {}
     } else if (String(priority).toUpperCase() === "URGENT") {
@@ -297,12 +304,31 @@ export async function POST(req: NextRequest) {
           data: {
             department: targetChannel.department || "ALL",
             title: `[URGENT in #${targetChannel.name}] ${user.fullName}`,
-            message: messageBody.trim().slice(0, 120),
+            message: plainBody.slice(0, 120),
             type: "INTERNAL_MESSAGE",
             link: `/messages?channelId=${targetChannel.id}`,
             isRead: false,
           },
         });
+        const deptUsers = await prisma.user.findMany({
+          where: {
+            status: "ACTIVE",
+            id: { not: user.id },
+            ...(targetChannel.department && targetChannel.department !== "ALL"
+              ? { department: targetChannel.department }
+              : {}),
+          },
+          select: { id: true },
+        });
+        await sendWebPushToUsers(
+          deptUsers.map((u) => u.id),
+          {
+            title: `[URGENT] ${targetChannel.name}`,
+            body: `${user.fullName}: ${plainBody.slice(0, 110)}`,
+            url: `/messages?channelId=${targetChannel.id}`,
+            tag: `urgent-${targetChannel.id}`,
+          }
+        );
       } catch {}
     }
 

@@ -1,3 +1,5 @@
+import crypto from "crypto";
+
 export function canAccessChannel(
   channel: any,
   user: { id: string; role?: string | null; department?: string | null }
@@ -33,4 +35,28 @@ export function canAccessChannel(
 export function encryptChatBody(plainText: string): string {
   // Lazy import avoided; callers use encryptVaultText with "enc:v1:" prefix
   return plainText;
+}
+
+function getRsvpSecret(): string {
+  return process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET || "dexta-meeting-rsvp-secret-v1";
+}
+
+export function signMeetingRsvpToken(roomId: string, userId: string): string {
+  const payload = Buffer.from(JSON.stringify({ roomId, userId })).toString("base64url");
+  const sig = crypto.createHmac("sha256", getRsvpSecret()).update(payload).digest("base64url");
+  return `${payload}.${sig}`;
+}
+
+export function verifyMeetingRsvpToken(token: string): { roomId: string; userId: string } | null {
+  const [payload, sig] = token.split(".");
+  if (!payload || !sig) return null;
+  const expected = crypto.createHmac("sha256", getRsvpSecret()).update(payload).digest("base64url");
+  if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) {
+    return null;
+  }
+  try {
+    return JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+  } catch {
+    return null;
+  }
 }

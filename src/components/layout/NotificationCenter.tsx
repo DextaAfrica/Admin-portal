@@ -35,7 +35,59 @@ export function NotificationCenter() {
   const [isLoading, setIsLoading] = React.useState(false);
   const [activeFilter, setActiveFilter] = React.useState<"ALL" | "APPROVALS" | "EMAILS" | "FINANCE">("ALL");
   const [processingId, setProcessingId] = React.useState<string | null>(null);
+  const [pushEnabled, setPushEnabled] = React.useState(false);
+  const [enablingPush, setEnablingPush] = React.useState(false);
   const containerRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (typeof window === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+      return;
+    }
+    navigator.serviceWorker
+      .register("/sw.js")
+      .then((reg) => reg.pushManager.getSubscription())
+      .then((sub) => setPushEnabled(Boolean(sub)))
+      .catch(() => {});
+  }, []);
+
+  const handleEnableDevicePush = async () => {
+    if (typeof window === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+      return;
+    }
+    setEnablingPush(true);
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") return;
+
+      const reg = await navigator.serviceWorker.register("/sw.js");
+      await navigator.serviceWorker.ready;
+      const keyRes = await fetch("/api/notifications/push", { cache: "no-store" });
+      if (!keyRes.ok) return;
+      const { publicKey } = await keyRes.json();
+
+      const pad = "=".repeat((4 - (publicKey.length % 4)) % 4);
+      const base64 = (publicKey + pad).replace(/-/g, "+").replace(/_/g, "/");
+      const raw = window.atob(base64);
+      const appServerKey = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i += 1) appServerKey[i] = raw.charCodeAt(i);
+
+      const sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: appServerKey,
+      });
+
+      const saveRes = await fetch("/api/notifications/push", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ subscription: sub.toJSON() }),
+      });
+      if (saveRes.ok) setPushEnabled(true);
+    } catch {
+      // ignore unsupported environments
+    } finally {
+      setEnablingPush(false);
+    }
+  };
 
   const fetchNotifications = React.useCallback(async () => {
     try {
@@ -182,15 +234,32 @@ export function NotificationCenter() {
               )}
             </div>
 
-            {unreadCount > 0 && (
-              <button
-                type="button"
-                onClick={handleMarkAllRead}
-                className="text-[11px] font-semibold text-slate-500 hover:text-[#ED2618] dark:text-slate-400 dark:hover:text-white transition-colors cursor-pointer"
-              >
-                Mark all read
-              </button>
-            )}
+            <div className="flex items-center gap-2">
+              {!pushEnabled ? (
+                <button
+                  type="button"
+                  disabled={enablingPush}
+                  onClick={handleEnableDevicePush}
+                  className="text-[10px] font-bold px-2 py-1 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 hover:bg-emerald-500/20 cursor-pointer"
+                  title="Receive OS notifications even when signed out"
+                >
+                  {enablingPush ? "Enabling..." : "Enable Device Alerts"}
+                </button>
+              ) : (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600">
+                  Device Alerts On
+                </span>
+              )}
+              {unreadCount > 0 && (
+                <button
+                  type="button"
+                  onClick={handleMarkAllRead}
+                  className="text-[11px] font-semibold text-slate-500 hover:text-[#ED2618] dark:text-slate-400 dark:hover:text-white transition-colors cursor-pointer"
+                >
+                  Mark all read
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Category Filter Tabs */}
