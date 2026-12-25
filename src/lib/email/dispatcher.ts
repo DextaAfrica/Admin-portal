@@ -100,6 +100,87 @@ function htmlToPlainText(html: string): string {
     .trim();
 }
 
+function extractBareEmail(address: string): string {
+  const match = address.match(/<([^>]+)>/);
+  return (match ? match[1] : address).trim().toLowerCase();
+}
+
+async function resolveSynchronizedRecipients(to: string | string[]): Promise<string> {
+  const rawList = (Array.isArray(to) ? to : to.split(","))
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  if (rawList.length === 0) return "";
+
+  const bareEmails = Array.from(new Set(rawList.map(extractBareEmail).filter(Boolean)));
+  if (bareEmails.length === 0) return rawList.join(", ");
+
+  const syncKeys = bareEmails.map((email) => `EMAIL_SYNC:${email}`);
+  const syncMap = new Map<string, { targetEmail: string; mode: "REDIRECT" | "COPY" }>();
+
+  try {
+    const rows = await prisma.systemSetting.findMany({
+      where: { key: { in: syncKeys } },
+      select: { key: true, value: true },
+    });
+    for (const row of rows) {
+      const sourceEmail = row.key.replace(/^EMAIL_SYNC:/, "").toLowerCase();
+      try {
+        const parsed = JSON.parse(row.value);
+        const targetEmail = typeof parsed?.targetEmail === "string" ? parsed.targetEmail.trim() : "";
+        const mode = parsed?.mode === "COPY" ? "COPY" : "REDIRECT";
+        if (targetEmail && targetEmail.includes("@")) {
+          syncMap.set(sourceEmail, { targetEmail, mode });
+        }
+      } catch {
+        // Fallback if plain email string was stored
+        if (row.value && row.value.includes("@")) {
+          syncMap.set(sourceEmail, { targetEmail: row.value.trim(), mode: "REDIRECT" });
+        }
+      }
+    }
+  } catch {
+    // Non-fatal: fall back to original recipients if DB lookup fails
+    return rawList.join(", ");
+  }
+
+  if (syncMap.size === 0) return rawList.join(", ");
+
+  const resolved: string[] = [];
+  const seen = new Set<string>();
+
+  for (const original of rawList) {
+    const bare = extractBareEmail(original);
+    const rule = syncMap.get(bare);
+    if (!rule) {
+      if (!seen.has(bare)) {
+        seen.add(bare);
+        resolved.push(original);
+      }
+      continue;
+    }
+
+    const targetBare = rule.targetEmail.toLowerCase();
+    if (rule.mode === "COPY") {
+      if (!seen.has(bare)) {
+        seen.add(bare);
+        resolved.push(original);
+      }
+      if (!seen.has(targetBare)) {
+        seen.add(targetBare);
+        resolved.push(rule.targetEmail);
+      }
+    } else {
+      if (!seen.has(targetBare)) {
+        seen.add(targetBare);
+        resolved.push(rule.targetEmail);
+      }
+    }
+  }
+
+  return resolved.join(", ");
+}
+
 export async function sendEmail({
   to,
   subject,
@@ -117,7 +198,7 @@ export async function sendEmail({
   includeBulkHeaders?: boolean;
   attachments?: Array<{ filename: string; content: Buffer; contentType?: string }>;
 }): Promise<{ success: boolean; messageId?: string; error?: string }> {
-  const recipients = Array.isArray(to) ? to.join(", ") : to;
+  const recipients = await resolveSynchronizedRecipients(to);
 
   if (!emailTransporter || !isEmailConfigured) {
     const err = "SMTP dispatcher is not configured. Please verify SMTP_HOST and SMTP_PORT in environment variables.";

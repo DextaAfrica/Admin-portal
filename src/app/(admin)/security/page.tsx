@@ -12,6 +12,8 @@ import {
   RefreshCw,
   Sparkles,
   KeyRound,
+  Mail,
+  CheckCircle2,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -76,6 +78,17 @@ export default function SecurityPage() {
   const [isRequestingPw, setIsRequestingPw] = React.useState(false);
   const [pwRequestTicket, setPwRequestTicket] = React.useState<string | null>(null);
 
+  // Receiving Email Synchronization
+  const [syncAccountEmail, setSyncAccountEmail] = React.useState("");
+  const [receivingEmail, setReceivingEmail] = React.useState("");
+  const [savedReceivingEmail, setSavedReceivingEmail] = React.useState("");
+  const [syncMode, setSyncMode] = React.useState<"REDIRECT" | "COPY">("REDIRECT");
+  const [canManageOthersSync, setCanManageOthersSync] = React.useState(false);
+  const [allSyncMappings, setAllSyncMappings] = React.useState<
+    Array<{ accountEmail: string; receivingEmail: string; mode: "REDIRECT" | "COPY" }>
+  >([]);
+  const [isSavingSync, setIsSavingSync] = React.useState(false);
+
   const handleRequestPasswordChange = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsRequestingPw(true);
@@ -112,9 +125,21 @@ export default function SecurityPage() {
   const fetchSecurityData = React.useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await fetch("/api/auth/sessions");
+      const [res, syncRes] = await Promise.all([
+        fetch("/api/auth/sessions"),
+        fetch("/api/auth/email-sync"),
+      ]);
       const data = await res.json();
       if (res.ok) setSessions(data.sessions || []);
+      if (syncRes.ok) {
+        const syncData = await syncRes.json();
+        setSyncAccountEmail(syncData.accountEmail || "");
+        setReceivingEmail(syncData.receivingEmail || "");
+        setSavedReceivingEmail(syncData.receivingEmail || "");
+        setSyncMode(syncData.mode === "COPY" ? "COPY" : "REDIRECT");
+        setCanManageOthersSync(Boolean(syncData.canManageOthers));
+        setAllSyncMappings(syncData.allMappings || []);
+      }
     } catch {
       toastError("Unable to Load", "Could not load your signed-in devices.");
     } finally {
@@ -125,6 +150,59 @@ export default function SecurityPage() {
   React.useEffect(() => {
     fetchSecurityData();
   }, [fetchSecurityData]);
+
+  const handleSaveEmailSync = async (sendTest = false) => {
+    setIsSavingSync(true);
+    try {
+      const res = await fetch("/api/auth/email-sync", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          accountEmail: syncAccountEmail.trim() || undefined,
+          receivingEmail: receivingEmail.trim(),
+          mode: syncMode,
+          sendTest,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to save receiving email sync");
+      setSavedReceivingEmail(data.receivingEmail);
+      toastSuccess(
+        "Receiving Email Synced",
+        sendTest
+          ? `Synced ${data.accountEmail} → ${data.receivingEmail} and dispatched a test email.`
+          : `All emails for ${data.accountEmail} now route to ${data.receivingEmail}.`
+      );
+      await fetchSecurityData();
+    } catch (err: unknown) {
+      toastError("Sync Failed", err instanceof Error ? err.message : "Could not save email sync");
+    } finally {
+      setIsSavingSync(false);
+    }
+  };
+
+  const handleRemoveEmailSync = async (accountToRemove?: string) => {
+    setIsSavingSync(true);
+    try {
+      const target = accountToRemove || syncAccountEmail;
+      const res = await fetch(
+        `/api/auth/email-sync?accountEmail=${encodeURIComponent(target)}`,
+        { method: "DELETE" }
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to remove email sync");
+      if (!accountToRemove || accountToRemove === syncAccountEmail) {
+        setReceivingEmail("");
+        setSavedReceivingEmail("");
+      }
+      toastSuccess("Sync Removed", `Restored direct delivery for ${data.accountEmail}.`);
+      await fetchSecurityData();
+    } catch (err: unknown) {
+      toastError("Remove Failed", err instanceof Error ? err.message : "Could not remove email sync");
+    } finally {
+      setIsSavingSync(false);
+    }
+  };
 
   const startMfaSetup = async () => {
     setIsVerifying(true);
@@ -500,6 +578,150 @@ export default function SecurityPage() {
           </div>
         </div>
       </Modal>
+
+      {/* Receiving Email Synchronization */}
+      <div className="rounded-3xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-6 space-y-4 shadow-xs">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-xl bg-red-50 dark:bg-red-500/10 text-[#ED2618] flex items-center justify-center shrink-0">
+              <Mail className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                Receiving Email Synchronization
+              </h2>
+              <p className="text-xs text-slate-500">
+                Keep your corporate login email (e.g.{" "}
+                <span className="font-mono text-slate-700 dark:text-slate-300">
+                  {syncAccountEmail || "it.admin@dextaafrica.com"}
+                </span>
+                ) and automatically route all OTPs, security alerts, payslips, and notifications to your live inbox.
+              </p>
+            </div>
+          </div>
+          {savedReceivingEmail ? (
+            <Badge variant="success">
+              <CheckCircle2 className="h-3 w-3 mr-1" />
+              Synced
+            </Badge>
+          ) : (
+            <Badge variant="outline">Direct</Badge>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {canManageOthersSync && (
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                Portal Login Account
+              </label>
+              <input
+                type="email"
+                value={syncAccountEmail}
+                onChange={(e) => setSyncAccountEmail(e.target.value)}
+                placeholder="it.admin@dextaafrica.com"
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-black/40 px-3.5 py-2 text-xs outline-none focus:border-[#ED2618]"
+              />
+            </div>
+          )}
+          <div className={canManageOthersSync ? "" : "md:col-span-2"}>
+            <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+              Receiving Inbox (Gmail / External)
+            </label>
+            <input
+              type="email"
+              value={receivingEmail}
+              onChange={(e) => setReceivingEmail(e.target.value)}
+              placeholder="peter4tech@gmail.com"
+              className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-black/40 px-3.5 py-2 text-xs outline-none focus:border-[#ED2618]"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+              Delivery Mode
+            </label>
+            <select
+              value={syncMode}
+              onChange={(e) => setSyncMode(e.target.value === "COPY" ? "COPY" : "REDIRECT")}
+              className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-black/40 px-3.5 py-2 text-xs outline-none focus:border-[#ED2618]"
+            >
+              <option value="REDIRECT">Redirect All Emails (Primary)</option>
+              <option value="COPY">Mirror / Copy Both Inboxes</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <Button
+            type="button"
+            size="sm"
+            variant="primary"
+            isLoading={isSavingSync}
+            disabled={!receivingEmail.trim()}
+            onClick={() => handleSaveEmailSync(true)}
+            leftIcon={<Mail className="h-3.5 w-3.5" />}
+          >
+            Save Sync &amp; Send Test Email
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            isLoading={isSavingSync}
+            disabled={!receivingEmail.trim()}
+            onClick={() => handleSaveEmailSync(false)}
+          >
+            Save Only
+          </Button>
+          {savedReceivingEmail && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={isSavingSync}
+              onClick={() => handleRemoveEmailSync()}
+            >
+              Reset to Direct
+            </Button>
+          )}
+        </div>
+
+        {canManageOthersSync && allSyncMappings.length > 0 && (
+          <div className="border-t border-slate-100 dark:border-white/10 pt-3 space-y-2">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Active Organization Email Sync Rules ({allSyncMappings.length})
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {allSyncMappings.map((m) => (
+                <div
+                  key={m.accountEmail}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-black/30 px-3 py-2 text-xs"
+                >
+                  <div className="truncate">
+                    <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
+                      {m.accountEmail}
+                    </span>{" "}
+                    <span className="text-slate-400">→</span>{" "}
+                    <span className="font-mono text-emerald-600 dark:text-emerald-400">
+                      {m.receivingEmail}
+                    </span>
+                    <span className="ml-1.5 text-[10px] uppercase text-slate-400">
+                      ({m.mode})
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveEmailSync(m.accountEmail)}
+                    className="text-[11px] text-red-500 hover:underline shrink-0"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* Sign Out Device Confirmation Modal */}
       {/* Request Password Change (Notifies IT Monitor) */}
