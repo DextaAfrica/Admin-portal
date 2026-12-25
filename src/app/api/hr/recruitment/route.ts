@@ -1,9 +1,13 @@
+import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { logAuditEvent } from "@/lib/auth/audit";
 import { ensureHrSchema } from "@/lib/hr/schema";
+import { ensureCareersSchema } from "@/lib/careers/schema";
 import { resolveHrScope } from "@/lib/hr/access";
+import { dispatchHrDepartmentNotifications } from "@/lib/hr/notifications";
+import { sendOfferCongratulationsEmail } from "@/lib/careers/ats-engine";
 
 export const dynamic = "force-dynamic";
 
@@ -13,22 +17,31 @@ export async function GET() {
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     await ensureHrSchema();
+    await ensureCareersSchema();
     const scope = resolveHrScope(user);
 
-    const [requisitions, candidates] = await Promise.all([
+    const [requisitions, candidates, interviewedInquiries] = await Promise.all([
       prisma.manpowerRequisition.findMany({
         orderBy: { createdAt: "desc" },
         include: { _count: { select: { candidates: true } } },
       }),
-      scope.isHr || scope.isManagement || scope.isManager
+      scope.isHr || scope.isManagement || scope.isManager || scope.isFinance
         ? prisma.jobCandidate.findMany({
             orderBy: { createdAt: "desc" },
             include: { requisition: { select: { reference: true, jobTitle: true } } },
           })
         : [],
+      scope.isHr || scope.isManagement || scope.isManager || scope.isFinance
+        ? prisma.careerInquiry.findMany({
+            where: { stage: { in: ["SHORTLISTED", "INTERVIEW_INVITED", "INTERVIEW_SCHEDULED", "INTERVIEWED"] } },
+            include: { careerOpening: { select: { id: true, title: true, department: true, slug: true } } },
+            orderBy: [{ matchScore: "desc" }, { createdAt: "desc" }],
+            take: 50,
+          })
+        : [],
     ]);
 
-    return NextResponse.json({ requisitions, candidates });
+    return NextResponse.json({ requisitions, candidates, interviewedInquiries });
   } catch (err: unknown) {
     console.error("Recruitment GET error:", err);
     return NextResponse.json({ error: "Failed to load recruitment records" }, { status: 500 });
@@ -196,30 +209,109 @@ export async function PATCH(req: NextRequest) {
     }
 
     if (kind === "candidate") {
-      if (!scope.isHr && !scope.isManagement && !scope.isManager) {
+      if (!scope.isHr && !scope.isManagement && !scope.isManager && !scope.isFinance) {
         return NextResponse.json({ error: "Unauthorized to update candidate." }, { status: 403 });
       }
-      const { id, stage, interviewDate, interviewScore, interviewNotes, offerSalary, offerResumption, offerStatus } = body;
+      const {
+        id,
+        action,
+        stage,
+        interviewDate,
+        interviewScore,
+        interviewNotes,
+        offerSalary,
+        offerResumption,
+        offerStatus,
+      } = body;
       if (!id) return NextResponse.json({ error: "Candidate id required." }, { status: 400 });
 
       const existing = await prisma.jobCandidate.findUnique({ where: { id } });
       if (!existing) return NextResponse.json({ error: "Candidate not found." }, { status: 404 });
 
+      let nextStage = stage || existing.stage;
+      let nextOfferStatus = offerStatus || existing.offerStatus;
+      let emailSent = false;
+
+      if (action === "propose_offer") {
+        nextStage = "PENDING_ACCOUNTS_APPROVAL";
+        nextOfferStatus = "PENDING_ACCOUNTS";
+        await dispatchHrDepartmentNotifications(["FINANCE", "EXECUTIVE"], {
+          title: `Salary Proposition: ${existing.fullName}`,
+          message: `HR proposed ₦${Number(offerSalary || 0).toLocaleString()}/mo for ${existing.fullName} (${existing.roleApplied}). Awaiting Accounts budget sign-off.`,
+          type: "APPROVAL_REQUEST",
+          link: "/hr?tab=recruitment",
+        });
+      } else if (action === "accounts_approve_salary") {
+        if (!scope.isFinance && !scope.isManagement) {
+          return NextResponse.json(
+            { error: "Only Accounts / Finance or Management can approve salary propositions." },
+            { status: 403 }
+          );
+        }
+        nextStage = "PENDING_MD_OFFER_APPROVAL";
+        nextOfferStatus = "ACCOUNTS_APPROVED";
+        await dispatchHrDepartmentNotifications(["EXECUTIVE", "HR"], {
+          title: `Accounts Approved Salary: ${existing.fullName}`,
+          message: `Accounts cleared ₦${Number(existing.offerSalary || 0).toLocaleString()}/mo for ${existing.fullName} (${existing.roleApplied}). Ready for MD Final Offer Approval.`,
+          type: "APPROVAL_REQUEST",
+          link: "/hr?tab=recruitment",
+        });
+      } else if (action === "mgmt_approve_offer") {
+        if (!scope.isManagement && !scope.isHrManager) {
+          return NextResponse.json(
+            { error: "Only Management / MD or HR Manager can issue final job offers." },
+            { status: 403 }
+          );
+        }
+        nextStage = "OFFER_ISSUED";
+        nextOfferStatus = "ISSUED";
+      }
+
       const updated = await prisma.jobCandidate.update({
         where: { id },
         data: {
-          stage: stage || existing.stage,
+          stage: nextStage,
           interviewDate: interviewDate ? new Date(interviewDate) : existing.interviewDate,
           interviewScore: interviewScore !== undefined ? Number(interviewScore) : existing.interviewScore,
           interviewNotes: interviewNotes !== undefined ? interviewNotes : existing.interviewNotes,
           offerSalary: offerSalary !== undefined ? Number(offerSalary) : existing.offerSalary,
           offerResumption: offerResumption ? new Date(offerResumption) : existing.offerResumption,
-          offerStatus: offerStatus || existing.offerStatus,
+          offerStatus: nextOfferStatus,
         },
       });
 
+      if (action === "mgmt_approve_offer") {
+        const token = `HRF-${crypto.randomBytes(6).toString("hex").toUpperCase()}`;
+        await prisma.hrFormSubmission.create({
+          data: {
+            formType: "GUARANTOR_FORM",
+            token,
+            employeeName: updated.fullName,
+            employeeEmail: updated.email,
+            status: "DRAFT",
+            payloadJson: JSON.stringify({
+              candidateName: updated.fullName,
+              candidateRole: `${updated.roleApplied} (${updated.department})`,
+            }),
+          },
+        });
+        const origin = req.headers.get("origin") || process.env.NEXT_PUBLIC_APP_URL || "http://ops.localhost:3000";
+        const mailRes = await sendOfferCongratulationsEmail({
+          candidate: {
+            fullName: updated.fullName,
+            email: updated.email,
+            roleApplied: updated.roleApplied,
+            department: updated.department,
+            offerSalary: updated.offerSalary || 0,
+            offerResumption: updated.offerResumption,
+          },
+          guarantorFormUrl: `${origin}/hr/forms/${token}`,
+        });
+        emailSent = mailRes.success;
+      }
+
       // Automatically create Onboarding EmployeeProfile when Candidate is HIRED
-      if (stage === "HIRED") {
+      if (nextStage === "HIRED") {
         const existingEmp = await prisma.employeeProfile.findUnique({
           where: { workEmail: updated.email },
         });
@@ -227,6 +319,7 @@ export async function PATCH(req: NextRequest) {
           const empNum = `DXT-${Math.floor(100 + Math.random() * 900)}`;
           const start = updated.offerResumption || new Date();
           const probationEnd = new Date(start.getTime() + 90 * 24 * 60 * 60 * 1000);
+          const gross = updated.offerSalary || 0;
           const emp = await prisma.employeeProfile.create({
             data: {
               employeeNumber: empNum,
@@ -240,9 +333,22 @@ export async function PATCH(req: NextRequest) {
               startDate: start,
               probationEndDate: probationEnd,
               confirmationStatus: "PENDING",
-              baseSalary: updated.offerSalary || 0,
+              monthlyGross: gross,
+              baseSalary: Math.round(gross * 0.4 * 100) / 100,
+              allowances: Math.round(gross * 0.6 * 100) / 100,
             },
           });
+
+          if (updated.cvUrl) {
+            await prisma.employeeDocument.create({
+              data: {
+                employeeId: emp.id,
+                title: `${updated.fullName} — CV / Resume`,
+                category: "CV",
+                fileUrl: updated.cvUrl,
+              },
+            });
+          }
 
           await prisma.employmentHistory.create({
             data: {
@@ -253,19 +359,26 @@ export async function PATCH(req: NextRequest) {
               notes: "Auto-created from accepted recruitment offer.",
             },
           });
+
+          await dispatchHrDepartmentNotifications(["IT", "HR"], {
+            title: `New Hire Onboarding: ${updated.fullName}`,
+            message: `${updated.fullName} (${updated.roleApplied}, ${updated.department}) is HIRED and in ONBOARDING. Please provision system access and onboarding checklist.`,
+            type: "APPROVAL_REQUEST",
+            link: "/it",
+          });
         }
       }
 
       await logAuditEvent({
         actorId: user.id,
         actorEmail: user.email,
-        action: "HR_CANDIDATE_UPDATED",
+        action: `HR_CANDIDATE_${String(action || nextStage).toUpperCase()}`,
         entity: "JobCandidate",
         entityId: id,
-        metadata: { stage: updated.stage, offerStatus: updated.offerStatus },
+        metadata: { stage: nextStage, emailSent },
       });
 
-      return NextResponse.json({ candidate: updated });
+      return NextResponse.json({ candidate: updated, emailSent });
     }
 
     return NextResponse.json({ error: "Unsupported recruitment entity kind." }, { status: 400 });

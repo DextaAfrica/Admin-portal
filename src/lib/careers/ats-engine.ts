@@ -186,3 +186,76 @@ export async function sendInterviewInviteEmail(params: {
 
   return res;
 }
+
+export async function sendOfferCongratulationsEmail(params: {
+  candidate: {
+    fullName: string;
+    email: string;
+    roleApplied: string;
+    department: string;
+    offerSalary: number;
+    offerResumption?: Date | string | null;
+  };
+  guarantorFormUrl?: string;
+}): Promise<{ success: boolean; error?: string }> {
+  const grossFormatted = `₦${Number(params.candidate.offerSalary || 0).toLocaleString("en-NG", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+  const resumptionStr = params.candidate.offerResumption
+    ? new Date(params.candidate.offerResumption).toLocaleDateString("en-NG", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      })
+    : "To be confirmed with HR";
+
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 620px; margin: 0 auto; background: #ffffff; border: 1px solid #e4e4e7; border-radius: 16px; overflow: hidden; color: #18181b;">
+      <div style="background: linear-gradient(135deg, #18181b 0%, #27272a 100%); color: #ffffff; padding: 26px 28px; border-bottom: 4px solid #ed2618;">
+        <p style="margin: 0; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: #f87171; font-weight: 800;">DEXTA AFRICA LIMITED • OFFICIAL OFFER</p>
+        <h1 style="margin: 8px 0 0; font-size: 22px; font-weight: 800;">Congratulations, ${params.candidate.fullName}!</h1>
+        <p style="margin: 4px 0 0; font-size: 13px; color: #d4d4d8;">Offer of Employment — ${params.candidate.roleApplied}</p>
+      </div>
+      <div style="padding: 26px 28px; font-size: 14px; line-height: 1.7; color: #3f3f46;">
+        <p style="margin: 0 0 14px;">Dear <strong>${params.candidate.fullName}</strong>,</p>
+        <p style="margin: 0 0 16px;">
+          Following your successful interview with our panel, we are delighted to congratulate you and extend an official offer to join <strong>Dexta Africa Limited</strong> as <strong>${params.candidate.roleApplied}</strong> in our <strong>${params.candidate.department}</strong> department.
+        </p>
+
+        <div style="background: #fafafa; border: 1px solid #e4e4e7; border-radius: 12px; padding: 16px 18px; margin-bottom: 18px; font-size: 13px;">
+          <p style="margin: 0 0 6px;"><strong>Position:</strong> ${params.candidate.roleApplied}</p>
+          <p style="margin: 0 0 6px;"><strong>Department:</strong> ${params.candidate.department}</p>
+          <p style="margin: 0 0 6px;"><strong>Proposed Monthly Gross:</strong> <span style="color: #059669; font-weight: 800;">${grossFormatted}</span></p>
+          <p style="margin: 0;"><strong>Expected Resumption Date:</strong> ${resumptionStr}</p>
+        </div>
+
+        ${
+          params.guarantorFormUrl
+            ? `<div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; padding: 16px 18px; margin-bottom: 18px;">
+                <p style="margin: 0 0 8px; font-size: 13px; font-weight: 700; color: #991b1b;">Next Step — Complete Onboarding Guarantor Form</p>
+                <p style="margin: 0 0 12px; font-size: 12.5px; color: #7f1d1d;">
+                  To finalize your onboarding file ahead of resumption, please have your guarantor complete our digital attestation form using the button below:
+                </p>
+                <a href="${params.guarantorFormUrl}" style="display: inline-block; background: #ed2618; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 13px; padding: 10px 18px; border-radius: 8px;">
+                  Open Guarantor Form
+                </a>
+              </div>`
+            : ""
+        }
+
+        <p style="margin: 0; font-size: 13px; color: #52525b;">
+          Please reply to this email to confirm your acceptance. Welcome to Dexta Africa!
+        </p>
+      </div>
+    </div>
+  `;
+
+  return sendEmail({
+    to: params.candidate.email,
+    subject: `Congratulations & Official Offer: ${params.candidate.roleApplied} — Dexta Africa Limited`,
+    html,
+    includeBulkHeaders: false,
+  });
+}

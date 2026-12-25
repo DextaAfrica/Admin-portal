@@ -1453,21 +1453,43 @@ export default function CareersPage() {
                         )}
                       </div>
                       {isHrStaff && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setInviteModal({ opening: inquiriesModalItem, inquiry: inq });
-                            setInviteForm({
-                              interviewDate: "",
-                              interviewMode: "Google Meet (Virtual)",
-                              interviewVenue: "",
-                              notes: "",
-                            });
-                          }}
-                          className="inline-flex items-center gap-1 rounded-lg bg-red-600 text-white px-2.5 py-1 text-[11px] font-bold hover:bg-red-700 cursor-pointer"
-                        >
-                          <Mail className="w-3 h-3" /> Send Interview Invite
-                        </button>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const res = await fetch(`/api/careers/${inquiriesModalItem.id}`, {
+                                method: "PATCH",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ action: "PROMOTE_TO_OFFER", inquiryId: inq.id }),
+                              });
+                              const d = await res.json();
+                              if (!res.ok) {
+                                toastError("Promote Failed", d.error || "Could not promote applicant.");
+                              } else {
+                                toastSuccess("Promoted to Offer Pipeline", d.message);
+                                fetchCareers();
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 text-white px-2.5 py-1 text-[11px] font-bold hover:bg-emerald-700 cursor-pointer"
+                          >
+                            <UserCheck className="w-3 h-3" /> Promote to Offer
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setInviteModal({ opening: inquiriesModalItem, inquiry: inq });
+                              setInviteForm({
+                                interviewDate: "",
+                                interviewMode: "Google Meet (Virtual)",
+                                interviewVenue: "",
+                                notes: "",
+                              });
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg bg-red-600 text-white px-2.5 py-1 text-[11px] font-bold hover:bg-red-700 cursor-pointer"
+                          >
+                            <Mail className="w-3 h-3" /> Send Interview Invite
+                          </button>
+                        </div>
                       )}
                     </div>
                   </div>

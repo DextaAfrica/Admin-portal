@@ -159,6 +159,52 @@ export async function PATCH(
     }
 
     // -------------------------------------------------------------------------
+    // ATS Action C: Promote Interviewed Applicant to HR Offer & Onboarding Pipeline
+    // -------------------------------------------------------------------------
+    if (body.action === "PROMOTE_TO_OFFER") {
+      if (!isHr) return NextResponse.json({ error: "Only HR can promote applicants." }, { status: 403 });
+      const { inquiryId } = body;
+      if (!inquiryId) return NextResponse.json({ error: "inquiryId required." }, { status: 400 });
+
+      const inq = await db.careerInquiry.findUnique({ where: { id: inquiryId } });
+      if (!inq || inq.careerOpeningId !== existing.id) {
+        return NextResponse.json({ error: "Applicant not found." }, { status: 404 });
+      }
+
+      await db.careerInquiry.update({
+        where: { id: inquiryId },
+        data: { stage: "INTERVIEWED" },
+      });
+
+      const existingCand = await db.jobCandidate.findFirst({
+        where: { email: inq.applicantEmail, roleApplied: existing.title },
+      });
+
+      const candidate =
+        existingCand ||
+        (await db.jobCandidate.create({
+          data: {
+            fullName: inq.applicantName,
+            email: inq.applicantEmail,
+            phone: inq.applicantPhone || "",
+            department: existing.department,
+            roleApplied: existing.title,
+            cvUrl: inq.resumeUrl || "",
+            stage: "INTERVIEWED",
+            interviewDate: inq.interviewDate || null,
+            interviewScore: Math.max(1, Math.min(10, Math.round((inq.matchScore || 70) / 10))),
+            interviewNotes: `Promoted from Job Opening (${existing.title}) • Match Score: ${inq.matchScore || 0}%`,
+          },
+        }));
+
+      return NextResponse.json({
+        success: true,
+        candidate,
+        message: `${inq.applicantName} promoted to HR Offer & Salary Proposition pipeline.`,
+      });
+    }
+
+    // -------------------------------------------------------------------------
     // Workflow Action 1: IT Department Approves & Publishes to Website
     // -------------------------------------------------------------------------
     if (body.action === "IT_APPROVE") {
