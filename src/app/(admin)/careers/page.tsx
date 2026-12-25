@@ -1049,21 +1049,54 @@ export default function CareersPage() {
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                 Department
               </label>
-              <select
-                value={department}
-                onChange={(e) => {
-                  setDepartment(e.target.value);
-                  clearFieldError("department");
-                }}
-                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] px-3.5 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#ED2618]"
-              >
-                <option value="Architecture & Engineering">Architecture &amp; Engineering</option>
-                <option value="Real Estate Development">Real Estate Development</option>
-                <option value="Finance & Investment">Finance &amp; Investment</option>
-                <option value="Operations & Legal">Operations &amp; Legal</option>
-                <option value="Human Resources">Human Resources</option>
-                <option value="IT & Systems">IT &amp; Systems</option>
-              </select>
+              {(() => {
+                const PRESET_DEPTS = [
+                  "Architecture & Engineering",
+                  "Real Estate Development",
+                  "Finance & Investment",
+                  "Operations & Legal",
+                  "Human Resources",
+                  "IT & Systems",
+                ];
+                const isCustom = !PRESET_DEPTS.includes(department);
+                return (
+                  <div className="space-y-2">
+                    <select
+                      value={isCustom ? "__CUSTOM__" : department}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === "__CUSTOM__") {
+                          setDepartment(isCustom ? department : "");
+                        } else {
+                          setDepartment(val);
+                        }
+                        clearFieldError("department");
+                      }}
+                      className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] px-3.5 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#ED2618]"
+                    >
+                      {PRESET_DEPTS.map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                      <option value="__CUSTOM__">Custom Department (Enter Manually)...</option>
+                    </select>
+                    {isCustom && (
+                      <input
+                        type="text"
+                        required
+                        placeholder="Enter custom department name..."
+                        value={department}
+                        onChange={(e) => {
+                          setDepartment(e.target.value);
+                          clearFieldError("department");
+                        }}
+                        className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121217] px-3.5 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#ED2618]"
+                      />
+                    )}
+                  </div>
+                );
+              })()}
               {fieldErrors.department && (
                 <p className="text-xs font-medium text-red-500">{fieldErrors.department}</p>
               )}

@@ -487,8 +487,8 @@ export default function HrDashboardPage() {
         </div>
       </div>
 
-      {/* Navigation Tabs (Wrap-Safe Responsive) */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200/80 dark:border-white/10 pb-2">
+      {/* Navigation Tabs (6 Clean Executive HR Hubs) */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200/80 dark:border-white/10 pb-2.5">
         {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isManager || hrScope?.isFinance) && (
           <button
             type="button"
@@ -510,7 +510,7 @@ export default function HrDashboardPage() {
               type="button"
               onClick={() => setActiveTab("directory")}
               className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
-                activeTab === "directory"
+                activeTab === "directory" || activeTab === "documents" || activeTab === "celebrations"
                   ? "bg-[#ED2618] text-white shadow-sm"
                   : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
               }`}
@@ -521,30 +521,20 @@ export default function HrDashboardPage() {
 
             <button
               type="button"
-              onClick={() => setActiveTab("attendance")}
-              className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
-                activeTab === "attendance"
-                  ? "bg-[#ED2618] text-white shadow-sm"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
-              }`}
-            >
-              <Clock className="h-3.5 w-3.5" />
-              <span>Attendance</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("leave")}
+              onClick={() => setActiveTab("attendance_leave")}
               className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 relative ${
-                activeTab === "leave"
+                activeTab === "attendance_leave" ||
+                activeTab === "attendance" ||
+                activeTab === "leave" ||
+                activeTab === "forms"
                   ? "bg-[#ED2618] text-white shadow-sm"
                   : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
               }`}
             >
               <Calendar className="h-3.5 w-3.5" />
-              <span>Leave</span>
+              <span>Leave &amp; Attendance</span>
               {(overviewMetrics?.pendingLeaves ?? pendingLeavesCount) > 0 && (
-                <span className="rounded-full bg-[#ED2618] px-1.5 py-0.2 text-[10px] font-extrabold text-white">
+                <span className="rounded-full bg-white/20 px-1.5 py-0.2 text-[10px] font-extrabold">
                   {overviewMetrics?.pendingLeaves ?? pendingLeavesCount}
                 </span>
               )}
@@ -554,26 +544,13 @@ export default function HrDashboardPage() {
               type="button"
               onClick={() => setActiveTab("recruitment")}
               className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
-                activeTab === "recruitment"
+                activeTab === "recruitment" || activeTab === "performance_relations"
                   ? "bg-[#ED2618] text-white shadow-sm"
                   : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
               }`}
             >
               <Briefcase className="h-3.5 w-3.5" />
-              <span>Hiring</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("performance_relations")}
-              className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
-                activeTab === "performance_relations"
-                  ? "bg-[#ED2618] text-white shadow-sm"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
-              }`}
-            >
-              <Target className="h-3.5 w-3.5" />
-              <span>Reviews &amp; Relations</span>
+              <span>Hiring &amp; Reviews</span>
             </button>
           </>
         )}
@@ -589,85 +566,145 @@ export default function HrDashboardPage() {
             }`}
           >
             <Banknote className="h-3.5 w-3.5" />
-            <span>Payroll Worksheet</span>
+            <span>Payroll</span>
           </button>
         )}
 
-        {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isSuperAdmin) && (
+        {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isFinance || hrScope?.isSuperAdmin) && (
           <button
             type="button"
             onClick={() => setActiveTab("approvals")}
             className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
-              activeTab === "approvals"
+              activeTab === "approvals" || activeTab === "reports"
                 ? "bg-[#ED2618] text-white shadow-sm"
                 : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
             }`}
           >
             <Shield className="h-3.5 w-3.5" />
-            <span>{hrScope?.isHrAssistant ? "My Queued Requests" : "HR Approvals"}</span>
-          </button>
-        )}
-
-        {(hrScope?.isHr || hrScope?.isManagement) && (
-          <button
-            type="button"
-            onClick={() => setActiveTab("documents")}
-            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
-              activeTab === "documents"
-                ? "bg-[#ED2618] text-white shadow-sm"
-                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
-            }`}
-          >
-            <FileCheck className="h-3.5 w-3.5" />
-            <span>Documents</span>
-          </button>
-        )}
-
-        {(hrScope?.isHr || hrScope?.isManagement) && (
-          <button
-            type="button"
-            onClick={() => setActiveTab("forms")}
-            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
-              activeTab === "forms"
-                ? "bg-[#ED2618] text-white shadow-sm"
-                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
-            }`}
-          >
-            <FileText className="h-3.5 w-3.5" />
-            <span>HR Forms</span>
-          </button>
-        )}
-
-        {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isSuperAdmin) && (
-          <button
-            type="button"
-            onClick={() => setActiveTab("celebrations")}
-            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
-              activeTab === "celebrations"
-                ? "bg-[#ED2618] text-white shadow-sm"
-                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
-            }`}
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>Birthdays &amp; Milestones</span>
-          </button>
-        )}
-
-        {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isFinance) && (
-          <button
-            type="button"
-            onClick={() => setActiveTab("reports")}
-            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0 ${
-              activeTab === "reports"
-                ? "bg-[#ED2618] text-white shadow-sm"
-                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
-            }`}
-          >
-            <FileSpreadsheet className="h-3.5 w-3.5" />
-            <span>Reports</span>
+            <span>{hrScope?.isHrAssistant ? "My Queue & Reports" : "Approvals & Reports"}</span>
           </button>
         )}
       </div>
+
+      {/* Sub-navigation pills for grouped hubs */}
+      {(activeTab === "directory" || activeTab === "documents" || activeTab === "celebrations") && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab("directory")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+              activeTab === "directory"
+                ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                : "bg-slate-100 dark:bg-white/[0.05] text-slate-600 dark:text-slate-300"
+            }`}
+          >
+            Staff Directory
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("documents")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+              activeTab === "documents"
+                ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                : "bg-slate-100 dark:bg-white/[0.05] text-slate-600 dark:text-slate-300"
+            }`}
+          >
+            Vault Documents
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("celebrations")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+              activeTab === "celebrations"
+                ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                : "bg-slate-100 dark:bg-white/[0.05] text-slate-600 dark:text-slate-300"
+            }`}
+          >
+            Birthdays &amp; Milestones
+          </button>
+        </div>
+      )}
+
+      {(activeTab === "attendance_leave" || activeTab === "attendance" || activeTab === "leave" || activeTab === "forms") && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab("attendance_leave")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+              activeTab === "attendance_leave" || activeTab === "attendance" || activeTab === "leave"
+                ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                : "bg-slate-100 dark:bg-white/[0.05] text-slate-600 dark:text-slate-300"
+            }`}
+          >
+            Leave Controller &amp; Attendance
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("forms")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+              activeTab === "forms"
+                ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                : "bg-slate-100 dark:bg-white/[0.05] text-slate-600 dark:text-slate-300"
+            }`}
+          >
+            Digital HR Forms (Leave / Guarantor / Training)
+          </button>
+        </div>
+      )}
+
+      {(activeTab === "recruitment" || activeTab === "performance_relations") && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab("recruitment")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+              activeTab === "recruitment"
+                ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                : "bg-slate-100 dark:bg-white/[0.05] text-slate-600 dark:text-slate-300"
+            }`}
+          >
+            Hiring &amp; Requisitions
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("performance_relations")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+              activeTab === "performance_relations"
+                ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                : "bg-slate-100 dark:bg-white/[0.05] text-slate-600 dark:text-slate-300"
+            }`}
+          >
+            Reviews, Training &amp; Relations
+          </button>
+        </div>
+      )}
+
+      {(activeTab === "approvals" || activeTab === "reports") && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab("approvals")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+              activeTab === "approvals"
+                ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                : "bg-slate-100 dark:bg-white/[0.05] text-slate-600 dark:text-slate-300"
+            }`}
+          >
+            {hrScope?.isHrAssistant ? "My Queued Requests" : "HR Approvals Queue"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("reports")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+              activeTab === "reports"
+                ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                : "bg-slate-100 dark:bg-white/[0.05] text-slate-600 dark:text-slate-300"
+            }`}
+          >
+            HR Reports &amp; Exports
+          </button>
+        </div>
+      )}
 
       {/* HR ASSISTANT GOVERNANCE NOTICE */}
       {hrScope?.isHrAssistant && (

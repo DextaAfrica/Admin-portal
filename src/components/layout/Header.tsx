@@ -4,11 +4,8 @@ import * as React from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
-import { useTheme } from "next-themes";
 import {
   Search,
-  Sun,
-  Moon,
   ChevronRight,
   ArrowLeft,
   Home,
@@ -28,6 +25,7 @@ import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 import { useToast } from "../ui/Toast";
 import { CommandPalette } from "./CommandPalette";
+import { ThemeSelector } from "../ui/ThemeSelector";
 import { NotificationCenter } from "./NotificationCenter";
 import { navigateToSubdomain } from "@/lib/routing";
 
@@ -74,8 +72,7 @@ export function Header({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { theme, setTheme } = useTheme();
-  const [mounted, setMounted] = React.useState(false);
+  const [, setMounted] = React.useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = React.useState(false);
   const [signOutModalOpen, setSignOutModalOpen] = React.useState(false);
   const { success: toastSuccess, error: toastError } = useToast();
@@ -276,20 +273,8 @@ export function Header({
           {/* Automated Notification Hub */}
           <NotificationCenter />
 
-          {/* Theme Switcher */}
-          {mounted && (
-            <button
-              onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-              className="rounded-xl p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.05] dark:hover:text-white transition-colors cursor-pointer"
-              title="Switch appearance"
-            >
-              {theme === "dark" ? (
-                <Sun className="h-4 w-4" />
-              ) : (
-                <Moon className="h-4 w-4" />
-              )}
-            </button>
-          )}
+          {/* Smart Theme Selector */}
+          <ThemeSelector />
 
           {/* Streamlined Unified User Profile Pill -> Opens Rich Profile Card */}
           <button

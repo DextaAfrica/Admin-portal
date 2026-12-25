@@ -5,24 +5,30 @@ let careersSchemaEnsured = false;
 export async function ensureCareersSchema(): Promise<void> {
   if (careersSchemaEnsured) return;
   try {
-    await Promise.all([
-      ensureColumn("CareerOpening", "flierUrl", "TEXT"),
-      ensureColumn("CareerOpening", "maxApplicants", "INTEGER DEFAULT 0"),
-      ensureColumn("CareerOpening", "autoAckSubject", "TEXT"),
-      ensureColumn("CareerOpening", "autoAckBody", "TEXT"),
-      ensureColumn("CareerOpening", "screeningQuestions", "TEXT DEFAULT '[]'"),
-      ensureColumn("CareerInquiry", "portfolioUrl", "TEXT"),
-      ensureColumn("CareerInquiry", "yearsExperience", "INTEGER DEFAULT 0"),
-      ensureColumn("CareerInquiry", "screeningAnswers", "TEXT DEFAULT '{}'"),
-      ensureColumn("CareerInquiry", "matchScore", "INTEGER DEFAULT 0"),
-      ensureColumn("CareerInquiry", "stage", "TEXT DEFAULT 'APPLIED'"),
-      ensureColumn("CareerInquiry", "autoAckStatus", "TEXT DEFAULT 'PENDING'"),
-      ensureColumn("CareerInquiry", "autoAckSentAt", "DATETIME"),
-      ensureColumn("CareerInquiry", "interviewDate", "DATETIME"),
-      ensureColumn("CareerInquiry", "interviewMode", "TEXT"),
-      ensureColumn("CareerInquiry", "interviewVenue", "TEXT"),
-      ensureColumn("CareerInquiry", "interviewInvitedAt", "DATETIME"),
-    ]);
+    const columns: Array<[string, string, string]> = [
+      ["CareerOpening", "flierUrl", "TEXT"],
+      ["CareerOpening", "maxApplicants", "INTEGER DEFAULT 0"],
+      ["CareerOpening", "autoAckSubject", "TEXT"],
+      ["CareerOpening", "autoAckBody", "TEXT"],
+      ["CareerOpening", "screeningQuestions", "TEXT DEFAULT '[]'"],
+      ["CareerInquiry", "portfolioUrl", "TEXT"],
+      ["CareerInquiry", "yearsExperience", "INTEGER DEFAULT 0"],
+      ["CareerInquiry", "screeningAnswers", "TEXT DEFAULT '{}'"],
+      ["CareerInquiry", "matchScore", "INTEGER DEFAULT 0"],
+      ["CareerInquiry", "stage", "TEXT DEFAULT 'APPLIED'"],
+      ["CareerInquiry", "autoAckStatus", "TEXT DEFAULT 'PENDING'"],
+      ["CareerInquiry", "autoAckSentAt", "DATETIME"],
+      ["CareerInquiry", "interviewDate", "DATETIME"],
+      ["CareerInquiry", "interviewMode", "TEXT"],
+      ["CareerInquiry", "interviewVenue", "TEXT"],
+      ["CareerInquiry", "interviewInvitedAt", "DATETIME"],
+    ];
+
+    // Run sequentially so SQLite never hits SQLITE_BUSY on concurrent ALTER TABLEs
+    for (const [table, col, def] of columns) {
+      await ensureColumn(table, col, def);
+    }
+
     careersSchemaEnsured = true;
   } catch (err) {
     console.warn("[Careers Schema Guard] Non-fatal ensure warning:", err);
