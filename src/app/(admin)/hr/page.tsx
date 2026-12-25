@@ -168,6 +168,9 @@ export default function HrDashboardPage() {
     annualLeaveBalance: "20",
   });
   const [savingEmpEdit, setSavingEmpEdit] = React.useState(false);
+  const [docVaultFilter, setDocVaultFilter] = React.useState<
+    "PENDING_HR_REVIEW" | "VERIFIED" | "REJECTED_REUPLOAD" | "ALL"
+  >("PENDING_HR_REVIEW");
   const [bulkOnboardingOpen, setBulkOnboardingOpen] = React.useState(false);
   const [bulkOnlyIncomplete, setBulkOnlyIncomplete] = React.useState(true);
   const [sendingBulkOnboarding, setSendingBulkOnboarding] = React.useState(false);
@@ -1388,20 +1391,62 @@ export default function HrDashboardPage() {
       )}
 
       {/* TAB 3: INTERNAL DOCUMENT VAULT */}
-      {activeTab === "documents" && (
+      {activeTab === "documents" && (() => {
+        const allVaultDocs = employees.flatMap((emp) =>
+          (emp.documents || []).map((doc) => ({ emp, doc }))
+        );
+        const getDocStatus = (d: any) => d.verificationStatus || "VERIFIED";
+        const pendingCount = allVaultDocs.filter(({ doc }) => getDocStatus(doc) === "PENDING_HR_REVIEW").length;
+        const verifiedCount = allVaultDocs.filter(({ doc }) => getDocStatus(doc) === "VERIFIED").length;
+        const rejectedCount = allVaultDocs.filter(({ doc }) => getDocStatus(doc) === "REJECTED_REUPLOAD").length;
+        const visibleVaultDocs =
+          docVaultFilter === "ALL"
+            ? allVaultDocs
+            : allVaultDocs.filter(({ doc }) => getDocStatus(doc) === docVaultFilter);
+
+        return (
         <div className="space-y-4">
-          <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-5 shadow-xs">
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">
-              Internal Staff Records &amp; Contracts Vault
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Secure internal records storage eliminating paper files, loose attachments, and external drives.
-            </p>
+          <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Internal Staff Records &amp; Contracts Vault
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Review incoming encrypted documents. Verified or rejected items move automatically out of the Pending Scan queue.
+              </p>
+            </div>
+            <div className="inline-flex flex-wrap rounded-xl bg-slate-100 dark:bg-white/[0.05] p-1 gap-1">
+              {[
+                { id: "PENDING_HR_REVIEW", label: `Pending Scan (${pendingCount})` },
+                { id: "VERIFIED", label: `Verified Vault (${verifiedCount})` },
+                { id: "REJECTED_REUPLOAD", label: `Re-upload Required (${rejectedCount})` },
+                { id: "ALL", label: `All (${allVaultDocs.length})` },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setDocVaultFilter(t.id as any)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    docVaultFilter === t.id
+                      ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs"
+                      : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
           </div>
 
+          {visibleVaultDocs.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-white/15 bg-white dark:bg-[#121318] p-8 text-center text-xs text-slate-500">
+              No documents in this queue. Switch tabs above to view Verified Vault or Re-upload Required records.
+            </div>
+          ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {employees.flatMap((emp) =>
-              (emp.documents || []).map((doc) => (
+            {visibleVaultDocs.map(({ emp, doc }) => {
+              const docStatus = getDocStatus(doc);
+              return (
                 <div
                   key={doc.id}
                   className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-5 shadow-xs space-y-3"
@@ -1412,17 +1457,17 @@ export default function HrDashboardPage() {
                     </div>
                     <Badge
                       variant={
-                        (doc as any).verificationStatus === "REJECTED_REUPLOAD"
+                        docStatus === "REJECTED_REUPLOAD"
                           ? "danger"
-                          : (doc as any).verificationStatus === "PENDING_HR_REVIEW"
+                          : docStatus === "PENDING_HR_REVIEW"
                             ? "warning"
                             : "success"
                       }
                       className="text-[10px]"
                     >
-                      {(doc as any).verificationStatus === "REJECTED_REUPLOAD"
+                      {docStatus === "REJECTED_REUPLOAD"
                         ? "Re-upload Required"
-                        : (doc as any).verificationStatus === "PENDING_HR_REVIEW"
+                        : docStatus === "PENDING_HR_REVIEW"
                           ? "Pending HR Scan"
                           : "Verified Vault"}
                     </Badge>
@@ -1457,55 +1502,69 @@ export default function HrDashboardPage() {
                     </a>
                     {(hrScope?.isHr || hrScope?.isManagement || hrScope?.isSuperAdmin) && (
                       <div className="flex items-center gap-1.5">
-                        {(doc as any).verificationStatus !== "VERIFIED" && (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              const res = await fetch("/api/hr/documents", {
-                                method: "PATCH",
-                                headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({ id: doc.id, verificationStatus: "VERIFIED" }),
-                              });
-                              if (res.ok) {
-                                toastSuccess("Document Verified", `${doc.title} locked to vault.`);
-                                fetchData();
-                              }
-                            }}
-                            className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold hover:bg-emerald-700 cursor-pointer"
-                          >
-                            Verify
-                          </button>
+                        {docStatus === "PENDING_HR_REVIEW" && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const res = await fetch("/api/hr/documents", {
+                                  method: "PATCH",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ id: doc.id, verificationStatus: "VERIFIED" }),
+                                });
+                                if (res.ok) {
+                                  toastSuccess("Document Verified", `${doc.title} moved to Verified Vault.`);
+                                  fetchData();
+                                }
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold hover:bg-emerald-700 cursor-pointer"
+                            >
+                              Verify
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const res = await fetch("/api/hr/documents", {
+                                  method: "PATCH",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({
+                                    id: doc.id,
+                                    verificationStatus: "REJECTED_REUPLOAD",
+                                    scanNotes: "Document unreadable or incomplete. Please upload a clearer scan.",
+                                  }),
+                                });
+                                if (res.ok) {
+                                  toastSuccess("Re-upload Requested", `Moved to Re-upload Required & notified ${emp.fullName}.`);
+                                  fetchData();
+                                }
+                              }}
+                              className="px-2.5 py-1 rounded-lg border border-red-200 text-red-600 text-[11px] font-bold hover:bg-red-50 cursor-pointer"
+                            >
+                              Reject
+                            </button>
+                          </>
                         )}
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            const res = await fetch("/api/hr/documents", {
-                              method: "PATCH",
-                              headers: { "Content-Type": "application/json" },
-                              body: JSON.stringify({
-                                id: doc.id,
-                                verificationStatus: "REJECTED_REUPLOAD",
-                                scanNotes: "Document unreadable or incomplete. Please upload a clearer scan.",
-                              }),
-                            });
-                            if (res.ok) {
-                              toastSuccess("Re-upload Requested", `Notified ${emp.fullName} to re-upload.`);
-                              fetchData();
-                            }
-                          }}
-                          className="px-2.5 py-1 rounded-lg border border-red-200 text-red-600 text-[11px] font-bold hover:bg-red-50 cursor-pointer"
-                        >
-                          Reject
-                        </button>
+                        {docStatus === "REJECTED_REUPLOAD" && (
+                          <span className="text-[11px] font-semibold text-amber-600">
+                            Awaiting Employee Re-upload
+                          </span>
+                        )}
+                        {docStatus === "VERIFIED" && (
+                          <span className="text-[11px] font-semibold text-emerald-600">
+                            Verified &amp; Locked
+                          </span>
+                        )}
                       </div>
                     )}
                   </div>
                 </div>
-              ))
-            )}
+              );
+            })}
           </div>
+          )}
         </div>
-      )}
+        );
+      })()}
 
       {/* MODAL: ONBOARD NEW COLLEAGUE */}
       <Modal
