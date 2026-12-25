@@ -198,10 +198,10 @@ export async function POST(req: NextRequest) {
     await Promise.all([ensureDefaultChannels(user), syncUsersAndEmployeeProfiles()]);
 
     const body = await req.json();
-    const { channelId, recipientUserId, messageBody, priority = "NORMAL", replyTo } = body;
+    const { channelId, recipientUserId, messageBody, priority = "NORMAL", replyTo, attachment } = body;
 
-    if (!messageBody?.trim()) {
-      return NextResponse.json({ error: "Message text is required" }, { status: 400 });
+    if (!messageBody?.trim() && !attachment) {
+      return NextResponse.json({ error: "Message text or attachment is required" }, { status: 400 });
     }
 
     let targetChannel: any = null;
@@ -244,7 +244,7 @@ export async function POST(req: NextRequest) {
         senderName: user.fullName || user.email,
         senderDepartment: (user.department || "OPERATIONS").toUpperCase(),
         senderRole: (user.role || "STAFF").toUpperCase(),
-        body: messageBody.trim(),
+        body: (messageBody || "").trim() || (attachment?.type === "VOICE" ? "Voice Note" : "Media Attachment"),
         priority: String(priority).toUpperCase(),
         readByIds: JSON.stringify([user.id]),
       },
@@ -257,6 +257,10 @@ export async function POST(req: NextRequest) {
         senderName: String(replyTo.senderName || "Colleague"),
         body: String(replyTo.body).slice(0, 140),
       };
+    }
+    if (attachment && attachment.url) {
+      meta.attachments = meta.attachments || {};
+      meta.attachments[msg.id] = attachment;
     }
     delete meta.typing[user.id];
     await saveChannelChatMeta(targetChannel.id, meta);

@@ -18,7 +18,13 @@ import {
   X,
   Bot,
   MessageSquare,
+  Mic,
+  Square,
+  Video,
+  Phone,
+  ExternalLink,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ui/Toast";
 
 interface Channel {
@@ -62,6 +68,18 @@ interface ChannelMeta {
   pinnedMessageId?: string | null;
   reactions?: Record<string, Record<string, string[]>>;
   replies?: Record<string, { id: string; senderName: string; body: string }>;
+  attachments?: Record<
+    string,
+    {
+      type: "VOICE" | "VIDEO" | "FILE" | "MEETING";
+      url: string;
+      durationSec?: number;
+      fileName?: string;
+      roomId?: string;
+      title?: string;
+      callMode?: "VIDEO" | "AUDIO";
+    }
+  >;
   typing?: Record<string, { name: string; at: number }>;
 }
 
@@ -100,7 +118,8 @@ function getInitials(name: string): string {
 }
 
 export default function InternalMessagesPage() {
-  const { error: toastError } = useToast();
+  const router = useRouter();
+  const { error: toastError, success: toastSuccess } = useToast();
   const [currentUserId, setCurrentUserId] = React.useState<string>("");
   const [channels, setChannels] = React.useState<Channel[]>([]);
   const [activeChannelId, setActiveChannelId] = React.useState<string | null>(null);
@@ -120,6 +139,13 @@ export default function InternalMessagesPage() {
   const [isNewDmOpen, setIsNewDmOpen] = React.useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = React.useState(false);
   const [replyTarget, setReplyTarget] = React.useState<Message | null>(null);
+
+  // Voice Note Recorder State
+  const [isRecording, setIsRecording] = React.useState(false);
+  const [recordingSec, setRecordingSec] = React.useState(0);
+  const mediaRecorderRef = React.useRef<MediaRecorder | null>(null);
+  const audioChunksRef = React.useRef<Blob[]>([]);
+  const recordTimerRef = React.useRef<NodeJS.Timeout | null>(null);
 
   const messagesEndRef = React.useRef<HTMLDivElement | null>(null);
   const lastTypingPingRef = React.useRef<number>(0);
@@ -257,6 +283,97 @@ export default function InternalMessagesPage() {
     if (res.ok) {
       setMessages((prev) => prev.filter((m) => m.id !== messageId));
     }
+  };
+
+  const handleStartMeeting = async (callMode: "VIDEO" | "AUDIO") => {
+    if (!activeChannelId) return;
+    try {
+      const res = await fetch("/api/messages/meetings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          channelId: activeChannelId,
+          callMode,
+          title: `${activeChannel?.name || "Dexta Team"} ${callMode === "VIDEO" ? "Video Meeting" : "Voice Call"}`,
+        }),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || "Could not start meeting");
+      toastSuccess("Meeting Started", "Invite posted in chat. Opening meeting room...");
+      router.push(d.joinUrl);
+    } catch (err: any) {
+      toastError("Meeting Error", err.message);
+    }
+  };
+
+  const startVoiceRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      audioChunksRef.current = [];
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) audioChunksRef.current.push(e.data);
+      };
+      recorder.start();
+      mediaRecorderRef.current = recorder;
+      setIsRecording(true);
+      setRecordingSec(0);
+      recordTimerRef.current = setInterval(() => setRecordingSec((s) => s + 1), 1000);
+    } catch {
+      toastError("Microphone Blocked", "Allow microphone access in your browser to record voice notes.");
+    }
+  };
+
+  const cancelVoiceRecording = () => {
+    if (recordTimerRef.current) clearInterval(recordTimerRef.current);
+    mediaRecorderRef.current?.stream.getTracks().forEach((t) => t.stop());
+    mediaRecorderRef.current = null;
+    setIsRecording(false);
+    setRecordingSec(0);
+  };
+
+  const sendVoiceNote = async () => {
+    const rec = mediaRecorderRef.current;
+    if (!rec || !activeChannelId) return;
+    const duration = recordingSec;
+    if (recordTimerRef.current) clearInterval(recordTimerRef.current);
+
+    rec.onstop = async () => {
+      rec.stream.getTracks().forEach((t) => t.stop());
+      const blob = new Blob(audioChunksRef.current, { type: rec.mimeType || "audio/webm" });
+      setIsRecording(false);
+      setRecordingSec(0);
+      setIsSending(true);
+      try {
+        const fd = new FormData();
+        fd.append("file", blob, `voice-note-${Date.now()}.webm`);
+        fd.append("channelId", activeChannelId);
+        const upRes = await fetch("/api/messages/media", { method: "POST", body: fd });
+        const upData = await upRes.json();
+        if (!upRes.ok) throw new Error(upData.error || "Voice upload failed");
+
+        const sendRes = await fetch("/api/messages", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            channelId: activeChannelId,
+            messageBody: `Voice Note (${duration}s)`,
+            attachment: {
+              type: "VOICE",
+              url: upData.url,
+              durationSec: duration,
+            },
+          }),
+        });
+        if (!sendRes.ok) throw new Error("Could not send voice note");
+        await loadMessages(activeChannelId);
+      } catch (err: any) {
+        toastError("Voice Note Failed", err.message);
+      } finally {
+        setIsSending(false);
+      }
+    };
+    rec.stop();
   };
 
   const botChannel = channels.find((c) => c.slug.startsWith("bot-")) || null;
@@ -557,7 +674,28 @@ export default function InternalMessagesPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            {activeChannelId && !isBotActive && !selectedColleague && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handleStartMeeting("AUDIO")}
+                  className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 cursor-pointer"
+                  title="Start Voice Call"
+                >
+                  <Phone className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleStartMeeting("VIDEO")}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
+                  title="Start Video Meeting"
+                >
+                  <Video className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Video Meeting</span>
+                </button>
+              </>
+            )}
             {threadSearchOpen && (
               <input
                 type="text"
@@ -649,6 +787,7 @@ export default function InternalMessagesPage() {
               const isReadByOthers = readIds.some((id) => id !== currentUserId);
               const quote = channelMeta?.replies?.[m.id];
               const msgReactions = channelMeta?.reactions?.[m.id] || {};
+              const attachment = channelMeta?.attachments?.[m.id];
 
               return (
                 <React.Fragment key={m.id}>
@@ -700,7 +839,33 @@ export default function InternalMessagesPage() {
                         </div>
                       )}
 
-                      <p className="whitespace-pre-wrap break-words">{m.body}</p>
+                      {attachment?.type === "VOICE" ? (
+                        <div className="space-y-1.5 min-w-[220px]">
+                          <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                            <Mic className="h-3.5 w-3.5" />
+                            <span>Voice Note {attachment.durationSec ? `(${attachment.durationSec}s)` : ""}</span>
+                          </div>
+                          <audio controls src={attachment.url} className="w-full h-9" />
+                        </div>
+                      ) : attachment?.type === "MEETING" ? (
+                        <div className="space-y-2 rounded-xl bg-slate-900 text-white p-3 min-w-[230px]">
+                          <div className="flex items-center gap-2 text-emerald-400 text-[11px] font-extrabold uppercase">
+                            <Video className="h-4 w-4" />
+                            <span>{attachment.callMode === "AUDIO" ? "Voice Call" : "Video Meeting"}</span>
+                          </div>
+                          <p className="text-xs font-bold">{attachment.title || m.body}</p>
+                          <button
+                            type="button"
+                            onClick={() => router.push(attachment.url)}
+                            className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#ED2618] hover:bg-red-700 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            Join Live Room
+                          </button>
+                        </div>
+                      ) : (
+                        <p className="whitespace-pre-wrap break-words">{m.body}</p>
+                      )}
 
                       {/* Timestamp + WhatsApp Blue Read Receipts */}
                       <div className="flex items-center justify-end gap-1 mt-1 text-[10px] text-slate-500 dark:text-slate-300/80">
@@ -849,6 +1014,30 @@ export default function InternalMessagesPage() {
             </div>
           )}
 
+          {isRecording ? (
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-500/30 px-4 py-2.5">
+              <div className="flex items-center gap-2 text-xs font-bold text-red-700 dark:text-red-300">
+                <span className="h-2.5 w-2.5 rounded-full bg-red-600 animate-pulse" />
+                <span>Recording Voice Note... {String(Math.floor(recordingSec / 60)).padStart(2, "0")}:{String(recordingSec % 60).padStart(2, "0")}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={cancelVoiceRecording}
+                  className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-bold text-red-700 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void sendVoiceNote()}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#ED2618] px-3.5 py-1.5 text-xs font-bold text-white cursor-pointer"
+                >
+                  <Square className="h-3 w-3" /> Send Voice Note
+                </button>
+              </div>
+            </div>
+          ) : (
           <form onSubmit={handleSendMessage} className="flex items-end gap-2">
             <button
               type="button"
@@ -893,6 +1082,17 @@ export default function InternalMessagesPage() {
               className="flex-1 resize-none rounded-xl bg-slate-100 dark:bg-[#2a3942] px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none max-h-32"
             />
 
+            {!isBotActive && activeChannelId && !messageText.trim() && (
+              <button
+                type="button"
+                onClick={() => void startVoiceRecording()}
+                className="h-10 w-10 rounded-xl bg-slate-100 dark:bg-[#2a3942] hover:bg-slate-200 text-slate-700 dark:text-white flex items-center justify-center shrink-0 cursor-pointer transition"
+                title="Record Voice Note"
+              >
+                <Mic className="h-4 w-4 text-[#ED2618]" />
+              </button>
+            )}
+
             <button
               type="submit"
               disabled={isSending || !messageText.trim()}
@@ -902,6 +1102,7 @@ export default function InternalMessagesPage() {
               <Send className="h-4 w-4" />
             </button>
           </form>
+          )}
         </footer>
       </section>
     </div>

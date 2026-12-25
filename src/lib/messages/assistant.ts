@@ -1,9 +1,20 @@
 import { prisma } from "@/lib/prisma";
 
+export interface ChatAttachmentMeta {
+  type: "VOICE" | "VIDEO" | "FILE" | "MEETING";
+  url: string;
+  durationSec?: number;
+  fileName?: string;
+  roomId?: string;
+  title?: string;
+  callMode?: "VIDEO" | "AUDIO";
+}
+
 export interface ChannelChatMeta {
   pinnedMessageId?: string | null;
   reactions: Record<string, Record<string, string[]>>;
   replies: Record<string, { id: string; senderName: string; body: string }>;
+  attachments?: Record<string, ChatAttachmentMeta>;
   typing: Record<string, { name: string; at: number }>;
 }
 
@@ -11,6 +22,7 @@ const EMPTY_META: ChannelChatMeta = {
   pinnedMessageId: null,
   reactions: {},
   replies: {},
+  attachments: {},
   typing: {},
 };
 
@@ -34,10 +46,11 @@ export async function getChannelChatMeta(channelId: string): Promise<ChannelChat
       pinnedMessageId: parsed.pinnedMessageId || null,
       reactions: parsed.reactions || {},
       replies: parsed.replies || {},
+      attachments: parsed.attachments || {},
       typing,
     };
   } catch {
-    return { ...EMPTY_META, reactions: {}, replies: {}, typing: {} };
+    return { ...EMPTY_META, reactions: {}, replies: {}, attachments: {}, typing: {} };
   }
 }
 
