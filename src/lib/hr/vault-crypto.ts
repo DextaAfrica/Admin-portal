@@ -8,7 +8,18 @@ function getVaultMasterKey(): Buffer {
     process.env.HR_VAULT_ENCRYPTION_KEY ||
     process.env.SESSION_SECRET ||
     process.env.APP_SECRET ||
-    "dexta-africa-hr-vault-aes256-master-key-2026";
+    "";
+  if (raw.length < 32) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error(
+        "HR_VAULT_ENCRYPTION_KEY or APP_SECRET (min 32 chars) must be set in production."
+      );
+    }
+    return crypto
+      .createHash("sha256")
+      .update("dexta-africa-hr-vault-dev-only-key")
+      .digest();
+  }
   return crypto.createHash("sha256").update(raw).digest(); // 32 bytes for AES-256
 }
 

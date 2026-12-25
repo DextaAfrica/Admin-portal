@@ -50,7 +50,12 @@ export async function GET(
     // Encrypted vault files live under data/hr-vault/<employeeId>/<file>.enc
     if (doc.fileUrl.startsWith("vault://")) {
       const rel = doc.fileUrl.replace(/^vault:\/\//, "");
-      const fullPath = path.join(process.cwd(), "data", "hr-vault", rel);
+      const vaultRoot = path.resolve(process.cwd(), "data", "hr-vault");
+      const fullPath = path.resolve(vaultRoot, rel);
+      // Strict path-traversal containment check
+      if (!fullPath.startsWith(vaultRoot + path.sep)) {
+        return NextResponse.json({ error: "Invalid vault file path." }, { status: 400 });
+      }
       if (!fs.existsSync(fullPath)) {
         return NextResponse.json({ error: "Encrypted vault file missing on disk." }, { status: 404 });
       }
@@ -66,12 +71,25 @@ export async function GET(
         metadata: { category: doc.category, employeeId: doc.employeeId },
       }).catch(() => {});
 
+      const SAFE_INLINE_MIMES = new Set([
+        "application/pdf",
+        "image/png",
+        "image/jpeg",
+        "image/webp",
+      ]);
+      const rawMime = (doc.mimeType || "application/pdf").toLowerCase().trim();
+      const isSafeInline = SAFE_INLINE_MIMES.has(rawMime);
+      const contentType = isSafeInline ? rawMime : "application/octet-stream";
+      const disposition = isSafeInline ? "inline" : "attachment";
+
       return new NextResponse(new Uint8Array(plainBuf), {
         status: 200,
         headers: {
-          "Content-Type": doc.mimeType || "application/pdf",
-          "Content-Disposition": `inline; filename="${doc.title.replace(/[^a-zA-Z0-9._-]/g, "_")}"`,
+          "Content-Type": contentType,
+          "Content-Disposition": `${disposition}; filename="${doc.title.replace(/[^a-zA-Z0-9._-]/g, "_")}"`,
+          "X-Content-Type-Options": "nosniff",
           "Cache-Control": "no-store, no-cache, must-revalidate, private",
+          "Pragma": "no-cache",
         },
       });
     }
@@ -79,8 +97,9 @@ export async function GET(
     // Legacy public file redirect fallback
     return NextResponse.redirect(new URL(doc.fileUrl, req.url));
   } catch (err: unknown) {
+    console.error("GET /api/hr/documents/[id]/download error:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to decrypt vault document" },
+      { error: "Failed to decrypt vault document" },
       { status: 500 }
     );
   }

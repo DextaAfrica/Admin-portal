@@ -191,7 +191,7 @@ export default function HrDashboardPage() {
     jobTitle: "",
     employmentType: "FULL_TIME",
     startDate: new Date().toISOString().split("T")[0],
-    location: "Lagos Executive Hub, Nigeria",
+    location: "Flat 6a, Block 28, Road 14, Lekki Peninsula Scheme II, Ajah, Lagos State",
     emergencyContact: "",
     notes: "",
   });
@@ -347,7 +347,7 @@ export default function HrDashboardPage() {
         jobTitle: "",
         employmentType: "FULL_TIME",
         startDate: new Date().toISOString().split("T")[0],
-        location: "Lagos Executive Hub, Nigeria",
+        location: "Flat 6a, Block 28, Road 14, Lekki Peninsula Scheme II, Ajah, Lagos State",
         emergencyContact: "",
         notes: "",
       });

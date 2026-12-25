@@ -41,11 +41,12 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    // Prefer configured canonical app URL in production to prevent Host/Origin header poisoning
     const origin =
-      req.headers.get("origin") ||
       process.env.NEXT_PUBLIC_APP_URL ||
+      (process.env.NODE_ENV !== "production" ? req.headers.get("origin") : null) ||
       "http://ops.localhost:3000";
-    const onboardingUrl = `${origin}/hr/onboarding/${token}`;
+    const onboardingUrl = `${origin.replace(/\/+$/, "")}/hr/onboarding/${token}`;
 
     const recipient = emp.workEmail || emp.personalEmail;
     let emailSent = false;
@@ -103,8 +104,9 @@ export async function POST(req: NextRequest) {
       emailSent,
     });
   } catch (err: unknown) {
+    console.error("POST /api/hr/onboarding-link error:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to generate onboarding link" },
+      { error: "Failed to generate onboarding link" },
       { status: 500 }
     );
   }

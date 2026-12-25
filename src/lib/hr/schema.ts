@@ -412,6 +412,12 @@ export async function ensureHrSchema(): Promise<void> {
     await prisma.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS "HrCelebrationLog_employeeId_type_year_key" ON "HrCelebrationLog"("employeeId", "type", "year");`);
 
     await prisma.$executeRawUnsafe(`
+      UPDATE "EmployeeProfile"
+      SET "location" = 'Flat 6a, Block 28, Road 14, Lekki Peninsula Scheme II, Ajah, Lagos State'
+      WHERE "location" = 'Lagos Executive Hub, Nigeria';
+    `);
+
+    await prisma.$executeRawUnsafe(`
       DELETE FROM "EmployeeProfile"
       WHERE "workEmail" IN (
         'amina.arch@dextaafrica.com',
