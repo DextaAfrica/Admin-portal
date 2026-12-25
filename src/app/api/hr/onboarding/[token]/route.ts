@@ -169,7 +169,7 @@ export async function POST(
           dispatchHrDepartmentNotifications(["IT"], {
             title: `Vault OTP Requested: ${emp.fullName}`,
             message: `One-time encrypted vault code sent to ${maskEmail(registeredEmail)} from IP ${clientIp}.`,
-            type: "SECURITY_ALERT",
+            type: "SYSTEM_ALERT",
             link: "/hr?tab=documents",
           }).catch(() => {}),
           logAuditEvent({
@@ -215,7 +215,7 @@ export async function POST(
           dispatchHrDepartmentNotifications(["IT"], {
             title: `Encrypted Vault Unlocked: ${emp.fullName}`,
             message: `${emp.fullName} unlocked their onboarding document vault via OTP (${clientIp}).`,
-            type: "INFO",
+            type: "SYSTEM_ALERT",
             link: "/hr?tab=documents",
           }).catch(() => {}),
           logAuditEvent({
@@ -354,7 +354,7 @@ export async function POST(
       dispatchHrDepartmentNotifications(["IT"], {
         title: `Encrypted Vault Write: ${emp.fullName}`,
         message: `AES-256 encrypted file stored for ${emp.fullName} (${category}) • SHA256: ${sha256Hash.slice(0, 12)}...`,
-        type: "INFO",
+        type: "SYSTEM_ALERT",
         link: "/hr?tab=documents",
       }).catch(() => {}),
       logAuditEvent({
