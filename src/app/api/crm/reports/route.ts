@@ -50,6 +50,7 @@ export async function GET(req: NextRequest) {
       return new NextResponse(new Uint8Array(pdf), {
         headers: {
           ...CRM_NO_STORE_HEADERS,
+          "X-Content-Type-Options": "nosniff",
           "Content-Type": "application/pdf",
           "Content-Disposition": `attachment; filename="Dexta_Sales_Report_${year}_${String(month).padStart(2, "0")}.pdf"`,
         },
@@ -57,11 +58,15 @@ export async function GET(req: NextRequest) {
     }
 
     if (format === "xlsx") {
+      const safeCell = (val: unknown): string => {
+        const s = String(val ?? "").trim();
+        return /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+      };
       const wb = XLSX.utils.book_new();
       const ws = XLSX.utils.json_to_sheet(
         report.scorecards.map((r) => ({
-          Executive: r.executiveName,
-          Email: r.executiveEmail,
+          Executive: safeCell(r.executiveName),
+          Email: safeCell(r.executiveEmail),
           Prospects_Onboarded: r.prospectsOnboarded,
           Active_Leads: r.activeLeads,
           Potential_Pipeline: r.potentialPipelineValue,
@@ -73,7 +78,7 @@ export async function GET(req: NextRequest) {
           Overdue_FollowUps: r.overdueFollowUps,
           Revenue_Target: r.revenueTarget,
           Attainment_Pct: r.attainmentPct,
-          Performance_Status: r.performanceStatus,
+          Performance_Status: safeCell(r.performanceStatus),
         }))
       );
       XLSX.utils.book_append_sheet(wb, ws, "Executive Scorecard");
@@ -81,6 +86,7 @@ export async function GET(req: NextRequest) {
       return new NextResponse(new Uint8Array(buf), {
         headers: {
           ...CRM_NO_STORE_HEADERS,
+          "X-Content-Type-Options": "nosniff",
           "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
           "Content-Disposition": `attachment; filename="Dexta_Sales_Report_${year}_${String(month).padStart(2, "0")}.xlsx"`,
         },
@@ -89,8 +95,9 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ isHeadOfSales: head, report }, { headers: CRM_NO_STORE_HEADERS });
   } catch (err: unknown) {
+    console.error("GET /api/crm/reports error:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to generate monthly sales report" },
+      { error: "Failed to generate monthly sales report" },
       { status: 500, headers: CRM_NO_STORE_HEADERS }
     );
   }
@@ -150,8 +157,9 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ target }, { headers: CRM_NO_STORE_HEADERS });
   } catch (err: unknown) {
+    console.error("POST /api/crm/reports error:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to save monthly target" },
+      { error: "Failed to save monthly target" },
       { status: 500, headers: CRM_NO_STORE_HEADERS }
     );
   }

@@ -52,7 +52,6 @@ function getPortalOrigin(req: NextRequest): string {
 
 async function getRoleEmails(group: "OPS_MANAGERS" | "ACCOUNTS"): Promise<string[]> {
   const users = await prisma.user.findMany({
-    where: { isActive: true },
     select: { email: true, role: true, roleBlueprint: true, department: true, seniorityLevel: true, jobTitle: true },
   });
   return users
