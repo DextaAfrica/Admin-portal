@@ -26,6 +26,9 @@ import {
   Sparkles,
   FileCode,
   FileCheck,
+  Lock,
+  Unlock,
+  Mail,
 } from "lucide-react";
 import { FileUploadZone } from "@/components/ui/FileUploadZone";
 import { Button } from "@/components/ui/Button";
@@ -79,6 +82,66 @@ export default function StoragePage() {
   const [failedImages, setFailedImages] = React.useState<Record<string, boolean>>({});
   const [isBulkDeleteOpen, setIsBulkDeleteOpen] = React.useState(false);
   const [isDeleting, setIsDeleting] = React.useState(false);
+  const [vaultUnlocked, setVaultUnlocked] = React.useState(false);
+  const [vaultOtpSent, setVaultOtpSent] = React.useState(false);
+  const [vaultOtpCode, setVaultOtpCode] = React.useState("");
+  const [isVaultBusy, setIsVaultBusy] = React.useState(false);
+
+  React.useEffect(() => {
+    fetch("/api/storage/vault-unlock")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d) setVaultUnlocked(Boolean(d.unlocked)); })
+      .catch(() => {});
+  }, []);
+
+  const requestStorageOtp = async () => {
+    setIsVaultBusy(true);
+    try {
+      const res = await fetch("/api/storage/vault-unlock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "request_otp" }),
+      });
+      if (!res.ok) throw new Error("Could not send OTP");
+      setVaultOtpSent(true);
+      toastSuccess("OTP Sent", "Check your synchronized inbox for the 6-digit Document Vault code.");
+    } catch {
+      toastError("OTP Error", "Failed to dispatch unlock code.");
+    } finally {
+      setIsVaultBusy(false);
+    }
+  };
+
+  const verifyStorageOtp = async () => {
+    setIsVaultBusy(true);
+    try {
+      const res = await fetch("/api/storage/vault-unlock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "verify_otp", code: vaultOtpCode }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Invalid OTP");
+      setVaultUnlocked(true);
+      setVaultOtpSent(false);
+      setVaultOtpCode("");
+      toastSuccess("Vault Unlocked", "AES-256-GCM decryption enabled for 30 minutes.");
+    } catch (err: unknown) {
+      toastError("Unlock Failed", err instanceof Error ? err.message : "Invalid OTP");
+    } finally {
+      setIsVaultBusy(false);
+    }
+  };
+
+  const lockStorageVault = async () => {
+    await fetch("/api/storage/vault-unlock", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "lock" }),
+    });
+    setVaultUnlocked(false);
+    toastSuccess("Vault Locked", "Encrypted files are now locked.");
+  };
 
   const toggleAssetSelect = (id: string) => {
     setSelectedAssetIds((prev) =>
@@ -361,6 +424,50 @@ export default function StoragePage() {
           <Badge variant="success" pulse>
             Active
           </Badge>
+        </div>
+      </div>
+
+      {/* Zero-Trust Vault Unlock Bar */}
+      <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#121318] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 ${vaultUnlocked ? "bg-emerald-500/10 text-emerald-600" : "bg-red-500/10 text-[#ED2618]"}`}>
+            {vaultUnlocked ? <Unlock className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-slate-900 dark:text-white">Zero-Trust Document Decryption Gate</span>
+              <Badge variant={vaultUnlocked ? "success" : "warning"}>{vaultUnlocked ? "Unlocked (30m)" : "Locked"}</Badge>
+            </div>
+            <p className="text-[11px] text-slate-500">Private vault folders are AES-256-GCM encrypted at rest. Unlock with Email OTP to preview or download.</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {!vaultUnlocked ? (
+            <>
+              <Button size="sm" variant="outline" isLoading={isVaultBusy} onClick={requestStorageOtp} leftIcon={<Mail className="h-3.5 w-3.5" />}>
+                Send Vault OTP
+              </Button>
+              {vaultOtpSent && (
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    maxLength={6}
+                    placeholder="6-digit OTP"
+                    value={vaultOtpCode}
+                    onChange={(e) => setVaultOtpCode(e.target.value)}
+                    className="w-28 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-black/40 px-2.5 py-1.5 text-xs font-mono"
+                  />
+                  <Button size="sm" variant="primary" isLoading={isVaultBusy} onClick={verifyStorageOtp}>
+                    Unlock
+                  </Button>
+                </div>
+              )}
+            </>
+          ) : (
+            <Button size="sm" variant="outline" onClick={lockStorageVault} leftIcon={<Lock className="h-3.5 w-3.5" />}>
+              Lock Vault
+            </Button>
+          )}
         </div>
       </div>
 

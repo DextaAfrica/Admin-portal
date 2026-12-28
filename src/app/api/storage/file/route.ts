@@ -4,6 +4,7 @@ import { s3Client, activeBucketName, storageProvider } from "@/lib/storage/s3";
 import {
   decryptStoragePayload,
   isEncryptedStoragePayload,
+  isStorageVaultUnlocked,
 } from "@/lib/storage/vault-encryption";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import fs from "fs";
@@ -65,6 +66,9 @@ export async function GET(req: NextRequest) {
             if (!user) {
               return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
             }
+            if (!isStorageVaultUnlocked(req, user.id)) {
+              return NextResponse.json({ error: "Vault locked. Unlock with Email OTP." }, { status: 403 });
+            }
           }
           const buffer = isEncrypted ? decryptStoragePayload(rawBuf) : rawBuf;
           const mimeType = isEncrypted ? defaultMime : response.ContentType || defaultMime;
@@ -102,6 +106,9 @@ export async function GET(req: NextRequest) {
           const { user } = await getCurrentSession();
           if (!user) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+          }
+          if (!isStorageVaultUnlocked(req, user.id)) {
+            return NextResponse.json({ error: "Vault locked. Unlock with Email OTP." }, { status: 403 });
           }
         }
         const fileBuffer = isEncrypted ? decryptStoragePayload(rawBuf) : rawBuf;
