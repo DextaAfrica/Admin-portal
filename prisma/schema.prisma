@@ -1942,6 +1942,43 @@ model FinanceVaultDocument {
   @@index([createdAt])
 }
 
+model OperationsRequisition {
+  id                   String    @id @default(uuid())
+  reqNumber            String    @unique
+  title                String
+  category             String    @default("OPERATIONS_EXPENSE") // PROFILE_REQUISITION | OPERATIONS_EXPENSE | PROCUREMENT | FACILITIES | TRAVEL | OTHER
+  department           String    @default("OPERATIONS")
+  priority             String    @default("NORMAL") // NORMAL | HIGH | URGENT
+  amount               Float
+  currency             String    @default("NGN")
+  description          String
+  requesterId          String?
+  requesterName        String
+  requesterEmail       String
+  status               String    @default("SUBMITTED") // SUBMITTED | OPS_APPROVED | PAID_AWAITING_CONFIRMATION | COMPLETED | REJECTED
+  opsApprovedBy        String?
+  opsApprovedAt        DateTime?
+  opsNotes             String?
+  paidBy               String?
+  paidAt               DateTime?
+  bankAccountId        String?
+  paymentReference     String?
+  journalEntryId       String?
+  receiptFileName      String?
+  receiptMimeType      String?
+  receiptSha256        String?
+  receiptEncryptedData String?
+  confirmedBy          String?
+  confirmedAt          DateTime?
+  confirmationNotes    String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@index([status])
+  @@index([department])
+  @@index([requesterId])
+}
+
 
 
 

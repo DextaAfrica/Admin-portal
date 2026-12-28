@@ -43,10 +43,11 @@ import {
   ExpenseDonutChart,
   RevenueExpenseBarChart,
 } from "@/components/accounting/AccountingCharts";
+import OperationsRequisitionCommand from "@/components/dashboard/OperationsRequisitionCommand";
 
 type PrimaryView = "overview" | "books" | "operations" | "reports";
 type BooksSubTab = "coa" | "journals" | "banking" | "budgets_assets" | "vault";
-type OpsSubTab = "invoices" | "expenses_vendors" | "supply_chain" | "comms_sync";
+type OpsSubTab = "invoices" | "expenses_vendors" | "supply_chain" | "requisitions" | "comms_sync";
 
 function mapInitialRoute(tabParam: string | null): {
   view: PrimaryView;
@@ -70,6 +71,8 @@ function mapInitialRoute(tabParam: string | null): {
       return { view: "operations", booksTab: "coa", opsTab: "expenses_vendors" };
     case "supply_chain":
       return { view: "operations", booksTab: "coa", opsTab: "supply_chain" };
+    case "requisitions":
+      return { view: "operations", booksTab: "coa", opsTab: "requisitions" };
     case "workflows":
       return { view: "operations", booksTab: "coa", opsTab: "comms_sync" };
     case "statements":
@@ -913,6 +916,7 @@ export default function AccountingErpPage() {
               { id: "invoices" as OpsSubTab, label: "Invoices & AR", icon: FileText },
               { id: "expenses_vendors" as OpsSubTab, label: "Expenses & Vendors (AP)", icon: Receipt },
               { id: "supply_chain" as OpsSubTab, label: "Supply Chain & Procurement", icon: Package },
+              { id: "requisitions" as OpsSubTab, label: "Operations Requisitions", icon: ShieldCheck },
               { id: "comms_sync" as OpsSubTab, label: "Payroll Sync, CRM & Comms", icon: MessageSquare },
             ].map((t) => {
               const Icon = t.icon;
@@ -1082,6 +1086,10 @@ export default function AccountingErpPage() {
                 </div>
               </div>
             </div>
+          )}
+
+          {opsSubTab === "requisitions" && (
+            <OperationsRequisitionCommand mode="finance" />
           )}
 
           {opsSubTab === "comms_sync" && (
