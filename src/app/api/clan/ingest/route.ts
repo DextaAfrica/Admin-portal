@@ -34,11 +34,13 @@ export async function GET(req: NextRequest) {
         metadata: { fileName: doc.fileName, sha256: doc.sha256 },
       }).catch(() => {});
 
+      const safeFileName = String(doc.fileName || "roster").replace(/[^a-zA-Z0-9._-]/g, "_");
       return new NextResponse(new Uint8Array(decrypted), {
         headers: {
           ...CLAN_NO_STORE,
+          "X-Content-Type-Options": "nosniff",
           "Content-Type": doc.mimeType || "application/octet-stream",
-          "Content-Disposition": `attachment; filename="${doc.fileName}"`,
+          "Content-Disposition": `attachment; filename="${safeFileName}"`,
         },
       });
     }
@@ -61,8 +63,9 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ success: true, documents }, { headers: CLAN_NO_STORE });
   } catch (err: unknown) {
+    console.error("GET /api/clan/ingest error:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to load cohort vault documents" },
+      { error: "Failed to load cohort vault documents" },
       { status: 500, headers: CLAN_NO_STORE }
     );
   }
@@ -85,6 +88,20 @@ export async function POST(req: NextRequest) {
         return NextResponse.json(
           { error: "Please upload an Excel (.xlsx/.xls), CSV, or PDF roster file." },
           { status: 400, headers: CLAN_NO_STORE }
+        );
+      }
+
+      const MAX_ROSTER_BYTES = 10 * 1024 * 1024; // 10 MiB cap
+      if (!/\.(xlsx|xls|csv|pdf)$/i.test(file.name || "")) {
+        return NextResponse.json(
+          { error: "Unsupported file type. Upload .xlsx, .xls, .csv, or .pdf only." },
+          { status: 400, headers: CLAN_NO_STORE }
+        );
+      }
+      if (file.size === 0 || file.size > MAX_ROSTER_BYTES) {
+        return NextResponse.json(
+          { error: "Roster file must be between 1 byte and 10 MB." },
+          { status: 413, headers: CLAN_NO_STORE }
         );
       }
 

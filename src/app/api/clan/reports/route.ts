@@ -101,8 +101,9 @@ export async function GET() {
       { headers: CLAN_NO_STORE }
     );
   } catch (err: unknown) {
+    console.error("GET /api/clan/reports error:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to generate clan reports" },
+      { error: "Failed to generate clan reports" },
       { status: 500, headers: CLAN_NO_STORE }
     );
   }

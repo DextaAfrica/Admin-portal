@@ -169,8 +169,45 @@ export function CertificateStudio() {
         const clanData = await clanRes.json();
         const cohortsList = clanData.cohorts || [];
         setClanCohorts(cohortsList);
-        if (cohortsList[0]?.id) {
-          setSelectedClanCohortId((prev) => prev || cohortsList[0].id);
+        const urlCohortId =
+          typeof window !== "undefined"
+            ? new URLSearchParams(window.location.search).get("cohortId")
+            : null;
+        const targetCohortId =
+          (urlCohortId && cohortsList.some((c: any) => c.id === urlCohortId)
+            ? urlCohortId
+            : cohortsList[0]?.id) || "";
+        if (targetCohortId) {
+          setSelectedClanCohortId((prev) => prev || targetCohortId);
+        }
+        if (urlCohortId && targetCohortId === urlCohortId) {
+          const mRes = await fetch(
+            `/api/clan/members?cohortId=${encodeURIComponent(urlCohortId)}`,
+            { cache: "no-store" }
+          );
+          if (mRes.ok) {
+            const mData = await mRes.json();
+            const list = mData.members || [];
+            const cohortObj = cohortsList.find((c: any) => c.id === urlCohortId);
+            setParticipants(
+              list.map((m: any) => ({
+                fullName: m.fullName,
+                email: m.email,
+                extra: {
+                  ...(m.batchName ? { Batch: m.batchName } : {}),
+                  ...(m.company ? { Company: m.company } : {}),
+                  ...(m.phone ? { Phone: m.phone } : {}),
+                },
+              }))
+            );
+            setRosterFileName(cohortObj?.name || "Dexta Clan Cohort");
+            setDetectedFormat("CLAN_COHORT");
+            if (cohortObj?.name) {
+              setProgramName(cohortObj.name);
+              setBatchTitle(`${cohortObj.name} Certificates`);
+            }
+            setStep(2);
+          }
         }
       }
     } catch {

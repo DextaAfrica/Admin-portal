@@ -17,25 +17,55 @@ export async function GET(req: NextRequest) {
     const status = searchParams.get("status") || "";
     const search = searchParams.get("search")?.toLowerCase().trim() || "";
 
-    const members = await prisma.dextaClanMember.findMany({
-      where: {
-        ...(cohortId && cohortId !== "ALL" ? { cohortId } : {}),
-        ...(status && status !== "ALL" ? { status } : {}),
-      },
-      include: {
-        cohort: { select: { name: true, cohortNumber: true } },
-      },
-      orderBy: { createdAt: "desc" },
-      take: 2000,
-    });
+    const [members, certRecipients] = await Promise.all([
+      prisma.dextaClanMember.findMany({
+        where: {
+          ...(cohortId && cohortId !== "ALL" ? { cohortId } : {}),
+          ...(status && status !== "ALL" ? { status } : {}),
+        },
+        include: {
+          cohort: { select: { name: true, cohortNumber: true } },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 2000,
+      }),
+      prisma.certificateRecipient.findMany({
+        orderBy: { createdAt: "desc" },
+        select: {
+          email: true,
+          certificateCode: true,
+          status: true,
+          sentAt: true,
+          batchId: true,
+        },
+      }),
+    ]);
+
+    const certByEmail = new Map<
+      string,
+      { certificateCode: string; status: string; sentAt: Date | null; batchId: string }
+    >();
+    for (const cr of certRecipients) {
+      const key = cr.email.toLowerCase().trim();
+      if (!certByEmail.has(key) || cr.status === "SENT") {
+        certByEmail.set(key, cr);
+      }
+    }
 
     const filtered = members
-      .map((m) => ({
-        ...m,
-        cohortName: m.cohort?.name || "",
-        cohortNumber: m.cohort?.cohortNumber || 0,
-        cohort: undefined,
-      }))
+      .map((m) => {
+        const cert = certByEmail.get(m.email.toLowerCase().trim());
+        return {
+          ...m,
+          certificateNumber: m.certificateNumber || cert?.certificateCode || "",
+          certificateStatus: cert?.status || "",
+          certificateSentAt: cert?.sentAt || null,
+          certificateBatchId: cert?.batchId || null,
+          cohortName: m.cohort?.name || "",
+          cohortNumber: m.cohort?.cohortNumber || 0,
+          cohort: undefined,
+        };
+      })
       .filter((m) => {
         if (!search) return true;
         return (

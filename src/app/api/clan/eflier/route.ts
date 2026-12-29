@@ -68,8 +68,9 @@ export async function POST(req: NextRequest) {
       { headers: CLAN_NO_STORE }
     );
   } catch (err: unknown) {
+    console.error("POST /api/clan/eflier error:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to upload E-Flier" },
+      { error: "Failed to upload E-Flier" },
       { status: 500, headers: CLAN_NO_STORE }
     );
   }

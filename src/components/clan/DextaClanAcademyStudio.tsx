@@ -78,6 +78,9 @@ interface Member {
   status: string;
   attendanceScore: number;
   certificateNumber: string;
+  certificateStatus?: string;
+  certificateSentAt?: string | null;
+  certificateBatchId?: string | null;
   ndprConsent?: boolean;
   marketingConsent?: boolean;
   onboardingStatus?: string;
@@ -1021,6 +1024,13 @@ export default function DextaClanAcademyStudio() {
                   </div>
 
                   <div className="flex items-center gap-2.5">
+                    <Link
+                      href={`/certificates?cohortId=${encodeURIComponent(c.id)}`}
+                      className="inline-flex items-center gap-1 rounded-lg bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-700 hover:bg-amber-500/20 dark:text-amber-300"
+                    >
+                      <Award className="h-3 w-3" />
+                      Certificate Studio
+                    </Link>
                     <button
                       type="button"
                       onClick={() => openCohortWizard(c)}
@@ -1541,7 +1551,38 @@ export default function DextaClanAcademyStudio() {
                         </span>
                       </td>
                       <td className="px-4 py-3 font-mono text-[11px] text-zinc-600 dark:text-zinc-300">
-                        {m.certificateNumber || "—"}
+                        {m.certificateNumber ? (
+                          <div className="space-y-0.5">
+                            <div className="font-semibold text-zinc-900 dark:text-white">
+                              {m.certificateNumber}
+                            </div>
+                            {m.certificateStatus && (
+                              <div className="flex items-center gap-1.5">
+                                <span
+                                  className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${
+                                    m.certificateStatus === "SENT"
+                                      ? "bg-emerald-500/10 text-emerald-600"
+                                      : "bg-amber-500/10 text-amber-600"
+                                  }`}
+                                >
+                                  {m.certificateStatus}
+                                </span>
+                                {m.certificateBatchId && (
+                                  <Link
+                                    href={`/certificates?batchId=${encodeURIComponent(
+                                      m.certificateBatchId
+                                    )}`}
+                                    className="text-[10px] font-sans font-semibold text-red-600 hover:underline"
+                                  >
+                                    View Batch
+                                  </Link>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          "—"
+                        )}
                       </td>
                     </tr>
                   ))
