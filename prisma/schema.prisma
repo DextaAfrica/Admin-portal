@@ -2017,6 +2017,7 @@ model DextaClanMember {
   company           String?         @default("")
   jobTitle          String?         @default("")
   specialization    String?         @default("")
+  batchName         String?         @default("")
   status            String          @default("applied") // applied | selected | enrolled | attended | certified | dropped
   attendanceScore   Int             @default(100)
   certificateNumber String?         @default("")
@@ -2046,6 +2047,21 @@ model DextaClanSession {
   recordingUrl String?         @default("")
   notes        String?         @default("")
   createdAt    DateTime        @default(now())
+
+  @@index([cohortId])
+}
+
+model DextaClanDocument {
+  id            String   @id @default(uuid())
+  cohortId      String
+  fileName      String
+  mimeType      String
+  fileSize      Int
+  sha256        String
+  encryptedData String
+  rowCount      Int      @default(0)
+  uploadedBy    String
+  createdAt     DateTime @default(now())
 
   @@index([cohortId])
 }

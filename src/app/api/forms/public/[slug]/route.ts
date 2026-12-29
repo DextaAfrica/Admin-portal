@@ -264,7 +264,22 @@ export async function POST(
         typeof form.metadata === "string" ? JSON.parse(form.metadata || "{}") : form.metadata || {};
       const linkedCohortId = parsedMeta?.cohortId ? String(parsedMeta.cohortId) : "";
       if (linkedCohortId || cleanSlug.startsWith("dexta-clan-")) {
-        const targetCohortId = linkedCohortId || "clan-cohort-4";
+        let targetCohortId = linkedCohortId;
+        if (targetCohortId) {
+          const exists = await prisma.dextaClanCohort.findUnique({
+            where: { id: targetCohortId },
+            select: { id: true },
+          });
+          if (!exists) targetCohortId = "";
+        }
+        if (!targetCohortId) {
+          const fallbackCohort = await prisma.dextaClanCohort.findFirst({
+            orderBy: { cohortNumber: "desc" },
+            select: { id: true },
+          });
+          targetCohortId = fallbackCohort?.id || "";
+        }
+        if (targetCohortId) {
         const specialization = String(
           rawAnswers.specialization || rawAnswers.track || ""
         ).trim();
@@ -312,6 +327,7 @@ export async function POST(
               notes: `Registered via ${form.title}`,
             },
           });
+        }
         }
       }
     } catch (clanSyncErr) {

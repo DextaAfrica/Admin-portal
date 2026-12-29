@@ -663,7 +663,7 @@ export default function UsersPage() {
                         {u.status === "ACTIVE" ? "Active" : "Paused"}
                       </Badge>
                     </td>
-                    <td className="px-5 py-4 text-slate-500">
+                    <td className="px-5 py-4 text-slate-500" suppressHydrationWarning>
                       {(() => {
                         const signIn = formatLastSignIn(u.lastLoginAt, nowMs);
                         return (
@@ -836,11 +836,11 @@ export default function UsersPage() {
                 <KeyRound className="h-3.5 w-3.5" />
                 2FA Protection: {inspectUser.twoFactorEnabled ? "Enabled" : "Not Enabled"}
               </span>
-              <span>
+              <span suppressHydrationWarning>
                 Last Sign-In:{" "}
                 {inspectUser.isOnline
-                  ? `Active now (${formatLastSignIn(inspectUser.lastLoginAt).secondary || "Live session"})`
-                  : formatLastSignIn(inspectUser.lastLoginAt).secondary || "Never signed in"}
+                  ? `Active now (${formatLastSignIn(inspectUser.lastLoginAt, nowMs).secondary || "Live session"})`
+                  : formatLastSignIn(inspectUser.lastLoginAt, nowMs).secondary || "Never signed in"}
               </span>
             </div>
           </div>

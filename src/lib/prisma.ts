@@ -22,7 +22,8 @@ const shouldRecreate =
       typeof existing.operationsRequisition === "undefined" ||
       typeof existing.dextaClanCohort === "undefined" ||
       typeof existing.dextaClanMember === "undefined" ||
-      typeof existing.dextaClanSession === "undefined"));
+      typeof existing.dextaClanSession === "undefined" ||
+      typeof existing.dextaClanDocument === "undefined"));
 
 export const prisma: ExtendedPrismaClient = shouldRecreate ? createPrismaClient() : existing;
 

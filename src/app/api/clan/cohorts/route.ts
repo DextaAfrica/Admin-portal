@@ -237,3 +237,39 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const { user, denied } = await requireClanAccess();
+    if (denied) return denied;
+
+    const { searchParams } = new URL(req.url);
+    const id = String(searchParams.get("id") || "").trim();
+    if (!id) {
+      return NextResponse.json(
+        { error: "Cohort id is required" },
+        { status: 400, headers: CLAN_NO_STORE }
+      );
+    }
+
+    await prisma.dextaClanCohort.delete({ where: { id } });
+
+    await logAuditEvent({
+      actorId: user.id,
+      actorEmail: user.email,
+      action: "CLAN_COHORT_DELETED",
+      entity: "DextaClanCohort",
+      entityId: id,
+      ipAddress: req.headers.get("x-forwarded-for") || "127.0.0.1",
+      userAgent: req.headers.get("user-agent"),
+      metadata: { id },
+    }).catch(() => {});
+
+    return NextResponse.json({ success: true }, { headers: CLAN_NO_STORE });
+  } catch (err: unknown) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Failed to delete cohort" },
+      { status: 500, headers: CLAN_NO_STORE }
+    );
+  }
+}

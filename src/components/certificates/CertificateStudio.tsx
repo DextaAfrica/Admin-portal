@@ -130,12 +130,21 @@ export function CertificateStudio() {
   const [activeBatch, setActiveBatch] = React.useState<BatchRecord | null>(null);
   const [isDispatching, setIsDispatching] = React.useState(false);
 
+  // Dexta Clan Cohort Bridge State
+  const [clanCohorts, setClanCohorts] = React.useState<
+    Array<{ id: string; cohortNumber: number; name: string; totalMembers?: number }>
+  >([]);
+  const [selectedClanCohortId, setSelectedClanCohortId] = React.useState("");
+  const [selectedClanBatchName, setSelectedClanBatchName] = React.useState("ALL");
+  const [isLoadingClanRoster, setIsLoadingClanRoster] = React.useState(false);
+
   const loadData = React.useCallback(async () => {
     setIsLoading(true);
     try {
-      const [tplRes, batchRes] = await Promise.all([
+      const [tplRes, batchRes, clanRes] = await Promise.all([
         fetch("/api/certificates/templates"),
         fetch("/api/certificates/batches"),
+        fetch("/api/clan/cohorts"),
       ]);
       if (tplRes.ok) {
         const tplData = await tplRes.json();
@@ -143,7 +152,26 @@ export function CertificateStudio() {
       }
       if (batchRes.ok) {
         const batchData = await batchRes.json();
-        setBatches(batchData.batches || []);
+        const loadedBatches: BatchRecord[] = batchData.batches || [];
+        setBatches(loadedBatches);
+        if (typeof window !== "undefined") {
+          const urlBatchId = new URLSearchParams(window.location.search).get("batchId");
+          if (urlBatchId) {
+            const matched = loadedBatches.find((b) => b.id === urlBatchId);
+            if (matched) {
+              setActiveBatch(matched);
+              setStep(4);
+            }
+          }
+        }
+      }
+      if (clanRes.ok) {
+        const clanData = await clanRes.json();
+        const cohortsList = clanData.cohorts || [];
+        setClanCohorts(cohortsList);
+        if (cohortsList[0]?.id) {
+          setSelectedClanCohortId((prev) => prev || cohortsList[0].id);
+        }
       }
     } catch {
       // non-blocking
@@ -289,6 +317,73 @@ export function CertificateStudio() {
       toastError("Roster Parse Error", err instanceof Error ? err.message : "Failed to extract participants");
     } finally {
       setIsParsingRoster(false);
+    }
+  };
+
+  const handleLoadFromClanCohort = async () => {
+    if (!selectedClanCohortId) {
+      toastError("Select Cohort", "Choose a Dexta Clan cohort first.");
+      return;
+    }
+    setIsLoadingClanRoster(true);
+    try {
+      const res = await fetch(
+        `/api/clan/members?cohortId=${encodeURIComponent(selectedClanCohortId)}`,
+        { cache: "no-store" }
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to load cohort members");
+      const allMembers: Array<{
+        fullName: string;
+        email: string;
+        batchName?: string;
+        company?: string;
+        phone?: string;
+      }> = data.members || [];
+      const filtered =
+        selectedClanBatchName === "ALL"
+          ? allMembers
+          : allMembers.filter(
+              (m) => (m.batchName || "").toLowerCase() === selectedClanBatchName.toLowerCase()
+            );
+      const cohortObj = clanCohorts.find((c) => c.id === selectedClanCohortId);
+      setParticipants(
+        filtered.map((m) => ({
+          fullName: m.fullName,
+          email: m.email,
+          extra: {
+            ...(m.batchName ? { Batch: m.batchName } : {}),
+            ...(m.company ? { Company: m.company } : {}),
+            ...(m.phone ? { Phone: m.phone } : {}),
+          },
+        }))
+      );
+      setRosterFileName(
+        `${cohortObj?.name || "Dexta Clan Cohort"}${
+          selectedClanBatchName !== "ALL" ? ` (${selectedClanBatchName})` : ""
+        }`
+      );
+      setDetectedFormat("CLAN_COHORT");
+      if (cohortObj?.name) {
+        setProgramName(cohortObj.name);
+        setBatchTitle(
+          `${cohortObj.name}${
+            selectedClanBatchName !== "ALL" ? ` — ${selectedClanBatchName}` : ""
+          } Certificates`
+        );
+      }
+      setPreviewParticipantIndex(0);
+      toastSuccess(
+        "Cohort Loaded",
+        `Loaded ${filtered.length} participant(s) directly from Dexta Clan.`
+      );
+    } catch (err: unknown) {
+      toastError(
+        "Cohort Load Error",
+        err instanceof Error ? err.message : "Could not load Dexta Clan cohort"
+      );
+    } finally {
+      setIsLoadingClanRoster(false);
     }
   };
 
@@ -903,6 +998,56 @@ export function CertificateStudio() {
               </label>
             </div>
           </div>
+
+          {clanCohorts.length > 0 && (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-red-500/20 bg-red-500/5 p-3.5">
+              <div className="flex items-center gap-2.5">
+                <Sparkles className="h-4 w-4 text-[#ED2618] shrink-0" />
+                <div>
+                  <p className="text-xs font-bold text-slate-900 dark:text-white">
+                    Pull Directly from Dexta Clan Academy
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Load imported or registered cohort participants without re-uploading spreadsheets.
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={selectedClanCohortId}
+                  onChange={(e) => setSelectedClanCohortId(e.target.value)}
+                  className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#12141C] px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-200"
+                >
+                  {clanCohorts.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      Cohort {c.cohortNumber}: {c.name} ({c.totalMembers || 0})
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={selectedClanBatchName}
+                  onChange={(e) => setSelectedClanBatchName(e.target.value)}
+                  className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#12141C] px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-200"
+                >
+                  <option value="ALL">All Batches</option>
+                  {["Batch A", "Batch B", "Batch C", "Batch D", "Batch E", "Batch F", "Batch G"].map((b) => (
+                    <option key={b} value={b}>
+                      {b}
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  type="button"
+                  disabled={isLoadingClanRoster}
+                  onClick={handleLoadFromClanCohort}
+                >
+                  {isLoadingClanRoster ? "Loading..." : "Load Cohort Roster"}
+                </Button>
+              </div>
+            </div>
+          )}
 
           {rosterFileName && (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

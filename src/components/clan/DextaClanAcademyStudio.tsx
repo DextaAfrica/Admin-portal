@@ -74,6 +74,7 @@ interface Member {
   company: string;
   jobTitle: string;
   specialization: string;
+  batchName?: string;
   status: string;
   attendanceScore: number;
   certificateNumber: string;
@@ -114,9 +115,22 @@ interface ParsedRosterRow {
   fullName: string;
   email: string;
   phone?: string;
+  batchName?: string;
   company?: string;
   jobTitle?: string;
   specialization?: string;
+}
+
+interface VaultDocItem {
+  id: string;
+  cohortId: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  sha256: string;
+  rowCount: number;
+  uploadedBy: string;
+  createdAt: string;
 }
 
 interface ClanReports {
@@ -152,11 +166,14 @@ export default function DextaClanAcademyStudio() {
   const [sessions, setSessions] = useState<LiveSession[]>([]);
   const [reports, setReports] = useState<ClanReports | null>(null);
   const [certTemplates, setCertTemplates] = useState<CertTemplate[]>([]);
+  const [vaultDocs, setVaultDocs] = useState<VaultDocItem[]>([]);
 
   const [selectedCohortId, setSelectedCohortId] = useState<string>("ALL");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [batchFilter, setBatchFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
+  const [lastCertBatchId, setLastCertBatchId] = useState<string | null>(null);
 
   // 3-Step Guided Cohort & Ad Launch Wizard Modal
   const [showCohortModal, setShowCohortModal] = useState(false);
@@ -178,8 +195,8 @@ export default function DextaClanAcademyStudio() {
   const [uploadingEflier, setUploadingEflier] = useState(false);
 
   // Form Builder State
-  const [builderCohortId, setBuilderCohortId] = useState("clan-cohort-4");
-  const [formSlug, setFormSlug] = useState("dexta-clan-cohort-4");
+  const [builderCohortId, setBuilderCohortId] = useState("");
+  const [formSlug, setFormSlug] = useState("");
   const [formTitle, setFormTitle] = useState("");
   const [formDescription, setFormDescription] = useState("");
   const [formLocation, setFormLocation] = useState(
@@ -196,15 +213,17 @@ export default function DextaClanAcademyStudio() {
 
   // Excel / PDF Ingestion Modal
   const [showIngestModal, setShowIngestModal] = useState(false);
-  const [ingestCohortId, setIngestCohortId] = useState("clan-cohort-3");
-  const [ingestStatus, setIngestStatus] = useState("attended");
+  const [ingestCohortId, setIngestCohortId] = useState("__NEW__");
+  const [ingestNewCohortNumber, setIngestNewCohortNumber] = useState("4");
+  const [ingestNewCohortName, setIngestNewCohortName] = useState("");
+  const [ingestStatus, setIngestStatus] = useState("certified");
   const [ingestSyncMarketing, setIngestSyncMarketing] = useState(true);
   const [ingestPreview, setIngestPreview] = useState<ParsedRosterRow[]>([]);
   const [ingestFileName, setIngestFileName] = useState("");
 
   // Live Class Modal
   const [showSessionModal, setShowSessionModal] = useState(false);
-  const [sessionCohortId, setSessionCohortId] = useState("clan-cohort-4");
+  const [sessionCohortId, setSessionCohortId] = useState("");
   const [sessionTitle, setSessionTitle] = useState("");
   const [sessionInstructor, setSessionInstructor] = useState("");
   const [sessionDate, setSessionDate] = useState("");
@@ -233,19 +252,21 @@ export default function DextaClanAcademyStudio() {
     try {
       setLoading(true);
       setError(null);
-      const [cRes, mRes, sRes, rRes, tRes] = await Promise.all([
+      const [cRes, mRes, sRes, rRes, tRes, vRes] = await Promise.all([
         fetch("/api/clan/cohorts", { cache: "no-store" }),
         fetch("/api/clan/members", { cache: "no-store" }),
         fetch("/api/clan/sessions", { cache: "no-store" }),
         fetch("/api/clan/reports", { cache: "no-store" }),
         fetch("/api/clan/certificates", { cache: "no-store" }),
+        fetch("/api/clan/ingest", { cache: "no-store" }),
       ]);
-      const [cData, mData, sData, rData, tData] = await Promise.all([
+      const [cData, mData, sData, rData, tData, vData] = await Promise.all([
         cRes.json(),
         mRes.json(),
         sRes.json(),
         rRes.json(),
         tRes.json(),
+        vRes.json(),
       ]);
       const loadedCohorts: Cohort[] = cData.cohorts || [];
       setCohorts(loadedCohorts);
@@ -253,6 +274,7 @@ export default function DextaClanAcademyStudio() {
       setSessions(sData.sessions || []);
       setReports(rData.success ? rData : null);
       setCertTemplates(tData.templates || []);
+      setVaultDocs(vData.documents || []);
       if (tData.templates?.[0]?.id && !certTemplateId) {
         setCertTemplateId(tData.templates[0].id);
       }
@@ -260,14 +282,26 @@ export default function DextaClanAcademyStudio() {
         const active =
           loadedCohorts.find((c) => c.status === "in_progress" || c.status === "open") ||
           loadedCohorts[0];
-        if (!builderCohortId) setBuilderCohortId(active.id);
+        if (!builderCohortId || !loadedCohorts.some((c) => c.id === builderCohortId)) {
+          setBuilderCohortId(active.id);
+        }
+        if (!ingestCohortId || (ingestCohortId !== "__NEW__" && !loadedCohorts.some((c) => c.id === ingestCohortId))) {
+          setIngestCohortId(active.id);
+        }
+        if (!sessionCohortId || !loadedCohorts.some((c) => c.id === sessionCohortId)) {
+          setSessionCohortId(active.id);
+        }
+      } else {
+        setBuilderCohortId("");
+        setIngestCohortId("__NEW__");
+        setSessionCohortId("");
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load Dexta Clan data.");
     } finally {
       setLoading(false);
     }
-  }, [builderCohortId, certTemplateId]);
+  }, [builderCohortId, certTemplateId, ingestCohortId, sessionCohortId]);
 
   useEffect(() => {
     loadAll();
@@ -308,22 +342,32 @@ export default function DextaClanAcademyStudio() {
     }
   }, [activeTab, builderCohortId, loadCohortForm]);
 
+  const availableBatches = useMemo(() => {
+    const set = new Set<string>();
+    for (const m of members) {
+      if (m.batchName) set.add(m.batchName);
+    }
+    return Array.from(set).sort();
+  }, [members]);
+
   const filteredMembers = useMemo(() => {
     return members.filter((m) => {
       if (selectedCohortId !== "ALL" && m.cohortId !== selectedCohortId) return false;
       if (statusFilter !== "ALL" && m.status !== statusFilter) return false;
+      if (batchFilter !== "ALL" && (m.batchName || "") !== batchFilter) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         return (
           m.fullName.toLowerCase().includes(q) ||
           m.email.toLowerCase().includes(q) ||
+          (m.batchName || "").toLowerCase().includes(q) ||
           (m.company || "").toLowerCase().includes(q) ||
           (m.certificateNumber || "").toLowerCase().includes(q)
         );
       }
       return true;
     });
-  }, [members, selectedCohortId, statusFilter, searchQuery]);
+  }, [members, selectedCohortId, statusFilter, batchFilter, searchQuery]);
 
   const copyRegistrationLink = (slug: string, utmTag?: string) => {
     const base = `${window.location.origin}/events/${slug}`;
@@ -435,6 +479,31 @@ export default function DextaClanAcademyStudio() {
     }
   };
 
+  const handleDeleteCohort = async (cohort: Cohort) => {
+    if (
+      !window.confirm(
+        `Delete "${cohort.name}" and its ${cohort.totalMembers || 0} cohort records?`
+      )
+    ) {
+      return;
+    }
+    try {
+      setBusy(true);
+      setError(null);
+      const res = await fetch(`/api/clan/cohorts?id=${encodeURIComponent(cohort.id)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to delete cohort.");
+      notify(`Deleted ${cohort.name}.`);
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Delete failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleSaveForm = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -498,11 +567,20 @@ export default function DextaClanAcademyStudio() {
       setError(null);
       const fd = new FormData();
       fd.append("file", file);
+      if (ingestCohortId && ingestCohortId !== "__NEW__") {
+        fd.append("cohortId", ingestCohortId);
+      }
       const res = await fetch("/api/clan/ingest", { method: "POST", body: fd });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to parse file.");
       setIngestFileName(file.name);
       setIngestPreview(data.rows || []);
+      if (!ingestNewCohortName) {
+        const cleanTitle = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
+        const numMatch = cleanTitle.match(/cohort\s*(\d+)/i);
+        if (numMatch?.[1]) setIngestNewCohortNumber(numMatch[1]);
+        setIngestNewCohortName(cleanTitle || "Dexta Clan Cohort");
+      }
       if (!data.rows?.length) {
         setError("No valid Name + Email rows were found in that file.");
       }
@@ -514,6 +592,11 @@ export default function DextaClanAcademyStudio() {
   };
 
   const handleCommitIngest = async () => {
+    const isCreatingNew = ingestCohortId === "__NEW__" || cohorts.length === 0;
+    if (isCreatingNew && !ingestNewCohortName.trim()) {
+      setError("Please enter a Cohort Name for this imported roster.");
+      return;
+    }
     if (ingestPreview.length === 0) return;
     try {
       setBusy(true);
@@ -522,7 +605,14 @@ export default function DextaClanAcademyStudio() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          cohortId: ingestCohortId,
+          cohortId: isCreatingNew ? "__NEW__" : ingestCohortId,
+          createCohort: isCreatingNew
+            ? {
+                cohortNumber: Number(ingestNewCohortNumber) || 1,
+                name: ingestNewCohortName.trim(),
+                status: ingestStatus === "certified" ? "completed" : "in_progress",
+              }
+            : undefined,
           defaultStatus: ingestStatus,
           syncAudience: ingestSyncMarketing,
           rows: ingestPreview,
@@ -624,6 +714,7 @@ export default function DextaClanAcademyStudio() {
       if (!res.ok) throw new Error(data.error || "Certificate batch failed.");
       setShowCertModal(false);
       setSelectedMemberIds([]);
+      setLastCertBatchId(data.batchId || null);
       notify(
         `Created Certificate Batch (${data.issuedCount} recipients) in Certificate Studio.`
       );
@@ -829,7 +920,18 @@ export default function DextaClanAcademyStudio() {
       </div>
 
       {/* TAB 1: COHORTS LIFECYCLE */}
-      {activeTab === "cohorts" && (
+      {activeTab === "cohorts" && cohorts.length === 0 && (
+        <div className="rounded-2xl border border-dashed border-zinc-300 bg-white p-12 text-center dark:border-zinc-700 dark:bg-zinc-900/50">
+          <GraduationCap className="mx-auto h-8 w-8 text-red-500" />
+          <h3 className="mt-3 text-base font-bold text-zinc-900 dark:text-white">
+            No Academy Cohorts Yet
+          </h3>
+          <p className="mt-1 text-xs text-zinc-500">
+            Click &ldquo;New Cohort&rdquo; above to launch a cohort, upload its E-Flier, and publish an NDPR-compliant registration link.
+          </p>
+        </div>
+      )}
+      {activeTab === "cohorts" && cohorts.length > 0 && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {cohorts.map((c) => {
             const slug = c.registrationSlug || c.formId || `dexta-clan-cohort-${c.cohortNumber}`;
@@ -935,6 +1037,14 @@ export default function DextaClanAcademyStudio() {
                       className="text-[11px] font-semibold text-red-600 hover:underline"
                     >
                       Form Builder
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteCohort(c)}
+                      title="Delete cohort"
+                      className="text-zinc-400 hover:text-rose-600"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 </div>
@@ -1289,6 +1399,21 @@ export default function DextaClanAcademyStudio() {
                 <option value="certified">Certified</option>
               </select>
 
+              {availableBatches.length > 0 && (
+                <select
+                  value={batchFilter}
+                  onChange={(e) => setBatchFilter(e.target.value)}
+                  className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold dark:border-zinc-700 dark:bg-zinc-800"
+                >
+                  <option value="ALL">All Batches</option>
+                  {availableBatches.map((b) => (
+                    <option key={b} value={b}>
+                      {b}
+                    </option>
+                  ))}
+                </select>
+              )}
+
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
                 <input
@@ -1353,7 +1478,7 @@ export default function DextaClanAcademyStudio() {
                     />
                   </th>
                   <th className="px-4 py-3">Participant</th>
-                  <th className="px-4 py-3">Cohort</th>
+                  <th className="px-4 py-3">Cohort / Batch</th>
                   <th className="px-4 py-3">Brokerage / Role</th>
                   <th className="px-4 py-3">NDPR Consent</th>
                   <th className="px-4 py-3">Status</th>
@@ -1390,7 +1515,12 @@ export default function DextaClanAcademyStudio() {
                         <div className="text-[11px] text-zinc-500">{m.email}</div>
                       </td>
                       <td className="px-4 py-3 text-zinc-600 dark:text-zinc-300">
-                        {m.cohortName || `Cohort ${m.cohortNumber || ""}`}
+                        <div>{m.cohortName || `Cohort ${m.cohortNumber || ""}`}</div>
+                        {m.batchName && (
+                          <span className="inline-block rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                            {m.batchName}
+                          </span>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <div className="text-zinc-800 dark:text-zinc-200">{m.company || "—"}</div>
@@ -1419,6 +1549,62 @@ export default function DextaClanAcademyStudio() {
               </tbody>
             </table>
           </div>
+
+          {lastCertBatchId && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs">
+              <div className="flex items-center gap-2 font-semibold text-amber-800 dark:text-amber-300">
+                <Award className="h-4 w-4" />
+                Certificate batch is ready in Certificate Studio for PDF generation &amp; email dispatch.
+              </div>
+              <Link
+                href={`/certificates?batchId=${encodeURIComponent(lastCertBatchId)}`}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 font-semibold text-white hover:bg-amber-700"
+              >
+                Open in Certificate Studio →
+              </Link>
+            </div>
+          )}
+
+          {vaultDocs.length > 0 && (
+            <div className="rounded-2xl border border-zinc-200/80 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900/70">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 text-emerald-500" />
+                  <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
+                    Encrypted Cohort Document Vault ({vaultDocs.length})
+                  </h3>
+                </div>
+                <span className="text-[11px] text-zinc-400">
+                  Protected &amp; checksummed archives
+                </span>
+              </div>
+              <div className="mt-3 divide-y divide-zinc-100 text-xs dark:divide-zinc-800">
+                {vaultDocs.map((doc) => (
+                  <div
+                    key={doc.id}
+                    className="flex flex-wrap items-center justify-between gap-2 py-2.5"
+                  >
+                    <div>
+                      <div className="font-semibold text-zinc-900 dark:text-white">
+                        {doc.fileName}
+                      </div>
+                      <div className="text-[11px] text-zinc-400">
+                        {doc.rowCount} participants • Uploaded by {doc.uploadedBy} •{" "}
+                        {new Date(doc.createdAt).toLocaleString()}
+                      </div>
+                    </div>
+                    <a
+                      href={`/api/clan/ingest?action=download&id=${encodeURIComponent(doc.id)}`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-3 py-1.5 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Download Original
+                    </a>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -1786,6 +1972,7 @@ export default function DextaClanAcademyStudio() {
                       Cohort {c.cohortNumber}: {c.name}
                     </option>
                   ))}
+                  <option value="__NEW__">+ Create New Cohort from This File</option>
                 </select>
               </div>
               <div>
@@ -1801,6 +1988,33 @@ export default function DextaClanAcademyStudio() {
                 </select>
               </div>
             </div>
+
+            {(ingestCohortId === "__NEW__" || cohorts.length === 0) && (
+              <div className="mt-3 grid grid-cols-1 gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-800/50 sm:grid-cols-4">
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold">Cohort #</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={ingestNewCohortNumber}
+                    onChange={(e) => setIngestNewCohortNumber(e.target.value)}
+                    className="w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-900"
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <label className="mb-1 block text-[11px] font-semibold">
+                    New Cohort Name (auto-created on import)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Dexta Clan Cohort 4"
+                    value={ingestNewCohortName}
+                    onChange={(e) => setIngestNewCohortName(e.target.value)}
+                    className="w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-900"
+                  />
+                </div>
+              </div>
+            )}
 
             <label className="mt-4 flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-zinc-300 bg-zinc-50/70 p-6 text-center hover:border-red-500 dark:border-zinc-700 dark:bg-zinc-800/40">
               <FileSpreadsheet className="h-6 w-6 text-red-500" />
@@ -1834,7 +2048,7 @@ export default function DextaClanAcademyStudio() {
                     <tr>
                       <th className="px-3 py-2">Full Name</th>
                       <th className="px-3 py-2">Email</th>
-                      <th className="px-3 py-2">Company</th>
+                      <th className="px-3 py-2">Batch / Phone</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
@@ -1842,7 +2056,9 @@ export default function DextaClanAcademyStudio() {
                       <tr key={i}>
                         <td className="px-3 py-1.5 font-medium">{r.fullName}</td>
                         <td className="px-3 py-1.5 text-zinc-500">{r.email}</td>
-                        <td className="px-3 py-1.5 text-zinc-500">{r.company || "—"}</td>
+                        <td className="px-3 py-1.5 text-zinc-500">
+                          {r.batchName || r.company || r.phone || "—"}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

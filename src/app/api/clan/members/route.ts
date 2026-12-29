@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
         cohort: { select: { name: true, cohortNumber: true } },
       },
       orderBy: { createdAt: "desc" },
-      take: 500,
+      take: 2000,
     });
 
     const filtered = members
@@ -41,6 +41,7 @@ export async function GET(req: NextRequest) {
         return (
           m.fullName.toLowerCase().includes(search) ||
           m.email.toLowerCase().includes(search) ||
+          (m.batchName || "").toLowerCase().includes(search) ||
           (m.company || "").toLowerCase().includes(search) ||
           (m.jobTitle || "").toLowerCase().includes(search) ||
           (m.certificateNumber || "").toLowerCase().includes(search)
@@ -97,8 +98,20 @@ export async function POST(req: NextRequest) {
       }
 
       const cohortId = String(
-        row.cohortId || row.cohort || row["Cohort"] || "clan-cohort-4"
+        row.cohortId || row.cohort || row["Cohort"] || ""
       ).trim();
+      if (!cohortId) {
+        errors.push(`Row ${i + 1}: Missing target cohortId`);
+        continue;
+      }
+      const cohortExists = await prisma.dextaClanCohort.findUnique({
+        where: { id: cohortId },
+        select: { id: true },
+      });
+      if (!cohortExists) {
+        errors.push(`Row ${i + 1}: Target cohort "${cohortId}" not found`);
+        continue;
+      }
       const existing = await prisma.dextaClanMember.findFirst({
         where: { email, cohortId },
       });
