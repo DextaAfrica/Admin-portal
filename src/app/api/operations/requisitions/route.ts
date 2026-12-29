@@ -333,8 +333,8 @@ export async function POST(req: NextRequest) {
       const receiptSha256 = crypto.createHash("sha256").update(rawBuf).digest("hex");
       const receiptEncryptedData = encryptVaultBuffer(rawBuf).toString("base64");
 
-      let journalEntryId: string | null = null;
-      try {
+      let journalEntryId: string | null = existing.journalEntryId || null;
+      if (!journalEntryId) {
         const glExpId = await getAccountIdByCode("6000");
         const glBankId = await getAccountIdByCode("1020");
         const je = await postBalancedJournalEntry({
@@ -343,19 +343,48 @@ export async function POST(req: NextRequest) {
           sourceType: "EXPENSE",
           sourceId: existing.id,
           createdBy: user.fullName,
+          approvedBy: existing.opsApprovedBy || user.fullName,
           lines: [
             { accountId: glExpId, description: existing.title, debit: existing.amount, credit: 0, department: existing.department },
             { accountId: glBankId, description: `Paid ${paymentReference}`, debit: 0, credit: existing.amount, department: existing.department },
           ],
         });
         journalEntryId = je.id;
+
         if (bankAccountId) {
           await prisma.bankAccount.update({
             where: { id: bankAccountId },
             data: { currentBalance: { decrement: existing.amount } },
-          }).catch(() => {});
+          });
         }
-      } catch {}
+
+        await prisma.erpExpense.upsert({
+          where: { expenseNumber: existing.reqNumber },
+          create: {
+            expenseNumber: existing.reqNumber,
+            title: existing.title,
+            category: existing.category,
+            glAccountId: glExpId,
+            bankAccountId,
+            department: existing.department,
+            amount: existing.amount,
+            expenseDate: new Date(),
+            receiptUrl: `/api/operations/requisitions?action=receipt&id=${existing.id}`,
+            notes: `Paid via Operations Requisition (${paymentReference})`,
+            status: "PAID",
+            submittedBy: existing.requesterName,
+            approvedBy: existing.opsApprovedBy || user.fullName,
+            journalEntryId,
+          },
+          update: {
+            bankAccountId,
+            journalEntryId,
+            receiptUrl: `/api/operations/requisitions?action=receipt&id=${existing.id}`,
+            notes: `Paid via Operations Requisition (${paymentReference})`,
+            status: "PAID",
+          },
+        });
+      }
 
       const updated = await prisma.operationsRequisition.update({
         where: { id },

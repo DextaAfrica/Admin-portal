@@ -45,6 +45,14 @@ export async function GET(req: NextRequest) {
         twoFactorEnabled: true,
         lastLoginAt: true,
         createdAt: true,
+        sessions: {
+          orderBy: { lastActiveAt: "desc" },
+          take: 1,
+          select: {
+            lastActiveAt: true,
+            createdAt: true,
+          },
+        },
         _count: {
           select: { sessions: true },
         },
@@ -53,29 +61,51 @@ export async function GET(req: NextRequest) {
     });
 
     // Privacy: Executive / SUPER_ADMIN gets full unmasked directory; IT Officers get masked emails.
+    // Operational sign-in telemetry (lastLoginAt / online status) is always visible to IT Governance.
     const isFullClearance = userRole === "SUPER_ADMIN";
-    const safeUsers = users.map((u: any) => ({
-      id: u.id,
-      fullName: u.fullName,
-      role: u.role,
-      department: u.department,
-      jobTitle: u.jobTitle,
-      status: u.status,
-      primaryWorkspace: u.primaryWorkspace,
-      assignedModules: u.assignedModules,
-      twoFactorEnabled: u.twoFactorEnabled,
-      seniorityLevel: u.seniorityLevel || "SENIOR",
-      _count: u._count,
-      email: isFullClearance
-        ? u.email
-        : u.email
-          ? `${u.email.charAt(0)}***@${u.email.split("@")[1] || "dextaafrica.com"}`
-          : null,
-      lastLoginAt: isFullClearance ? u.lastLoginAt : null,
-      createdAt: isFullClearance ? u.createdAt : null,
-    }));
+    const nowMs = Date.now();
+    const safeUsers = users.map((u: any) => {
+      const latestSession = u.sessions?.[0] || null;
+      const effectiveLastLogin =
+        u.lastLoginAt || latestSession?.createdAt || latestSession?.lastActiveAt || null;
+      const lastActiveAt = latestSession?.lastActiveAt || null;
+      const isOnline = Boolean(
+        lastActiveAt && nowMs - new Date(lastActiveAt).getTime() < 15 * 60 * 1000
+      );
 
-    return NextResponse.json({ users: safeUsers });
+      return {
+        id: u.id,
+        fullName: u.fullName,
+        role: u.role,
+        department: u.department,
+        jobTitle: u.jobTitle,
+        status: u.status,
+        primaryWorkspace: u.primaryWorkspace,
+        assignedModules: u.assignedModules,
+        twoFactorEnabled: u.twoFactorEnabled,
+        seniorityLevel: u.seniorityLevel || "SENIOR",
+        _count: u._count,
+        email: isFullClearance
+          ? u.email
+          : u.email
+            ? `${u.email.charAt(0)}***@${u.email.split("@")[1] || "dextaafrica.com"}`
+            : null,
+        lastLoginAt: effectiveLastLogin,
+        lastActiveAt,
+        isOnline,
+        createdAt: isFullClearance ? u.createdAt : null,
+      };
+    });
+
+    return NextResponse.json(
+      { users: safeUsers },
+      {
+        headers: {
+          "Cache-Control": "no-store, no-cache, must-revalidate, private",
+          Pragma: "no-cache",
+        },
+      }
+    );
   } catch (err: unknown) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Failed to load users" },

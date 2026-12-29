@@ -1979,6 +1979,77 @@ model OperationsRequisition {
   @@index([requesterId])
 }
 
+model DextaClanCohort {
+  id                 String            @id @default(uuid())
+  cohortNumber       Int
+  name               String
+  theme              String?           @default("")
+  description        String?           @default("")
+  status             String            @default("open") // planning | open | in_progress | completed
+  startDate          DateTime?
+  endDate            DateTime?
+  certificationDate  DateTime?
+  targetCapacity     Int               @default(100)
+  formId             String?           @default("")
+  registrationSlug   String?           @default("")
+  eflierUrl          String?           @default("")
+  adCampaignTag      String?           @default("")
+  ndprNotice         String?           @default("")
+  assignedStaffId    String?           @default("")
+  assignedStaffName  String?           @default("")
+  assignedStaffEmail String?           @default("")
+  members            DextaClanMember[]
+  sessions           DextaClanSession[]
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  @@index([cohortNumber])
+  @@index([status])
+}
+
+model DextaClanMember {
+  id                String          @id @default(uuid())
+  cohortId          String
+  cohort            DextaClanCohort @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  fullName          String
+  email             String
+  phone             String?         @default("")
+  company           String?         @default("")
+  jobTitle          String?         @default("")
+  specialization    String?         @default("")
+  status            String          @default("applied") // applied | selected | enrolled | attended | certified | dropped
+  attendanceScore   Int             @default(100)
+  certificateNumber String?         @default("")
+  ndprConsent       Boolean         @default(false)
+  marketingConsent  Boolean         @default(false)
+  consentTimestamp  DateTime?
+  documentsJson     String?         @default("[]")
+  onboardingStatus  String          @default("PENDING") // PENDING | DOCUMENTS_SUBMITTED | ONBOARDED
+  notes             String?         @default("")
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@index([cohortId])
+  @@index([email])
+  @@index([status])
+}
+
+model DextaClanSession {
+  id           String          @id @default(uuid())
+  cohortId     String
+  cohort       DextaClanCohort @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  title        String
+  instructor   String?         @default("Dexta Faculty")
+  scheduledAt  DateTime
+  meetingUrl   String?         @default("")
+  materialsUrl String?         @default("")
+  recordingUrl String?         @default("")
+  notes        String?         @default("")
+  createdAt    DateTime        @default(now())
+
+  @@index([cohortId])
+}
+
 
 
 

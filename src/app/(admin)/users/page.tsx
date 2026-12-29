@@ -37,8 +37,42 @@ interface UserItem {
   status: string;
   twoFactorEnabled: boolean;
   lastLoginAt?: string | null;
+  lastActiveAt?: string | null;
+  isOnline?: boolean;
   createdAt?: string | null;
   _count: { sessions: number };
+}
+
+function formatLastSignIn(
+  value?: string | null,
+  nowMs?: number | null
+): { primary: string; secondary: string | null } {
+  if (!value) return { primary: "Never signed in", secondary: null };
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return { primary: "Never signed in", secondary: null };
+
+  const exact = date.toLocaleString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+  if (nowMs == null) {
+    return { primary: formatDate(value), secondary: exact };
+  }
+
+  const diffMs = Math.max(0, nowMs - date.getTime());
+  const diffMins = Math.floor(diffMs / 60000);
+  let relative: string;
+  if (diffMins < 1) relative = "Just now";
+  else if (diffMins < 60) relative = `${diffMins}m ago`;
+  else if (diffMins < 1440) relative = `${Math.floor(diffMins / 60)}h ago`;
+  else if (diffMins < 10080) relative = `${Math.floor(diffMins / 1440)}d ago`;
+  else relative = formatDate(value);
+
+  return { primary: relative, secondary: exact };
 }
 
 function getDisplayRole(u: UserItem): string {
@@ -78,6 +112,7 @@ export default function UsersPage() {
 
   // Modals
   const [isAddOpen, setIsAddOpen] = React.useState(false);
+  const [nowMs, setNowMs] = React.useState<number | null>(null);
   const [inspectUser, setInspectUser] = React.useState<UserItem | null>(null);
   const [editUser, setEditUser] = React.useState<UserItem | null>(null);
   const [isSavingEdit, setIsSavingEdit] = React.useState(false);
@@ -127,10 +162,10 @@ export default function UsersPage() {
     setEditRole(["STAFF", "ADMIN", "AUDITOR"].includes((u.role || "").toUpperCase()) ? u.role.toUpperCase() : "ADMIN");
   };
 
-  const fetchUsers = React.useCallback(async () => {
-    setIsLoading(true);
+  const fetchUsers = React.useCallback(async (silent = false) => {
+    if (!silent) setIsLoading(true);
     try {
-      const res = await fetch("/api/users");
+      const res = await fetch("/api/users", { cache: "no-store" });
       if (res.status === 403) {
         setAccessDenied(true);
         setIsLoading(false);
@@ -139,14 +174,20 @@ export default function UsersPage() {
       const data = await res.json();
       if (res.ok) setUsers(data.users || []);
     } catch {
-      toastError("Unable to Load", "Could not load team directory.");
+      if (!silent) toastError("Unable to Load", "Could not load team directory.");
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
   }, [toastError]);
 
   React.useEffect(() => {
+    setNowMs(Date.now());
     fetchUsers();
+    const timer = setInterval(() => {
+      setNowMs(Date.now());
+      fetchUsers(true);
+    }, 30000);
+    return () => clearInterval(timer);
   }, [fetchUsers]);
 
   const handleCreateUser = async (e: React.FormEvent) => {
@@ -622,7 +663,30 @@ export default function UsersPage() {
                         {u.status === "ACTIVE" ? "Active" : "Paused"}
                       </Badge>
                     </td>
-                    <td className="px-5 py-4 text-slate-500">{formatDate(u.lastLoginAt)}</td>
+                    <td className="px-5 py-4 text-slate-500">
+                      {(() => {
+                        const signIn = formatLastSignIn(u.lastLoginAt, nowMs);
+                        return (
+                          <div className="space-y-0.5">
+                            {u.isOnline ? (
+                              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                Active now
+                              </span>
+                            ) : (
+                              <span className="text-xs font-medium text-slate-700 dark:text-slate-200">
+                                {signIn.primary}
+                              </span>
+                            )}
+                            {signIn.secondary && (
+                              <p className="text-[10px] font-mono text-slate-400">
+                                {signIn.secondary}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })()}
+                    </td>
                     <td className="px-5 py-4 text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="inline-flex items-center gap-1">
                         <button
@@ -772,7 +836,12 @@ export default function UsersPage() {
                 <KeyRound className="h-3.5 w-3.5" />
                 2FA Protection: {inspectUser.twoFactorEnabled ? "Enabled" : "Not Enabled"}
               </span>
-              <span>Last Sign-In: {formatDate(inspectUser.lastLoginAt)}</span>
+              <span>
+                Last Sign-In:{" "}
+                {inspectUser.isOnline
+                  ? `Active now (${formatLastSignIn(inspectUser.lastLoginAt).secondary || "Live session"})`
+                  : formatLastSignIn(inspectUser.lastLoginAt).secondary || "Never signed in"}
+              </span>
             </div>
           </div>
         )}

@@ -40,6 +40,18 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    await prisma.dashboardNotification
+      .create({
+        data: {
+          title: `New Sales Deal: ${deal.title}`,
+          message: `${user.fullName} logged a ${deal.currency} ${deal.value.toLocaleString()} deal (${deal.stage}).`,
+          type: "APPROVAL_REQUEST",
+          department: "SALES",
+          link: "/crm",
+        },
+      })
+      .catch(() => {});
+
     return NextResponse.json({ success: true, deal });
   } catch (err: any) {
     console.error("[CRM Deals POST Error]:", err);
@@ -80,6 +92,64 @@ export async function PATCH(req: NextRequest) {
         probability: probability !== undefined ? Number(probability) : stageProbMap[stage] ?? 50,
       },
     });
+
+    if (String(stage).toUpperCase() === "WON") {
+      const client = await prisma.crmClient.findUnique({
+        where: { id: updated.clientId },
+        select: { id: true, name: true, company: true, email: true, stage: true },
+      });
+
+      if (client) {
+        await prisma.crmClient
+          .update({
+            where: { id: client.id },
+            data: { stage: "WON" },
+          })
+          .catch(() => {});
+
+        const dealInvoiceNo = `INV-DEAL-${updated.id.slice(0, 8).toUpperCase()}`;
+        const existingInv = await prisma.erpInvoice.findUnique({
+          where: { invoiceNumber: dealInvoiceNo },
+        });
+        if (!existingInv && updated.value > 0) {
+          await prisma.erpInvoice
+            .create({
+              data: {
+                invoiceNumber: dealInvoiceNo,
+                crmClientId: client.id,
+                customerName: client.company || client.name || "CRM Client",
+                customerEmail: client.email,
+                dueDate: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
+                currency: updated.currency || "NGN",
+                subtotal: updated.value,
+                vatRate: 0,
+                vatAmount: 0,
+                whtRate: 0,
+                whtAmount: 0,
+                totalAmount: updated.value,
+                amountPaid: 0,
+                balanceDue: updated.value,
+                status: "DRAFT",
+                notes: `Auto-generated from Won CRM Deal: ${updated.title}`,
+                createdBy: user.fullName,
+              },
+            })
+            .catch(() => {});
+        }
+      }
+
+      await prisma.dashboardNotification
+        .create({
+          data: {
+            title: `Deal Won & Invoice Drafted: ${updated.title}`,
+            message: `${user.fullName} closed "${updated.title}" (${updated.currency} ${updated.value.toLocaleString()}). Draft invoice created in Accounting.`,
+            type: "APPROVAL_GRANTED",
+            department: "FINANCE",
+            link: "/accounting?tab=invoices",
+          },
+        })
+        .catch(() => {});
+    }
 
     return NextResponse.json({ success: true, deal: updated });
   } catch (err: any) {

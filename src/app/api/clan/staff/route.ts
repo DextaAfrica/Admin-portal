@@ -1,18 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import { ensureClanSchema } from "../cohorts/route";
+import { logAuditEvent } from "@/lib/auth/audit";
+import { CLAN_NO_STORE, ensureClanSchema, requireClanAccess } from "@/lib/clan/auth-guard";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const { user } = await getCurrentSession();
-    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const { denied } = await requireClanAccess();
+    if (denied) return denied;
 
     await ensureClanSchema();
 
-    // Fetch team members who could be assigned
     const staffMembers = await prisma.user.findMany({
       where: { status: "ACTIVE" },
       select: {
@@ -26,33 +25,39 @@ export async function GET() {
       orderBy: { fullName: "asc" },
     });
 
-    // Fetch current assigned staff from latest cohort
-    const activeCohort = await prisma.$queryRawUnsafe<any[]>(`
-      SELECT "assignedStaffId", "assignedStaffName", "assignedStaffEmail" 
-      FROM "DextaClanCohort" 
-      WHERE status = 'in_progress' OR status = 'open' 
-      ORDER BY "cohortNumber" DESC 
-      LIMIT 1;
-    `);
-
-    return NextResponse.json({
-      success: true,
-      staffMembers,
-      assignedLead: activeCohort?.[0] || {
-        assignedStaffName: "Systems IT Administrator",
-        assignedStaffEmail: "admin@dextaafrica.org",
+    const activeCohort = await prisma.dextaClanCohort.findFirst({
+      where: { status: { in: ["in_progress", "open"] } },
+      orderBy: { cohortNumber: "desc" },
+      select: {
+        assignedStaffId: true,
+        assignedStaffName: true,
+        assignedStaffEmail: true,
       },
     });
-  } catch (err: any) {
-    console.error("[Clan Staff GET Error]:", err);
-    return NextResponse.json({ error: err?.message || "Failed to fetch staff" }, { status: 500 });
+
+    return NextResponse.json(
+      {
+        success: true,
+        staffMembers,
+        assignedLead: activeCohort || {
+          assignedStaffName: "Dexta Academy Desk",
+          assignedStaffEmail: "clan@dextaafrica.com",
+        },
+      },
+      { headers: CLAN_NO_STORE }
+    );
+  } catch (err: unknown) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Failed to fetch staff" },
+      { status: 500, headers: CLAN_NO_STORE }
+    );
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const { user } = await getCurrentSession();
-    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const { user, denied } = await requireClanAccess();
+    if (denied) return denied;
 
     await ensureClanSchema();
 
@@ -60,37 +65,53 @@ export async function POST(req: NextRequest) {
     const { staffId, staffName, staffEmail, cohortId } = body;
 
     if (!staffName || !staffEmail) {
-      return NextResponse.json({ error: "Staff Name and Email are required" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Staff Name and Email are required" },
+        { status: 400, headers: CLAN_NO_STORE }
+      );
     }
 
     if (cohortId && cohortId !== "ALL") {
-      await prisma.$executeRawUnsafe(`
-        UPDATE "DextaClanCohort"
-        SET 
-          "assignedStaffId" = $1,
-          "assignedStaffName" = $2,
-          "assignedStaffEmail" = $3,
-          "updatedAt" = NOW()
-        WHERE id = $4;
-      `, staffId || "", staffName, staffEmail, cohortId);
+      await prisma.dextaClanCohort.update({
+        where: { id: String(cohortId) },
+        data: {
+          assignedStaffId: String(staffId || ""),
+          assignedStaffName: String(staffName),
+          assignedStaffEmail: String(staffEmail),
+        },
+      });
     } else {
-      await prisma.$executeRawUnsafe(`
-        UPDATE "DextaClanCohort"
-        SET 
-          "assignedStaffId" = $1,
-          "assignedStaffName" = $2,
-          "assignedStaffEmail" = $3,
-          "updatedAt" = NOW()
-        WHERE status IN ('open', 'in_progress');
-      `, staffId || "", staffName, staffEmail);
+      await prisma.dextaClanCohort.updateMany({
+        where: { status: { in: ["open", "in_progress"] } },
+        data: {
+          assignedStaffId: String(staffId || ""),
+          assignedStaffName: String(staffName),
+          assignedStaffEmail: String(staffEmail),
+        },
+      });
     }
 
-    return NextResponse.json({
-      success: true,
-      message: `Dexta Clan desk successfully delegated to ${staffName} (${staffEmail})`,
-    });
-  } catch (err: any) {
-    console.error("[Clan Staff POST Error]:", err);
-    return NextResponse.json({ error: err?.message || "Failed to delegate staff" }, { status: 500 });
+    await logAuditEvent({
+      actorId: user.id,
+      actorEmail: user.email,
+      action: "CLAN_STAFF_DELEGATED",
+      entity: "DextaClanCohort",
+      ipAddress: req.headers.get("x-forwarded-for") || "127.0.0.1",
+      userAgent: req.headers.get("user-agent"),
+      metadata: { staffId, staffName, staffEmail, cohortId },
+    }).catch(() => {});
+
+    return NextResponse.json(
+      {
+        success: true,
+        message: `Dexta Clan desk successfully delegated to ${staffName} (${staffEmail})`,
+      },
+      { headers: CLAN_NO_STORE }
+    );
+  } catch (err: unknown) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Failed to delegate staff" },
+      { status: 500, headers: CLAN_NO_STORE }
+    );
   }
 }
