@@ -14,10 +14,16 @@ const createPrismaClient = () =>
   }) as ExtendedPrismaClient;
 
 const existing = globalForPrisma.prisma;
-// In development, replace stale cached PrismaClient if new schema delegates (e.g. glAccount) are missing
+// In development, replace stale cached PrismaClient if new schema delegates are missing
 const shouldRecreate =
   !existing ||
-  (process.env.NODE_ENV !== "production" && typeof existing.glAccount === "undefined");
+  (process.env.NODE_ENV !== "production" &&
+    (typeof existing.glAccount === "undefined" ||
+      typeof existing.operationsRequisition === "undefined" ||
+      typeof existing.dextaClanCohort === "undefined" ||
+      typeof existing.dextaClanMember === "undefined" ||
+      typeof existing.dextaClanSession === "undefined" ||
+      typeof existing.dextaClanDocument === "undefined"));
 
 export const prisma: ExtendedPrismaClient = shouldRecreate ? createPrismaClient() : existing;
 

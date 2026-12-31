@@ -180,7 +180,25 @@ export async function parseParticipantRoster(
     const firstSheetName = workbook.SheetNames[0];
     if (firstSheetName) {
       const sheet = workbook.Sheets[firstSheetName];
-      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: "" });
+      // Scan the top 20 rows to locate the real header row (handles title/summary banners above headers)
+      const matrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
+        header: 1,
+        defval: "",
+      });
+      let headerRowIndex = 0;
+      for (let r = 0; r < Math.min(20, matrix.length); r++) {
+        const cells = (matrix[r] || []).map((c) => String(c || "").toLowerCase().trim());
+        const hasEmail = cells.some((c) => c.includes("email") || c.includes("e-mail"));
+        const hasName = cells.some((c) => c.includes("name") || c.includes("participant"));
+        if (hasEmail && hasName) {
+          headerRowIndex = r;
+          break;
+        }
+      }
+      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, {
+        defval: "",
+        range: headerRowIndex,
+      });
       const extracted = extractFromRows(rows);
       valid = extracted.valid;
       invalid = extracted.invalid;

@@ -115,6 +115,13 @@ export async function createSession({
     },
   });
 
+  await prisma.user
+    .update({
+      where: { id: userId },
+      data: { lastLoginAt: now },
+    })
+    .catch(() => {});
+
   return session;
 }
 

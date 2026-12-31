@@ -128,7 +128,7 @@ export async function POST(req: NextRequest) {
         title: `New Transaction Recorded: ${reference}`,
         message: `${user.fullName} logged ${currency} ${Number(amount).toLocaleString()} (${title}).`,
         type: "TRANSACTION",
-        link: "/dashboard?tab=finance",
+        link: "/accounting?view=overview",
         isRead: false,
       },
     });

@@ -210,46 +210,128 @@ export async function POST(
       })
       .catch((err) => console.warn("[Forms Public Submit] Go Backend sync deferred:", err?.message));
 
-    // 2. Seamlessly upsert into Audience Directory so lead is immediately contactable
+    // 2. Seamlessly upsert into Audience Directory if NDPR / marketing consent is given
+    const rawAnswers = body.answers && typeof body.answers === "object" ? body.answers : {};
+    const marketingOptIn =
+      rawAnswers.marketingConsent === undefined ? Boolean(body.consentAcknowledged) : Boolean(rawAnswers.marketingConsent);
+
     try {
       const nameParts = fullName.trim().split(/\s+/);
       const firstName = nameParts[0] || fullName;
       const lastName = nameParts.slice(1).join(" ") || "";
 
-      const existingSubscriber = await prisma.audienceSubscriber.findUnique({
-        where: { email },
-      });
-
-      if (existingSubscriber) {
-        await prisma.audienceSubscriber.update({
+      if (marketingOptIn || !form.requireConsent) {
+        const existingSubscriber = await prisma.audienceSubscriber.findUnique({
           where: { email },
-          data: {
-            firstName: firstName || existingSubscriber.firstName,
-            lastName: lastName || existingSubscriber.lastName,
-            phone: phone || existingSubscriber.phone,
-            company: company || existingSubscriber.company,
-            category: category.toUpperCase() || existingSubscriber.category,
-            notes: existingSubscriber.notes
-              ? `${existingSubscriber.notes}\n[${new Date().toISOString().split("T")[0]} Form: ${form.title}]`
-              : `[${new Date().toISOString().split("T")[0]} Form: ${form.title}]`,
-          },
         });
-      } else {
-        await prisma.audienceSubscriber.create({
-          data: {
-            email,
-            firstName,
-            lastName,
-            phone,
-            company,
-            category: category.toUpperCase(),
-            tags: JSON.stringify([form.slug, form.formType]),
-            notes: `Registered via portal: ${form.title} (${cleanSlug})`,
-          },
-        });
+
+        if (existingSubscriber) {
+          await prisma.audienceSubscriber.update({
+            where: { email },
+            data: {
+              firstName: firstName || existingSubscriber.firstName,
+              lastName: lastName || existingSubscriber.lastName,
+              phone: phone || existingSubscriber.phone,
+              company: company || existingSubscriber.company,
+              category: category.toUpperCase() || existingSubscriber.category,
+              notes: existingSubscriber.notes
+                ? `${existingSubscriber.notes}\n[${new Date().toISOString().split("T")[0]} Form: ${form.title} | NDPR Consent]`
+                : `[${new Date().toISOString().split("T")[0]} Form: ${form.title} | NDPR Consent]`,
+            },
+          });
+        } else {
+          await prisma.audienceSubscriber.create({
+            data: {
+              email,
+              firstName,
+              lastName,
+              phone,
+              company,
+              category: category.toUpperCase(),
+              tags: JSON.stringify([form.slug, form.formType, "ndpr-consented"]),
+              notes: `Registered via portal: ${form.title} (${cleanSlug}) | NDPR Consent`,
+            },
+          });
+        }
       }
     } catch (syncErr) {
       console.warn("Audience sync notice:", syncErr);
+    }
+
+    // 2b. If this form belongs to a Dexta Clan Cohort, enroll registrant into DextaClanMember automatically
+    try {
+      const parsedMeta =
+        typeof form.metadata === "string" ? JSON.parse(form.metadata || "{}") : form.metadata || {};
+      const linkedCohortId = parsedMeta?.cohortId ? String(parsedMeta.cohortId) : "";
+      if (linkedCohortId || cleanSlug.startsWith("dexta-clan-")) {
+        let targetCohortId = linkedCohortId;
+        if (targetCohortId) {
+          const exists = await prisma.dextaClanCohort.findUnique({
+            where: { id: targetCohortId },
+            select: { id: true },
+          });
+          if (!exists) targetCohortId = "";
+        }
+        if (!targetCohortId) {
+          const fallbackCohort = await prisma.dextaClanCohort.findFirst({
+            orderBy: { cohortNumber: "desc" },
+            select: { id: true },
+          });
+          targetCohortId = fallbackCohort?.id || "";
+        }
+        if (targetCohortId) {
+        const specialization = String(
+          rawAnswers.specialization || rawAnswers.track || ""
+        ).trim();
+        const brokerage = String(company || rawAnswers.brokerage || "").trim();
+        const docsCollected = Object.entries(rawAnswers)
+          .filter(([k, v]) => k.toLowerCase().includes("doc") || k.toLowerCase().includes("file") || String(v).startsWith("http"))
+          .map(([k, v]) => ({ field: k, value: String(v) }));
+
+        const existingMember = await prisma.dextaClanMember.findFirst({
+          where: { email, cohortId: targetCohortId },
+        });
+
+        if (existingMember) {
+          await prisma.dextaClanMember.update({
+            where: { id: existingMember.id },
+            data: {
+              fullName,
+              phone: phone || existingMember.phone,
+              company: brokerage || existingMember.company,
+              jobTitle: jobTitle || existingMember.jobTitle,
+              specialization: specialization || existingMember.specialization,
+              ndprConsent: Boolean(body.consentAcknowledged),
+              marketingConsent: marketingOptIn,
+              consentTimestamp: new Date(),
+              documentsJson: JSON.stringify(docsCollected),
+              onboardingStatus: docsCollected.length > 0 ? "DOCUMENTS_SUBMITTED" : "PENDING",
+            },
+          });
+        } else {
+          await prisma.dextaClanMember.create({
+            data: {
+              cohortId: targetCohortId,
+              fullName,
+              email,
+              phone,
+              company: brokerage,
+              jobTitle,
+              specialization,
+              status: "applied",
+              ndprConsent: Boolean(body.consentAcknowledged),
+              marketingConsent: marketingOptIn,
+              consentTimestamp: new Date(),
+              documentsJson: JSON.stringify(docsCollected),
+              onboardingStatus: docsCollected.length > 0 ? "DOCUMENTS_SUBMITTED" : "PENDING",
+              notes: `Registered via ${form.title}`,
+            },
+          });
+        }
+        }
+      }
+    } catch (clanSyncErr) {
+      console.warn("Dexta Clan registration sync notice:", clanSyncErr);
     }
 
     // 3. Dispatch official automated branded confirmation email

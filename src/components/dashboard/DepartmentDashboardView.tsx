@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { FinancePayrollDisbursementCard } from "@/components/dashboard/FinancePayrollDisbursementCard";
+import OperationsRequisitionCommand from "@/components/dashboard/OperationsRequisitionCommand";
 import {
   Crown,
   Briefcase,
@@ -1812,6 +1813,8 @@ export function DepartmentDashboardView({
       {/* ===================================================================== */}
       {activeTab === "operations" && (
         <div className="space-y-6 animate-fade-in">
+          <OperationsRequisitionCommand mode="operations" />
+
           {/* TELEMETRY RIBBON (Zero Mock Data, 100% Dynamic) */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#0D1017] p-4 sm:p-5 shadow-sm space-y-1">

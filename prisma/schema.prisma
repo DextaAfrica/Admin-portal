@@ -825,28 +825,107 @@ model DashboardAccessRequest {
 // =============================================================================
 
 model CrmClient {
-  id             String        @id @default(uuid())
-  name           String
-  company        String?
-  email          String        @unique
-  phone          String?
-  category       String        @default("PROSPECT") // "PROSPECT", "ACTIVE_CLIENT", "INVESTOR", "STRATEGIC_PARTNER", "VENDOR"
-  stage          String        @default("INQUIRY") // "INQUIRY", "DISCOVERY", "PROPOSAL_SENT", "NEGOTIATION", "CONTRACT_SIGNED", "ACTIVE_ACCOUNT"
-  estimatedValue Float         @default(0)
-  currency       String        @default("USD")
-  assignedTo     String?
-  assignedToUserId String?
-  leadSource     String        @default("DIRECT") // "DIRECT", "FORM", "CLAN", "REFERRAL"
-  location       String?       @default("Lagos, Nigeria")
-  tags           String        @default("[]") // JSON string list
-  notes          String?
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
-  deals          CrmDeal[]
-  activities     CrmActivity[]
+  id                    String          @id @default(uuid())
+  name                  String
+  company               String?
+  email                 String          @unique
+  phone                 String?
+  category              String          @default("PROSPECT") // "PROSPECT", "ACTIVE_CLIENT", "INVESTOR", "STRATEGIC_PARTNER", "VENDOR"
+  stage                 String          @default("INQUIRY") // "INQUIRY", "DISCOVERY", "PROPOSAL_SENT", "NEGOTIATION", "CONTRACT_SIGNED", "ACTIVE_ACCOUNT"
+  lifecycleStage        String          @default("PROSPECT") // "PROSPECT", "LEAD", "COMPLETED", "RETAINER", "INVESTOR", "LOST"
+  onboardingStatus      String          @default("PENDING_DOCS") // "PENDING_DOCS", "VERIFIED", "COMPLETED"
+  sector                String?
+  estimatedValue        Float           @default(0)
+  currency              String          @default("NGN")
+  assignedTo            String?
+  assignedToUserId      String?
+  leadSource            String          @default("DIRECT") // "DIRECT", "FORM", "CLAN", "REFERRAL"
+  location              String?         @default("Lagos, Nigeria")
+  tags                  String          @default("[]") // JSON string list
+  notes                 String?
+  encryptedNotes        String?
+  nextFollowUpAt        DateTime?
+  dripStep              Int             @default(0) // 0=none, 1=Day0, 2=Day3, 3=Day7
+  dripNextAt            DateTime?
+  convertedToInvestorAt DateTime?
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+  deals                 CrmDeal[]
+  activities            CrmActivity[]
+  followUps             SalesFollowUp[]
+  retainers             SalesRetainer[]
 
   @@index([stage])
+  @@index([lifecycleStage])
   @@index([category])
+  @@index([assignedToUserId])
+}
+
+model SalesFollowUp {
+  id               String    @id @default(uuid())
+  clientId         String
+  client           CrmClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  dealId           String?
+  assignedToUserId String?
+  assignedToName   String?
+  channel          String    @default("CALL") // "CALL", "EMAIL", "MEETING", "SITE_VISIT", "WHATSAPP", "DRIP_CAMPAIGN"
+  subject          String
+  notes            String?
+  dueDate          DateTime
+  priority         String    @default("NORMAL") // "LOW", "NORMAL", "HIGH", "URGENT"
+  status           String    @default("PENDING") // "PENDING", "COMPLETED", "RESCHEDULED", "MISSED"
+  outcome          String?
+  dripStep         Int?
+  flierAssetUrl    String?
+  completedAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([clientId])
+  @@index([assignedToUserId, status])
+  @@index([dueDate])
+}
+
+model SalesRetainer {
+  id              String    @id @default(uuid())
+  retainerCode    String    @unique
+  clientId        String
+  client          CrmClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  ownerUserId     String?
+  ownerName       String?
+  title           String
+  billingCycle    String    @default("MONTHLY") // "MONTHLY", "QUARTERLY", "ANNUAL"
+  feeAmount       Float
+  currency        String    @default("NGN")
+  startDate       DateTime  @default(now())
+  endDate         DateTime?
+  nextBillingDate DateTime  @default(now())
+  status          String    @default("ACTIVE") // "ACTIVE", "PENDING_RENEWAL", "PAUSED", "COMPLETED"
+  lastInvoicedAt  DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([clientId])
+  @@index([ownerUserId])
+  @@index([status])
+}
+
+model SalesTarget {
+  id              String   @id @default(uuid())
+  executiveUserId String
+  executiveName   String
+  year            Int
+  month           Int
+  revenueTarget   Float    @default(0)
+  leadsTarget     Int      @default(10)
+  dealsTarget     Int      @default(3)
+  retainerTarget  Int      @default(1)
+  setBy           String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([executiveUserId, year, month])
+  @@index([year, month])
 }
 
 model CrmDeal {
@@ -1861,6 +1940,130 @@ model FinanceVaultDocument {
 
   @@index([category])
   @@index([createdAt])
+}
+
+model OperationsRequisition {
+  id                   String    @id @default(uuid())
+  reqNumber            String    @unique
+  title                String
+  category             String    @default("OPERATIONS_EXPENSE") // PROFILE_REQUISITION | OPERATIONS_EXPENSE | PROCUREMENT | FACILITIES | TRAVEL | OTHER
+  department           String    @default("OPERATIONS")
+  priority             String    @default("NORMAL") // NORMAL | HIGH | URGENT
+  amount               Float
+  currency             String    @default("NGN")
+  description          String
+  requesterId          String?
+  requesterName        String
+  requesterEmail       String
+  status               String    @default("SUBMITTED") // SUBMITTED | OPS_APPROVED | PAID_AWAITING_CONFIRMATION | COMPLETED | REJECTED
+  opsApprovedBy        String?
+  opsApprovedAt        DateTime?
+  opsNotes             String?
+  paidBy               String?
+  paidAt               DateTime?
+  bankAccountId        String?
+  paymentReference     String?
+  journalEntryId       String?
+  receiptFileName      String?
+  receiptMimeType      String?
+  receiptSha256        String?
+  receiptEncryptedData String?
+  confirmedBy          String?
+  confirmedAt          DateTime?
+  confirmationNotes    String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@index([status])
+  @@index([department])
+  @@index([requesterId])
+}
+
+model DextaClanCohort {
+  id                 String            @id @default(uuid())
+  cohortNumber       Int
+  name               String
+  theme              String?           @default("")
+  description        String?           @default("")
+  status             String            @default("open") // planning | open | in_progress | completed
+  startDate          DateTime?
+  endDate            DateTime?
+  certificationDate  DateTime?
+  targetCapacity     Int               @default(100)
+  formId             String?           @default("")
+  registrationSlug   String?           @default("")
+  eflierUrl          String?           @default("")
+  adCampaignTag      String?           @default("")
+  ndprNotice         String?           @default("")
+  assignedStaffId    String?           @default("")
+  assignedStaffName  String?           @default("")
+  assignedStaffEmail String?           @default("")
+  members            DextaClanMember[]
+  sessions           DextaClanSession[]
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  @@index([cohortNumber])
+  @@index([status])
+}
+
+model DextaClanMember {
+  id                String          @id @default(uuid())
+  cohortId          String
+  cohort            DextaClanCohort @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  fullName          String
+  email             String
+  phone             String?         @default("")
+  company           String?         @default("")
+  jobTitle          String?         @default("")
+  specialization    String?         @default("")
+  batchName         String?         @default("")
+  status            String          @default("applied") // applied | selected | enrolled | attended | certified | dropped
+  attendanceScore   Int             @default(100)
+  certificateNumber String?         @default("")
+  ndprConsent       Boolean         @default(false)
+  marketingConsent  Boolean         @default(false)
+  consentTimestamp  DateTime?
+  documentsJson     String?         @default("[]")
+  onboardingStatus  String          @default("PENDING") // PENDING | DOCUMENTS_SUBMITTED | ONBOARDED
+  notes             String?         @default("")
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@index([cohortId])
+  @@index([email])
+  @@index([status])
+}
+
+model DextaClanSession {
+  id           String          @id @default(uuid())
+  cohortId     String
+  cohort       DextaClanCohort @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  title        String
+  instructor   String?         @default("Dexta Faculty")
+  scheduledAt  DateTime
+  meetingUrl   String?         @default("")
+  materialsUrl String?         @default("")
+  recordingUrl String?         @default("")
+  notes        String?         @default("")
+  createdAt    DateTime        @default(now())
+
+  @@index([cohortId])
+}
+
+model DextaClanDocument {
+  id            String   @id @default(uuid())
+  cohortId      String
+  fileName      String
+  mimeType      String
+  fileSize      Int
+  sha256        String
+  encryptedData String
+  rowCount      Int      @default(0)
+  uploadedBy    String
+  createdAt     DateTime @default(now())
+
+  @@index([cohortId])
 }
 
 

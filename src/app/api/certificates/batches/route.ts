@@ -110,6 +110,19 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    // Sync generated certificate codes back to matching Dexta Clan Academy members
+    for (const rec of batch.recipients) {
+      await prisma.dextaClanMember
+        .updateMany({
+          where: { email: rec.email.toLowerCase().trim() },
+          data: {
+            certificateNumber: rec.certificateCode,
+            status: "certified",
+          },
+        })
+        .catch(() => {});
+    }
+
     backendApi.certificates
       .syncBatch(
         {

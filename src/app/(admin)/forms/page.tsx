@@ -556,18 +556,18 @@ export default function FormsManagementPage() {
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-neutral-800 pb-5">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-zinc-200 dark:border-neutral-800 pb-5">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold tracking-tight text-white flex items-center gap-2">
+            <h1 className="text-xl font-bold tracking-tight text-zinc-900 dark:text-white flex items-center gap-2">
               <LinkIcon className="w-5 h-5 text-red-500" />
-              <span>Forms & Registration Studio</span>
+              <span>Forms &amp; Registration Studio</span>
             </h1>
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-red-500/10 text-red-400 border border-red-500/20 font-semibold">
-              NDPR & GDPR Compliant
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20 font-semibold">
+              NDPR &amp; GDPR Compliant
             </span>
           </div>
-          <p className="text-xs text-neutral-400 mt-1 max-w-2xl leading-relaxed">
+          <p className="text-xs text-zinc-600 dark:text-neutral-400 mt-1 max-w-2xl leading-relaxed">
             Architect custom client onboarding forms, event registrations, and intake portals with support for document and photo uploads, automated confirmation emails, and regulatory data protection acknowledgments.
           </p>
         </div>
@@ -577,7 +577,7 @@ export default function FormsManagementPage() {
             <Button
               variant="outline"
               size="sm"
-              className="border-neutral-800 text-neutral-300 hover:bg-neutral-800"
+              className="border-zinc-200 dark:border-neutral-800 text-zinc-700 dark:text-neutral-300 hover:bg-zinc-100 dark:hover:bg-neutral-800"
             >
               <GraduationCap className="w-3.5 h-3.5 mr-1.5 text-red-500" />
               Clan Academy
@@ -588,7 +588,7 @@ export default function FormsManagementPage() {
             size="sm"
             onClick={fetchForms}
             disabled={loading}
-            className="border-neutral-800 text-neutral-300 hover:bg-neutral-800"
+            className="border-zinc-200 dark:border-neutral-800 text-zinc-700 dark:text-neutral-300 hover:bg-zinc-100 dark:hover:bg-neutral-800"
           >
             <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? "animate-spin" : ""}`} />
             Refresh
@@ -605,26 +605,26 @@ export default function FormsManagementPage() {
       </div>
 
       {/* Dexta Clan Product Banner */}
-      <div className="p-4 rounded-2xl bg-gradient-to-r from-red-950/40 via-[#0e131f] to-slate-900 border border-red-500/30 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="p-4 rounded-2xl bg-gradient-to-r from-red-50 via-white to-zinc-50 dark:from-red-950/40 dark:via-[#0e131f] dark:to-slate-900 border border-red-200 dark:border-red-500/30 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
         <div className="flex items-center gap-3.5">
-          <div className="h-10 w-10 rounded-xl bg-red-600/20 border border-red-500/30 flex items-center justify-center shrink-0">
-            <GraduationCap className="h-5 w-5 text-red-500" />
+          <div className="h-10 w-10 rounded-xl bg-red-500/10 dark:bg-red-600/20 border border-red-500/20 dark:border-red-500/30 flex items-center justify-center shrink-0">
+            <GraduationCap className="h-5 w-5 text-red-600 dark:text-red-500" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-sm font-bold text-white">Dexta Clan Executive Academy &amp; Cohorts</span>
-              <span className="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase bg-red-600/20 text-red-400 border border-red-500/30 font-mono">
-                Dedicated Product
+              <span className="text-sm font-bold text-zinc-900 dark:text-white">Dexta Clan Executive Academy &amp; Cohorts</span>
+              <span className="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase bg-red-500/10 dark:bg-red-600/20 text-red-600 dark:text-red-400 border border-red-500/20 dark:border-red-500/30 font-mono">
+                Academy Portal
               </span>
             </div>
-            <p className="text-xs text-neutral-400 mt-0.5 max-w-xl">
-              Track certification masterclasses, upload participant records, manage candidate admission pipelines across Cohorts 1 through 4, and generate executive dossiers.
+            <p className="text-xs text-zinc-600 dark:text-neutral-400 mt-0.5 max-w-xl">
+              Manage live Academy cohorts, upload promotional E-Fliers, import participant rosters, and generate NDPR-compliant registration portals.
             </p>
           </div>
         </div>
         <Link
           href="/clan"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs shrink-0 transition-colors shadow-md shadow-red-600/30"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs shrink-0 transition-colors shadow-md shadow-red-600/20"
         >
           <span>Open Dexta Clan Desk</span>
           <ArrowRight className="h-3.5 w-3.5" />
@@ -632,15 +632,15 @@ export default function FormsManagementPage() {
       </div>
 
       {/* Architecture View Switcher & Group Filter Bar */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-[#0e131f] border border-neutral-800/80 rounded-2xl p-3">
-        <div className="flex items-center gap-1.5 bg-[#090d16] p-1 rounded-xl border border-neutral-800 shrink-0">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white dark:bg-[#0e131f] border border-zinc-200 dark:border-neutral-800/80 rounded-2xl p-3 shadow-sm">
+        <div className="flex items-center gap-1.5 bg-zinc-100 dark:bg-[#090d16] p-1 rounded-xl border border-zinc-200 dark:border-neutral-800 shrink-0">
           <button
             type="button"
             onClick={() => setPageView("portals")}
             className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               pageView === "portals"
                 ? "bg-red-600 text-white shadow-sm"
-                : "text-neutral-400 hover:text-white"
+                : "text-zinc-600 dark:text-neutral-400 hover:text-zinc-900 dark:hover:text-white"
             }`}
           >
             <FolderKanban className="w-3.5 h-3.5" />
@@ -652,7 +652,7 @@ export default function FormsManagementPage() {
             className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               pageView === "logs"
                 ? "bg-red-600 text-white shadow-sm"
-                : "text-neutral-400 hover:text-white"
+                : "text-zinc-600 dark:text-neutral-400 hover:text-zinc-900 dark:hover:text-white"
             }`}
           >
             <Database className="w-3.5 h-3.5" />
@@ -667,8 +667,8 @@ export default function FormsManagementPage() {
             onClick={() => setSelectedGroupFilter("ALL")}
             className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
               selectedGroupFilter === "ALL"
-                ? "bg-white/10 border-white/30 text-white"
-                : "bg-transparent border-neutral-800 text-neutral-400 hover:text-white"
+                ? "bg-zinc-900 text-white border-zinc-900 dark:bg-white/10 dark:border-white/30 dark:text-white"
+                : "bg-transparent border-zinc-200 dark:border-neutral-800 text-zinc-600 dark:text-neutral-400 hover:text-zinc-900 dark:hover:text-white"
             }`}
           >
             All Groups
@@ -680,8 +680,8 @@ export default function FormsManagementPage() {
               onClick={() => setSelectedGroupFilter(grp.slug)}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
                 selectedGroupFilter === grp.slug
-                  ? "bg-red-500/15 border-red-500/50 text-white"
-                  : "bg-transparent border-neutral-800 text-neutral-400 hover:text-white"
+                  ? "bg-red-500/10 dark:bg-red-500/15 border-red-500/40 text-red-700 dark:text-white"
+                  : "bg-transparent border-zinc-200 dark:border-neutral-800 text-zinc-600 dark:text-neutral-400 hover:text-zinc-900 dark:hover:text-white"
               }`}
             >
               <span
@@ -697,9 +697,9 @@ export default function FormsManagementPage() {
           <button
             type="button"
             onClick={() => setIsGroupModalOpen(true)}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-dashed border-neutral-700 text-neutral-300 hover:border-red-500 hover:text-white transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-dashed border-zinc-300 dark:border-neutral-700 text-zinc-600 dark:text-neutral-300 hover:border-red-500 hover:text-red-600 dark:hover:text-white transition-colors cursor-pointer"
           >
-            <Plus className="w-3 h-3 text-red-400" />
+            <Plus className="w-3 h-3 text-red-500" />
             <span>New Group</span>
           </button>
         </div>
@@ -709,23 +709,23 @@ export default function FormsManagementPage() {
       {pageView === "logs" ? (
         <div className="space-y-4">
           {/* Log Toolbar + Excel & PDF Export */}
-          <div className="p-4 rounded-2xl bg-[#0e131f] border border-neutral-800 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="p-4 rounded-2xl bg-white dark:bg-[#0e131f] border border-zinc-200 dark:border-neutral-800 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-sm">
             <div className="flex flex-wrap items-center gap-2.5">
               <div className="relative min-w-[230px]">
-                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500" />
+                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 dark:text-neutral-500" />
                 <input
                   type="text"
                   placeholder="Search name, email, company, form..."
                   value={logSearch}
                   onChange={(e) => setLogSearch(e.target.value)}
-                  className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-[#111624] border border-neutral-800 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:border-red-500"
+                  className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-zinc-50 dark:bg-[#111624] border border-zinc-200 dark:border-neutral-800 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-red-500"
                 />
               </div>
 
               <select
                 value={logFormFilter}
                 onChange={(e) => setLogFormFilter(e.target.value)}
-                className="px-3 py-1.5 rounded-xl bg-[#111624] border border-neutral-800 text-xs font-semibold text-neutral-200 focus:outline-none focus:border-red-500"
+                className="px-3 py-1.5 rounded-xl bg-zinc-50 dark:bg-[#111624] border border-zinc-200 dark:border-neutral-800 text-xs font-semibold text-zinc-800 dark:text-neutral-200 focus:outline-none focus:border-red-500"
               >
                 <option value="ALL">All Form Links</option>
                 {forms.map((f) => (
@@ -741,7 +741,7 @@ export default function FormsManagementPage() {
                 size="sm"
                 onClick={fetchLogs}
                 disabled={logsLoading}
-                className="border-neutral-800 text-neutral-300 hover:bg-neutral-800 text-xs h-8"
+                className="border-zinc-200 dark:border-neutral-800 text-zinc-700 dark:text-neutral-300 hover:bg-zinc-100 dark:hover:bg-neutral-800 text-xs h-8"
               >
                 <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${logsLoading ? "animate-spin" : ""}`} />
                 Refresh Logs
@@ -773,7 +773,7 @@ export default function FormsManagementPage() {
                 variant="outline"
                 size="sm"
                 onClick={() => handleDownloadExport("csv")}
-                className="border-neutral-800 text-neutral-300 hover:bg-neutral-800 text-xs h-8"
+                className="border-zinc-200 dark:border-neutral-800 text-zinc-700 dark:text-neutral-300 hover:bg-zinc-100 dark:hover:bg-neutral-800 text-xs h-8"
               >
                 CSV
               </Button>
@@ -781,11 +781,11 @@ export default function FormsManagementPage() {
           </div>
 
           {/* Master Data Log Table */}
-          <div className="rounded-2xl border border-neutral-800 bg-[#0e131f] overflow-hidden">
+          <div className="rounded-2xl border border-zinc-200 dark:border-neutral-800 bg-white dark:bg-[#0e131f] overflow-hidden shadow-sm">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-neutral-800 bg-[#111624] text-neutral-400 font-bold uppercase tracking-wider text-[10px]">
+                  <tr className="border-b border-zinc-200 dark:border-neutral-800 bg-zinc-50 dark:bg-[#111624] text-zinc-500 dark:text-neutral-400 font-bold uppercase tracking-wider text-[10px]">
                     <th className="py-3 px-4">Timestamp</th>
                     <th className="py-3 px-4">Group</th>
                     <th className="py-3 px-4">Form &amp; Dedicated Route</th>
@@ -795,58 +795,58 @@ export default function FormsManagementPage() {
                     <th className="py-3 px-4">NDPR</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-neutral-800/60">
+                <tbody className="divide-y divide-zinc-100 dark:divide-neutral-800/60">
                   {logsLoading ? (
                     <tr>
-                      <td colSpan={7} className="py-12 text-center text-neutral-400">
+                      <td colSpan={7} className="py-12 text-center text-zinc-500 dark:text-neutral-400">
                         <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-red-500" />
                         Loading submission data logs...
                       </td>
                     </tr>
                   ) : logs.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-12 text-center text-neutral-500">
+                      <td colSpan={7} className="py-12 text-center text-zinc-500 dark:text-neutral-500">
                         No submission records match the selected filters.
                       </td>
                     </tr>
                   ) : (
                     logs.map((log) => (
-                      <tr key={log.id} className="hover:bg-white/[0.02] transition-colors">
-                        <td className="py-3 px-4 font-mono text-[11px] text-neutral-400 whitespace-nowrap">
+                      <tr key={log.id} className="hover:bg-zinc-50 dark:hover:bg-white/[0.02] transition-colors">
+                        <td className="py-3 px-4 font-mono text-[11px] text-zinc-500 dark:text-neutral-400 whitespace-nowrap">
                           {new Date(log.createdAt).toLocaleString()}
                         </td>
                         <td className="py-3 px-4">
-                          <span className="px-2 py-0.5 rounded bg-neutral-800 text-neutral-200 text-[10px] font-semibold">
+                          <span className="px-2 py-0.5 rounded bg-zinc-100 dark:bg-neutral-800 text-zinc-700 dark:text-neutral-200 text-[10px] font-semibold">
                             {log.groupName}
                           </span>
                         </td>
                         <td className="py-3 px-4">
                           <Link
                             href={`/forms/${log.formId}`}
-                            className="font-semibold text-white hover:text-red-400 transition-colors block"
+                            className="font-semibold text-zinc-900 dark:text-white hover:text-red-500 transition-colors block"
                           >
                             {log.formTitle}
                           </Link>
-                          <span className="font-mono text-[10px] text-neutral-500">
+                          <span className="font-mono text-[10px] text-zinc-500">
                             {log.routePath}
                           </span>
                         </td>
                         <td className="py-3 px-4">
-                          <div className="font-bold text-neutral-100">{log.fullName}</div>
-                          <div className="text-[11px] text-neutral-400">
+                          <div className="font-bold text-zinc-900 dark:text-neutral-100">{log.fullName}</div>
+                          <div className="text-[11px] text-zinc-500 dark:text-neutral-400">
                             {log.email} {log.phone ? `• ${log.phone}` : ""}
                           </div>
                         </td>
-                        <td className="py-3 px-4 text-neutral-300">
+                        <td className="py-3 px-4 text-zinc-700 dark:text-neutral-300">
                           {log.company || "—"}
                         </td>
                         <td className="py-3 px-4">
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                             {log.status}
                           </span>
                         </td>
                         <td className="py-3 px-4">
-                          <span className="text-[11px] font-mono text-emerald-400">
+                          <span className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400">
                             {log.consentAcknowledged ? "Verified" : "Pending"}
                           </span>
                         </td>
@@ -862,17 +862,17 @@ export default function FormsManagementPage() {
       /* VIEW 2: FORMS GRID */
       <div>
         {loading && forms.length === 0 ? (
-          <div className="p-12 text-center rounded-2xl bg-[#0f1420] border border-neutral-800 text-neutral-400">
+          <div className="p-12 text-center rounded-2xl bg-white dark:bg-[#0f1420] border border-zinc-200 dark:border-neutral-800 text-zinc-500 dark:text-neutral-400">
             <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-red-500" />
             <p className="text-xs font-mono">Loading Registration Portals...</p>
           </div>
         ) : forms.length === 0 ? (
-          <div className="p-12 text-center rounded-2xl bg-[#0f1420] border border-dashed border-neutral-800 text-neutral-400 max-w-xl mx-auto">
-            <div className="w-12 h-12 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-400 flex items-center justify-center mx-auto mb-3">
+          <div className="p-12 text-center rounded-2xl bg-white dark:bg-[#0f1420] border border-dashed border-zinc-300 dark:border-neutral-800 text-zinc-600 dark:text-neutral-400 max-w-xl mx-auto">
+            <div className="w-12 h-12 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-500 dark:text-red-400 flex items-center justify-center mx-auto mb-3">
               <Sliders className="w-6 h-6" />
             </div>
-            <h3 className="text-sm font-semibold text-white mb-1">No Custom Forms Configured</h3>
-            <p className="text-xs text-neutral-400 mb-4 max-w-sm mx-auto leading-relaxed">
+            <h3 className="text-sm font-semibold text-zinc-900 dark:text-white mb-1">No Custom Forms Configured</h3>
+            <p className="text-xs text-zinc-500 dark:text-neutral-400 mb-4 max-w-sm mx-auto leading-relaxed">
               Build your first registration link with custom fields, file/image uploaders, automated confirmation receipts, and legal consent checkboxes.
             </p>
             <Button
@@ -904,19 +904,19 @@ export default function FormsManagementPage() {
               return (
                 <div
                   key={item.id}
-                  className="group rounded-2xl bg-[#0e131f] border border-neutral-800/80 hover:border-neutral-700 p-5 transition-all shadow-xl flex flex-col justify-between"
+                  className="group rounded-2xl bg-white dark:bg-[#0e131f] border border-zinc-200 dark:border-neutral-800/80 hover:border-zinc-300 dark:hover:border-neutral-700 p-5 transition-all shadow-sm hover:shadow-md flex flex-col justify-between"
                 >
                   <div className="space-y-3">
                     {/* Header line */}
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-neutral-800 text-neutral-300">
+                        <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-zinc-100 dark:bg-neutral-800 text-zinc-700 dark:text-neutral-300">
                           {item.formType}
                         </span>
                         {matchedGroup && (
                           <span
-                            className="text-[10px] font-semibold px-2 py-0.5 rounded border border-white/10 text-white"
-                            style={{ backgroundColor: `${matchedGroup.color}25` }}
+                            className="text-[10px] font-semibold px-2 py-0.5 rounded border border-zinc-200 dark:border-white/10 text-zinc-800 dark:text-white"
+                            style={{ backgroundColor: `${matchedGroup.color}20` }}
                           >
                             {matchedGroup.name}
                           </span>
@@ -927,10 +927,10 @@ export default function FormsManagementPage() {
                           className={`w-2 h-2 rounded-full ${
                             item.status === "active"
                               ? "bg-emerald-500 animate-pulse"
-                              : "bg-neutral-600"
+                              : "bg-zinc-400 dark:bg-neutral-600"
                           }`}
                         />
-                        <span className="text-[11px] font-mono text-neutral-400 uppercase">
+                        <span className="text-[11px] font-mono text-zinc-500 dark:text-neutral-400 uppercase">
                           {item.status}
                         </span>
                       </div>
@@ -938,29 +938,29 @@ export default function FormsManagementPage() {
 
                     {/* Title & Link */}
                     <div>
-                      <h3 className="font-semibold text-white text-base group-hover:text-red-400 transition-colors line-clamp-1">
+                      <h3 className="font-semibold text-zinc-900 dark:text-white text-base group-hover:text-red-600 dark:group-hover:text-red-400 transition-colors line-clamp-1">
                         {item.title}
                       </h3>
                       {item.description && (
-                        <p className="text-xs text-neutral-400 line-clamp-2 mt-1 leading-relaxed">
+                        <p className="text-xs text-zinc-600 dark:text-neutral-400 line-clamp-2 mt-1 leading-relaxed">
                           {item.description}
                         </p>
                       )}
                     </div>
 
                     {/* Link Copy Box */}
-                    <div className="flex items-center justify-between bg-[#141a29] border border-neutral-800 rounded-lg p-2 text-xs">
-                      <span className="font-mono text-neutral-300 truncate max-w-[200px]">
+                    <div className="flex items-center justify-between bg-zinc-50 dark:bg-[#141a29] border border-zinc-200 dark:border-neutral-800 rounded-lg p-2 text-xs">
+                      <span className="font-mono text-zinc-700 dark:text-neutral-300 truncate max-w-[200px]">
                         {dedicatedPath}
                       </span>
                       <button
                         onClick={() => handleCopyLink(item)}
-                        className="inline-flex items-center gap-1 text-[11px] font-medium text-red-400 hover:text-red-300 px-2 py-0.5 rounded hover:bg-red-500/10 transition-colors"
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-red-600 dark:text-red-400 hover:text-red-500 px-2 py-0.5 rounded hover:bg-red-500/10 transition-colors"
                       >
                         {copiedSlug === item.slug ? (
                           <>
-                            <Check className="w-3 h-3 text-emerald-400" />
-                            <span className="text-emerald-400">Copied</span>
+                            <Check className="w-3 h-3 text-emerald-500" />
+                            <span className="text-emerald-600 dark:text-emerald-400">Copied</span>
                           </>
                         ) : (
                           <>
@@ -972,35 +972,35 @@ export default function FormsManagementPage() {
                     </div>
 
                     {/* Telemetry & Capability Tags */}
-                    <div className="pt-2 border-t border-neutral-800/60 flex flex-wrap gap-1.5 text-[10px] font-mono">
-                      <span className="flex items-center gap-1 bg-[#141a29] border border-neutral-800/80 px-2 py-0.5 rounded text-neutral-300">
-                        <Users className="w-3 h-3 text-red-400" />
+                    <div className="pt-2 border-t border-zinc-100 dark:border-neutral-800/60 flex flex-wrap gap-1.5 text-[10px] font-mono">
+                      <span className="flex items-center gap-1 bg-zinc-100 dark:bg-[#141a29] border border-zinc-200 dark:border-neutral-800/80 px-2 py-0.5 rounded text-zinc-700 dark:text-neutral-300">
+                        <Users className="w-3 h-3 text-red-500 dark:text-red-400" />
                         <span>{item.submissionsCount} submissions</span>
                       </span>
 
                       {hasCustomFields && (
-                        <span className="flex items-center gap-1 bg-[#141a29] border border-neutral-800/80 px-2 py-0.5 rounded text-neutral-300">
-                          <Sliders className="w-3 h-3 text-blue-400" />
+                        <span className="flex items-center gap-1 bg-zinc-100 dark:bg-[#141a29] border border-zinc-200 dark:border-neutral-800/80 px-2 py-0.5 rounded text-zinc-700 dark:text-neutral-300">
+                          <Sliders className="w-3 h-3 text-blue-500 dark:text-blue-400" />
                           <span>{item.fields.length} custom field{item.fields.length > 1 ? "s" : ""}</span>
                         </span>
                       )}
 
                       {hasUploads && (
-                        <span className="flex items-center gap-1 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded text-amber-400 font-semibold">
+                        <span className="flex items-center gap-1 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded text-amber-700 dark:text-amber-400 font-semibold">
                           <UploadCloud className="w-3 h-3" />
                           <span>Uploads Active</span>
                         </span>
                       )}
 
                       {hasEmailReceipt && (
-                        <span className="flex items-center gap-1 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded text-emerald-400">
+                        <span className="flex items-center gap-1 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded text-emerald-700 dark:text-emerald-400">
                           <Mail className="w-3 h-3" />
                           <span>Email Receipt</span>
                         </span>
                       )}
 
                       {hasConsent && (
-                        <span className="flex items-center gap-1 bg-purple-500/10 border border-purple-500/20 px-2 py-0.5 rounded text-purple-400">
+                        <span className="flex items-center gap-1 bg-purple-500/10 border border-purple-500/20 px-2 py-0.5 rounded text-purple-700 dark:text-purple-400">
                           <ShieldCheck className="w-3 h-3" />
                           <span>NDPR Consent</span>
                         </span>
@@ -1008,24 +1008,24 @@ export default function FormsManagementPage() {
 
                       {/* Timeline status */}
                       {item.activeUntil && new Date(item.activeUntil).getTime() < Date.now() ? (
-                        <span className="flex items-center gap-1 bg-red-500/10 border border-red-500/20 px-2 py-0.5 rounded text-red-400 font-semibold">
+                        <span className="flex items-center gap-1 bg-red-500/10 border border-red-500/20 px-2 py-0.5 rounded text-red-600 dark:text-red-400 font-semibold">
                           <Lock className="w-3 h-3" />
                           <span>Closed: {new Date(item.activeUntil).toLocaleDateString()}</span>
                         </span>
                       ) : item.activeFrom && new Date(item.activeFrom).getTime() > Date.now() ? (
-                        <span className="flex items-center gap-1 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded text-amber-400 font-semibold">
+                        <span className="flex items-center gap-1 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded text-amber-700 dark:text-amber-400 font-semibold">
                           <Clock className="w-3 h-3" />
                           <span>Opens: {new Date(item.activeFrom).toLocaleDateString()}</span>
                         </span>
                       ) : item.activeUntil ? (
-                        <span className="flex items-center gap-1 bg-blue-500/10 border border-blue-500/20 px-2 py-0.5 rounded text-blue-400">
+                        <span className="flex items-center gap-1 bg-blue-500/10 border border-blue-500/20 px-2 py-0.5 rounded text-blue-600 dark:text-blue-400">
                           <Clock className="w-3 h-3" />
                           <span>Closes: {new Date(item.activeUntil).toLocaleDateString()}</span>
                         </span>
                       ) : null}
 
                       {item.eventDate && (
-                        <span className="flex items-center gap-1 bg-[#141a29] border border-neutral-800/80 px-2 py-0.5 rounded text-neutral-400">
+                        <span className="flex items-center gap-1 bg-zinc-100 dark:bg-[#141a29] border border-zinc-200 dark:border-neutral-800/80 px-2 py-0.5 rounded text-zinc-600 dark:text-neutral-400">
                           <Calendar className="w-3 h-3" />
                           <span>{new Date(item.eventDate).toISOString().split("T")[0]}</span>
                         </span>
@@ -1034,12 +1034,12 @@ export default function FormsManagementPage() {
                   </div>
 
                   {/* Actions Bar */}
-                  <div className="pt-4 mt-3 border-t border-neutral-800/80 flex items-center justify-between gap-2">
+                  <div className="pt-4 mt-3 border-t border-zinc-100 dark:border-neutral-800/80 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <Link
                         href={dedicatedPath}
                         target="_blank"
-                        className="inline-flex items-center gap-1 text-xs text-neutral-400 hover:text-neutral-200 transition-colors"
+                        className="inline-flex items-center gap-1 text-xs text-zinc-600 dark:text-neutral-400 hover:text-zinc-900 dark:hover:text-neutral-200 transition-colors"
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
                         <span>Public Link</span>
@@ -1048,7 +1048,7 @@ export default function FormsManagementPage() {
                       <button
                         type="button"
                         onClick={() => setQrModalForm(item)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 hover:text-emerald-300 transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:text-emerald-500 dark:hover:text-emerald-300 transition-colors cursor-pointer"
                         title="Generate QR Code & Visitor Tap-In Standee"
                       >
                         <QrCode className="w-3.5 h-3.5" />
@@ -1057,7 +1057,7 @@ export default function FormsManagementPage() {
 
                       <button
                         onClick={() => openEditModal(item)}
-                        className="inline-flex items-center gap-1 text-xs text-neutral-400 hover:text-white transition-colors"
+                        className="inline-flex items-center gap-1 text-xs text-zinc-600 dark:text-neutral-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
                         title="Configure form fields, emails, and consent"
                       >
                         <Settings className="w-3.5 h-3.5 text-neutral-400" />

@@ -1,107 +1,110 @@
 import { NextResponse } from "next/server";
-import { getCurrentSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import { ensureClanSchema } from "../cohorts/route";
+import { CLAN_NO_STORE, ensureClanSchema, requireClanAccess } from "@/lib/clan/auth-guard";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const { user } = await getCurrentSession();
-    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const { denied } = await requireClanAccess();
+    if (denied) return denied;
 
     await ensureClanSchema();
 
-    // Overall Totals
-    const totals = await prisma.$queryRawUnsafe<any[]>(`
-      SELECT 
-        COUNT(id)::int as "totalCandidates",
-        COUNT(CASE WHEN status = 'selected' THEN 1 END)::int as "selectedCount",
-        COUNT(CASE WHEN status = 'enrolled' THEN 1 END)::int as "enrolledCount",
-        COUNT(CASE WHEN status = 'attended' THEN 1 END)::int as "attendedCount",
-        COUNT(CASE WHEN status = 'certified' THEN 1 END)::int as "certifiedCount",
-        COUNT(CASE WHEN status = 'applied' THEN 1 END)::int as "pendingAppliedCount"
-      FROM "DextaClanMember";
-    `);
+    const [cohorts, members] = await Promise.all([
+      prisma.dextaClanCohort.findMany({ orderBy: { cohortNumber: "asc" } }),
+      prisma.dextaClanMember.findMany(),
+    ]);
 
-    // Cohorts Breakdown
-    const cohortPerformance = await prisma.$queryRawUnsafe<any[]>(`
-      SELECT 
-        c."cohortNumber",
-        c.name as "cohortName",
-        c.theme,
-        c.status as "cohortStatus",
-        c."targetCapacity",
-        c."startDate",
-        c."certificationDate",
-        COUNT(m.id)::int as "totalApplicants",
-        COUNT(CASE WHEN m.status IN ('selected', 'enrolled', 'attended', 'certified') THEN 1 END)::int as "admittedCount",
-        COUNT(CASE WHEN m.status = 'certified' THEN 1 END)::int as "graduatedCount",
-        COALESCE(ROUND(AVG(m."attendanceScore")), 100)::int as "avgAttendance"
-      FROM "DextaClanCohort" c
-      LEFT JOIN "DextaClanMember" m ON c.id = m."cohortId"
-      GROUP BY c.id
-      ORDER BY c."cohortNumber" ASC;
-    `);
-
-    // Top Brokerages & Organizations
-    const topBrokerages = await prisma.$queryRawUnsafe<any[]>(`
-      SELECT 
-        company,
-        COUNT(id)::int as count
-      FROM "DextaClanMember"
-      WHERE company IS NOT NULL AND company != ''
-      GROUP BY company
-      ORDER BY count DESC
-      LIMIT 8;
-    `);
-
-    // Specializations / Tracks
-    const specializationBreakdown = await prisma.$queryRawUnsafe<any[]>(`
-      SELECT 
-        COALESCE(NULLIF(specialization, ''), 'General Practice') as label,
-        COUNT(id)::int as count
-      FROM "DextaClanMember"
-      GROUP BY specialization
-      ORDER BY count DESC;
-    `);
-
-    const summary = totals[0] || {
-      totalCandidates: 0,
-      selectedCount: 0,
-      enrolledCount: 0,
-      attendedCount: 0,
-      certifiedCount: 0,
-      pendingAppliedCount: 0,
-    };
+    const totalCandidates = members.length;
+    const selectedCount = members.filter((m) => m.status === "selected").length;
+    const enrolledCount = members.filter((m) => m.status === "enrolled").length;
+    const attendedCount = members.filter((m) => m.status === "attended").length;
+    const certifiedCount = members.filter((m) => m.status === "certified").length;
+    const pendingAppliedCount = members.filter((m) => m.status === "applied").length;
+    const ndprConsentedCount = members.filter((m) => m.ndprConsent).length;
+    const marketingConsentedCount = members.filter((m) => m.marketingConsent).length;
 
     const acceptanceRate =
-      summary.totalCandidates > 0
-        ? Math.round(((summary.selectedCount + summary.enrolledCount + summary.certifiedCount) / summary.totalCandidates) * 100)
-        : 82;
+      totalCandidates > 0
+        ? Math.round(
+            ((selectedCount + enrolledCount + attendedCount + certifiedCount) /
+              totalCandidates) *
+              100
+          )
+        : 0;
 
+    const gradDenominator = enrolledCount + attendedCount + certifiedCount;
     const graduationRate =
-      summary.enrolledCount + summary.certifiedCount > 0
-        ? Math.round((summary.certifiedCount / (summary.enrolledCount + summary.certifiedCount)) * 100)
-        : 95;
+      gradDenominator > 0 ? Math.round((certifiedCount / gradDenominator) * 100) : 0;
 
-    return NextResponse.json({
-      success: true,
-      metrics: {
-        totalCandidates: summary.totalCandidates,
-        selectedCount: summary.selectedCount,
-        enrolledCount: summary.enrolledCount,
-        certifiedCount: summary.certifiedCount,
-        pendingAppliedCount: summary.pendingAppliedCount,
-        acceptanceRate,
-        graduationRate,
-      },
-      cohortPerformance,
-      topBrokerages,
-      specializationBreakdown,
+    const cohortPerformance = cohorts.map((c) => {
+      const cm = members.filter((m) => m.cohortId === c.id);
+      const avgAttendance =
+        cm.length > 0
+          ? Math.round(cm.reduce((s, m) => s + (m.attendanceScore || 0), 0) / cm.length)
+          : 0;
+      return {
+        cohortNumber: c.cohortNumber,
+        cohortName: c.name,
+        theme: c.theme,
+        cohortStatus: c.status,
+        targetCapacity: c.targetCapacity,
+        startDate: c.startDate,
+        certificationDate: c.certificationDate,
+        totalApplicants: cm.length,
+        admittedCount: cm.filter((m) =>
+          ["selected", "enrolled", "attended", "certified"].includes(m.status)
+        ).length,
+        graduatedCount: cm.filter((m) => m.status === "certified").length,
+        avgAttendance,
+      };
     });
-  } catch (err: any) {
-    console.error("[Clan Reports GET Error]:", err);
-    return NextResponse.json({ error: err?.message || "Failed to generate clan reports" }, { status: 500 });
+
+    const brokerageMap = new Map<string, number>();
+    const specMap = new Map<string, number>();
+    for (const m of members) {
+      const comp = (m.company || "").trim();
+      if (comp) brokerageMap.set(comp, (brokerageMap.get(comp) || 0) + 1);
+      const spec = (m.specialization || "").trim() || "General Practice";
+      specMap.set(spec, (specMap.get(spec) || 0) + 1);
+    }
+
+    const topBrokerages = Array.from(brokerageMap.entries())
+      .map(([company, count]) => ({ company, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 8);
+
+    const specializationBreakdown = Array.from(specMap.entries())
+      .map(([label, count]) => ({ label, count }))
+      .sort((a, b) => b.count - a.count);
+
+    return NextResponse.json(
+      {
+        success: true,
+        metrics: {
+          totalCandidates,
+          selectedCount,
+          enrolledCount,
+          attendedCount,
+          certifiedCount,
+          pendingAppliedCount,
+          ndprConsentedCount,
+          marketingConsentedCount,
+          acceptanceRate,
+          graduationRate,
+        },
+        cohortPerformance,
+        topBrokerages,
+        specializationBreakdown,
+      },
+      { headers: CLAN_NO_STORE }
+    );
+  } catch (err: unknown) {
+    console.error("GET /api/clan/reports error:", err);
+    return NextResponse.json(
+      { error: "Failed to generate clan reports" },
+      { status: 500, headers: CLAN_NO_STORE }
+    );
   }
 }

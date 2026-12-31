@@ -6,6 +6,7 @@ import { s3Client, activeBucketName, storageProvider, getPresignedDownloadUrl } 
 import {
   decryptStoragePayload,
   isEncryptedStoragePayload,
+  isStorageVaultUnlocked,
 } from "@/lib/storage/vault-encryption";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import fs from "fs";
@@ -60,6 +61,12 @@ export async function GET(req: NextRequest) {
           const byteArray = await response.Body.transformToByteArray();
           const rawBuf = Buffer.from(byteArray);
           const isEncrypted = isEncryptedStoragePayload(rawBuf);
+          if (isEncrypted && !isStorageVaultUnlocked(req, user.id)) {
+            return NextResponse.json(
+              { error: "Document Vault is locked. Verify your Email OTP to decrypt and download." },
+              { status: 403 }
+            );
+          }
           const finalBuf = isEncrypted ? decryptStoragePayload(rawBuf) : rawBuf;
 
           if (!isEncrypted && searchParams.get("redirect") === "false") {
@@ -106,6 +113,12 @@ export async function GET(req: NextRequest) {
       if (fs.existsSync(localFilePath)) {
         const rawBuf = fs.readFileSync(localFilePath);
         const isEncrypted = isEncryptedStoragePayload(rawBuf);
+        if (isEncrypted && !isStorageVaultUnlocked(req, user.id)) {
+          return NextResponse.json(
+            { error: "Document Vault is locked. Verify your Email OTP to decrypt and download." },
+            { status: 403 }
+          );
+        }
         const fileBuffer = isEncrypted ? decryptStoragePayload(rawBuf) : rawBuf;
         return new NextResponse(new Uint8Array(fileBuffer), {
           headers: {
